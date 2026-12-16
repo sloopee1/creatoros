@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:45 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:50 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,10 +11,10 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker Desktop now starts (17 Dec, 09:39). Waiting on the graphics card check and the phase 0 folder |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Waiting on the phase 0 folder, then the benchmark kit |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
-| E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | A working Docker install; card memory known |
+| E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
 | F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | BLOCKED | A working Docker install |
 | G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project; Character Trial connected once |
 | H | Google account security hardening | s15 | READY | Your go-ahead to make the account changes yourself |
@@ -117,7 +117,7 @@ Keep DBOS. No material requirement failed, so no alternative engine was compared
 | Evidence to retain | Hardware inventory, raw monitor logs, timing table, output checksums |
 | Status | BLOCKED |
 
-Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). The graphics card is not visible from the sandbox, so its model and memory are still unverified. Installed RAM is not yet known.
+Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). Graphics card, verified by `nvidia-smi` on the PC at 09:37: NVIDIA GeForce RTX 4060 Ti, 8,188 MiB of memory, driver 581.42, 160 W power cap, 50 C at idle. About 1,060 MiB was already in use by desktop programs (wallpaper, lighting, chat and overlay apps), leaving about 7 GB for work. Docker's test container ran on the card (`cuda-sample:nbody`, compute capability 8.9). Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_0937_gpu_check_powershell.txt`. Installed RAM is not yet known. Hardware video encoding from inside a container is not yet tested.
 
 The sandbox cannot reach the card, so the overnight run must be started on the PC itself with one command. Nothing is scheduled without approval.
 
@@ -150,7 +150,7 @@ The sandbox cannot reach the card, so the overnight run must be started on the P
 | Field | Entry |
 |---|---|
 | Intended to prove | Whether OpenVoice is good enough to replace ElevenLabs |
-| Options | 1. The current ElevenLabs voice. 2. OpenVoice V2 running locally. 3. A second open local model, chosen once the card's memory is known. Fish Audio's API is the blueprint's other alternative; it would cost about US$0.14 and is used only if you approve that |
+| Options | 1. The current ElevenLabs voice. 2. OpenVoice V2 running locally. 3. A second open local model small enough for an 8 GB card (the larger candidate named in the blueprint needs about 8 GB by itself and is ruled out). Fish Audio's API is the blueprint's other alternative; it would cost about US$0.14 and is used only if you approve that |
 | Prerequisites | A voice sample you have the right to use. A working Docker install, to run the local models. The ElevenLabs sample is the first ten minutes of the existing EP02 narration on the PC, so no new characters are spent |
 | Procedure | One narration of about ten minutes: the opening lines of the Character Trial EP02 script, including names. The ElevenLabs version already exists; the two local options generate the same lines. Files labelled X, Y, Z by a random mapping kept sealed. You score each 1 to 5 on naturalness, pronunciation, pacing, emotional delivery, consistency and audio quality. Measured separately: word errors by transcribing each file back, generation speed, loudness, cost per video and licence |
 | Time | Setup 1 to 2 hours. Your listening: 30 minutes |
@@ -272,7 +272,7 @@ Authorised spend: US$5 for test C only. Spent so far: US$0. The monthly cap is u
 | # | Item | Minimum permission | Unblocks | State |
 |---|---|---|---|---|
 | 1 | Private GitHub repository `creatoros` | This chat has push access to that one repository | Register and evidence | Done 17 Dec 2026 |
-| 2 | Docker Desktop installed and starting, NVIDIA driver current | Installed by you from official installers | B, D, E, F | Installed and starting. Card check outstanding |
+| 2 | Docker Desktop installed and starting, NVIDIA driver current | Installed by you from official installers | B, D, E, F | Done 17 Dec 2026. Driver 581.42 |
 | 3 | A new folder on the PC this chat may write to | Write access to that folder only. HQ stays read-only | B, E, F | Open |
 | 4 | Voice sample | A file in that folder | D | Open |
 | 5 | Google Cloud project with the YouTube Data API enabled and one desktop sign-in client | Project stays in testing mode; you are the only test user | G | Open |
@@ -300,3 +300,4 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:25 | Approvals recorded: PC install, ElevenLabs fallback, RunPod up to US$5 |
 | 17 Dec 2026, 09:40 | Register moved into the repository with the test A harness and evidence. Docker start-up error logged under test B |
 | 17 Dec 2026, 09:45 | Docker Desktop confirmed starting |
+| 17 Dec 2026, 09:50 | Card verified: RTX 4060 Ti, 8 GB. Container access to the card confirmed. Evidence file added |

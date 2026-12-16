@@ -1,0 +1,81 @@
+PS C:\Users\hamda> nvidia-smi
+>> docker run --rm --gpus=all nvcr.io/nvidia/k8s/cuda-sample:nbody nbody -gpu -benchmark
+Thu Dec 17 09:37:24 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 581.42                 Driver Version: 581.42         CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                  Driver-Model | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 4060 Ti   WDDM  |   00000000:09:00.0  On |                  N/A |
+|  0%   50C    P5             20W /  160W |    1060MiB /   8188MiB |      6%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A            6632    C+G   ...rsair iCUE5 Software\iCUE.exe      N/A      |
+|    0   N/A  N/A            8644    C+G   ...UI3Apps\PowerToys.Peek.UI.exe      N/A      |
+|    0   N/A  N/A            8792    C+G   ...lpaper_engine\wallpaper32.exe      N/A      |
+|    0   N/A  N/A            9924    C+G   ...cord\app-1.0.9271\Discord.exe      N/A      |
+|    0   N/A  N/A           10724    C+G   C:\Windows\explorer.exe               N/A      |
+|    0   N/A  N/A           11204    C+G   ...s\PowerToys.PowerLauncher.exe      N/A      |
+|    0   N/A  N/A           13088    C+G   ...IA App\CEF\NVIDIA Overlay.exe      N/A      |
+|    0   N/A  N/A           14080    C+G   ...IA App\CEF\NVIDIA Overlay.exe      N/A      |
+|    0   N/A  N/A           16012    C+G   ...r\frontend\Docker Desktop.exe      N/A      |
+|    0   N/A  N/A           16348    C+G   ...h_cw5n1h2txyewy\SearchApp.exe      N/A      |
+|    0   N/A  N/A           17864    C+G   ...8bbwe\Microsoft.CmdPal.UI.exe      N/A      |
+|    0   N/A  N/A           18412    C+G   ...t\Edge\Application\msedge.exe      N/A      |
+|    0   N/A  N/A           19436    C+G   ...5n1h2txyewy\TextInputHost.exe      N/A      |
+|    0   N/A  N/A           19832    C+G   ...8bbwe\PhoneExperienceHost.exe      N/A      |
+|    0   N/A  N/A           20960    C+G   ...CUE5 Software\QmlRenderer.exe      N/A      |
+|    0   N/A  N/A           21352    C+G   ...c76g0\app\ChatGPT Classic.exe      N/A      |
+|    0   N/A  N/A           23056    C+G   ...xyewy\ShellExperienceHost.exe      N/A      |
+|    0   N/A  N/A           23228    C+G   ...Toys\PowerToys.FancyZones.exe      N/A      |
+|    0   N/A  N/A           23512    C+G   ...26wp6bftszj\TranslucentTB.exe      N/A      |
+|    0   N/A  N/A           23632    C+G   ...s\PowerToys.ColorPickerUI.exe      N/A      |
+|    0   N/A  N/A           24068    C+G   ..._pzs8sxrjxfjjc\app\claude.exe      N/A      |
+9026fb14bf88: Pull complete
+548afb82c856: Pull complete
+2b60900a3ea5: Pull complete
+22c5ef60a68e: Pull complete
+f65423f1b49b: Pull complete
+1f37f461c076: Pull complete
+e9bff09d04df: Pull complete
+207b64ab7ce6: Pull complete
+a424d45fd86f: Pull complete
+edc14edf1b04: Pull complete
+1939e4248814: Pull complete
+Digest: sha256:59261e419d6d48a772aad5bb213f9f1588fcdb042b115ceb7166c89a51f03363
+Status: Downloaded newer image for nvcr.io/nvidia/k8s/cuda-sample:nbody
+Run "nbody -benchmark [-numbodies=<numBodies>]" to measure performance.
+        -fullscreen       (run n-body simulation in fullscreen mode)
+        -fp64             (use double precision floating point values for simulation)
+        -hostmem          (stores simulation data in host memory)
+        -benchmark        (run benchmark to measure performance)
+        -numbodies=<N>    (number of bodies (>= 1) to run in simulation)
+        -device=<d>       (where d=0,1,2.... for the CUDA device to use)
+        -numdevices=<i>   (where i=(number of CUDA devices > 0) to use for simulation)
+        -compare          (compares simulation results running once on the default GPU and once on the CPU)
+        -cpu              (run n-body simulation on the CPU)
+        -tipsy=<file.bin> (load a tipsy model file for simulation)
+
+NOTE: The CUDA Samples are not meant for performance measurements. Results may vary when GPU Boost is enabled.
+
+> Windowed mode
+> Simulation data stored in video memory
+> Single precision floating point simulation
+> 1 Devices used for simulation
+MapSMtoCores for SM 8.9 is undefined.  Default to use 128 Cores/SM
+MapSMtoArchName for SM 8.9 is undefined.  Default to use Ampere
+GPU Device 0: "Ampere" with compute capability 8.9
+
+> Compute 8.9 CUDA device: [NVIDIA GeForce RTX 4060 Ti]
+34816 bodies, total time for 10 iterations: 20.334 ms
+= 596.134 billion interactions per second
+= 11922.687 single-precision GFLOP/s at 20 flops per interaction
+PS C:\Users\hamda>
