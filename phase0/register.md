@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:55 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 10:05 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,7 +11,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Phase 0 folder connected. Waiting on the preflight run (`preflight.cmd`), then the overnight kit |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Preflight run 1 done: card encoding failed on a driver version mismatch. Waiting on an NVIDIA driver update to 610 or newer and a second preflight run |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
@@ -117,7 +117,7 @@ Keep DBOS. No material requirement failed, so no alternative engine was compared
 | Evidence to retain | Hardware inventory, raw monitor logs, timing table, output checksums |
 | Status | BLOCKED |
 
-Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). Graphics card, verified by `nvidia-smi` on the PC at 09:37: NVIDIA GeForce RTX 4060 Ti, 8,188 MiB of memory, driver 581.42, 160 W power cap, 50 C at idle. About 1,060 MiB was already in use by desktop programs (wallpaper, lighting, chat and overlay apps), leaving about 7 GB for work. Docker's test container ran on the card (`cuda-sample:nbody`, compute capability 8.9). Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_0937_gpu_check_powershell.txt`. Installed RAM is not yet known. Hardware video encoding from inside a container is not yet tested.
+Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). Graphics card, verified by `nvidia-smi` on the PC at 09:37: NVIDIA GeForce RTX 4060 Ti, 8,188 MiB of memory, driver 581.42, 160 W power cap, 50 C at idle. About 1,060 MiB was already in use by desktop programs (wallpaper, lighting, chat and overlay apps), leaving about 7 GB for work. Docker's test container ran on the card (`cuda-sample:nbody`, compute capability 8.9). Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_0937_gpu_check_powershell.txt`. Installed RAM: 15.9 GB (measured by the preflight). Docker is given 8.28 GB of it and 12 processor threads. Windows is version 10, build 19045.6466.
 
 The sandbox cannot reach the card, so the overnight run must be started on the PC itself with one command. Nothing is scheduled without approval.
 
@@ -128,6 +128,26 @@ The sandbox cannot reach the card, so the overnight run must be started on the P
 | 17 Dec 2026, 09:18 | Install approved |
 | 17 Dec 2026, 09:31 | Docker Desktop 4.103.0 installed. On first start it reported "There was a problem with WSL": `Wsl/Service/RegisterDistro/CreateVm/HCS/ERROR_NO_SYSTEM_RESOURCES` while importing its `docker-desktop` distribution. Windows could not give the WSL virtual machine the resources it asked for. Cause not yet confirmed. First actions: restart the PC, start Docker before other heavy programs, then `wsl --update` and `wsl --shutdown` if it repeats |
 | 17 Dec 2026, 09:39 | Docker Desktop started normally (status bar: 3.90 GB RAM in use, disk limit 1006.85 GB). Which step cleared the error was not reported. Card access from a container is not yet tested |
+
+### Preflight run 1 (17 Dec 2026, 09:54 to 09:56)
+
+Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_0954_preflight_run1.txt`. Tool image: `lscr.io/linuxserver/ffmpeg:latest`. Source: one existing 1080p VP9 file, read-only.
+
+| Test | Result | Measured |
+|---|---|---|
+| T1 Card encode, synthetic 1080p, 60 s | FAIL | Encoder refused to open: the tool needs encoder interface 13.1, driver 581.42 provides 13.0. The tool reports driver 610.00 or newer is required |
+| T2 Processor encode, same input | PASS | 60 s of video in 6.7 s: 8.9 times real time (libx264, veryfast) |
+| T3 Real footage, card decode and card encode, 120 s | FAIL | Same encoder error. Card decode not reached |
+| T4 Real footage, processor decode and card encode, 120 s | FAIL | Same encoder error |
+| T5 Real footage, processor decode and processor encode, 120 s | PASS | 120 s of video in 16.4 s: 7.3 times real time |
+
+Findings:
+
+1. The encoder library is present inside the container; the failure is a version mismatch, not a missing feature. NVIDIA driver 610.88 exists for Windows 10 and this card. Action: Hamdan updates the driver, then the preflight is run again.
+2. The worker image must be built against an older encoder interface, so it also runs on machines whose drivers are older than 610. A prebuilt "latest" video tool is not acceptable for the worker. This is a requirement on the image, not a change to the blueprint.
+3. Processor-only encoding is fast on this PC. At 7.3 times real time a 15-minute video would decode and encode in about 2 minutes at this fast setting with no effects. Real renders with compositing will be slower; the overnight run measures that.
+4. Installed RAM is 15.9 GB and Docker receives about half. That limits local models and probably explains the first Docker start-up error. Memory pressure is now a tracked risk for tests B, D and E.
+5. Windows 10 build 19045.6466 is the 11 November 2025 update. Support for Windows 10 ended on 14 October 2025, so this PC appears to have had no security updates for about 13 months. Added to test H as item 14.
 
 ## C. Rented GPU worker
 
@@ -234,8 +254,9 @@ Checklist prepared. Nothing has been changed. Account items are yours to do; sys
 | 11 | Hash-chained audit log | System | Phase 1 exit test | Designed |
 | 12 | Explicit approval for every publish; consent recorded per batch | System | Publishing phase exit test | Designed |
 | 13 | Revocation and recovery procedure written and rehearsed once | Both | Phase 2 exit test | Designed |
+| 14 | The PC that signs in to the owning Google account runs a supported, patched operating system. Found 17 Dec 2026: Windows 10, last updated November 2025 | You | Windows version and update date | Open. Decision needed: move to Windows 11 or accept the risk |
 
-Pass criteria for Phase 0: items 1 to 5 confirmed by you, and items 6 to 13 each tied to a named test. Status: READY.
+Pass criteria for Phase 0: items 1 to 5 confirmed by you, item 14 decided, and items 6 to 13 each tied to a named test. Status: READY.
 
 ## I. YouTube analytics amendment
 
@@ -302,3 +323,4 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:45 | Docker Desktop confirmed starting |
 | 17 Dec 2026, 09:50 | Card verified: RTX 4060 Ti, 8 GB. Container access to the card confirmed. Evidence file added |
 | 17 Dec 2026, 09:55 | Phase 0 folder connected with write access. Preflight script added: checks hardware video encode and decode from a container before the overnight run |
+| 17 Dec 2026, 10:05 | Preflight run 1 recorded: card encode fails on driver 581.42 (needs 610 or newer); processor encode 7.3 to 8.9 times real time; RAM 15.9 GB; Windows 10 out of support added as security item 14 |
