@@ -1,0 +1,29 @@
+09:10:45 [ WARNING] (dbos:_core.py:2967) Step being automatically retried (attempt 1 of 5)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/dbos/_outcome.py", line 184, in _retry
+    return func()
+  File "/home/claude/p0/wf/app.py", line 93, in flaky
+    raise RuntimeError(f"planned failure {n + 1}")
+RuntimeError: planned failure 1
+09:10:45 [ WARNING] (dbos:_core.py:2967) Step being automatically retried (attempt 2 of 5)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/dbos/_outcome.py", line 184, in _retry
+    return func()
+  File "/home/claude/p0/wf/app.py", line 93, in flaky
+    raise RuntimeError(f"planned failure {n + 1}")
+RuntimeError: planned failure 2
+09:10:46 [ WARNING] (dbos:_core.py:2967) Step being automatically retried (attempt 3 of 5)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/dbos/_outcome.py", line 184, in _retry
+    return func()
+  File "/home/claude/p0/wf/app.py", line 93, in flaky
+    raise RuntimeError(f"planned failure {n + 1}")
+RuntimeError: planned failure 3
+09:10:46 [ WARNING] (dbos:_core.py:2967) Step being automatically retried (attempt 4 of 5)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/dbos/_outcome.py", line 184, in _retry
+    return func()
+  File "/home/claude/p0/wf/app.py", line 93, in flaky
+    raise RuntimeError(f"planned failure {n + 1}")
+RuntimeError: planned failure 4
+{"run": "t5x", "error": "DBOSMaxStepRetriesExceeded", "msg": "DBOS Error 7: Step flaky has exceeded its maximum of 5 retries", "elapsed": 1.66}

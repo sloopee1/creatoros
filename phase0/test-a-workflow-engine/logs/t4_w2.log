@@ -1,0 +1,5 @@
+w42 leased t4:1
+w42 finished t4:1: completion_accepted=True output_created=True
+w42 leased t4:4
+w42 finished t4:4: completion_accepted=True output_created=True
+w42 idle, exiting (pid 1664)

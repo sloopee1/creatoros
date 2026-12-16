@@ -1,0 +1,3 @@
+w2 leased t2:render
+w2 finished t2:render: completion_accepted=True output_created=True
+w2 idle, exiting (pid 1591)

@@ -1,0 +1,79 @@
+--- t1_process_kill
+[ok  ] T1 | status right after kill | expected PENDING | actual PENDING
+[ok  ] T1 | status after restart | expected SUCCESS | actual SUCCESS
+[ok  ] T1 | recovery seconds (step is 8 s) | expected 8..20 | actual 9.6
+[ok  ] T1 | completed step a ran once (not repeated) | expected 1 | actual 1
+[ok  ] T1 | interrupted step b started twice (at-least-once) | expected 2 | actual 2
+[ok  ] T1 | step b finished once | expected 1 | actual 1
+[ok  ] T1 | step c ran once | expected 1 | actual 1
+[ok  ] T1 | idempotent outputs a,b,c exist once each | expected 3 | actual 3
+[ok  ] T1 | recovery_attempts recorded | expected 2..2 | actual 2
+--- t5_retries
+[ok  ] T5 | step fails twice then succeeds: attempts | expected 3 | actual 3
+[ok  ] T5 | status | expected SUCCESS | actual SUCCESS
+[ok  ] T5 | always-failing step: attempts made (max 5) | expected 5 | actual 5
+[ok  ] T5 | status persisted as ERROR | expected ERROR | actual ERROR
+[ok  ] T5 | error type surfaced | expected DBOSMaxStepRetriesExceeded | actual DBOSMaxStepRetriesExceeded
+[ok  ] T5 | process exit code | expected 3 | actual 3
+--- t6_idempotency
+[ok  ] T6 | same ID started twice in sequence: step b runs | expected 1 | actual 1
+[ok  ] T6 | second call returns stored result | expected ABC | actual ABC
+[ok  ] T6 | second call is fast (no re-run), seconds | expected 0..0.9 | actual 0.01
+[ok  ] T6 | same ID started by two live processes at once: step b runs | expected 1 | actual 1
+[ok  ] T6 | both callers got the result | expected ['ABC', 'ABC'] | actual ['ABC', 'ABC']
+--- t6h_executor_identity
+[ok  ] T6x | second process with its own executor ID: step b runs | expected 1 | actual 1
+[obs ] T6x | shared executor ID: step b ran 2 time(s)
+--- t9_durable_sleep
+[ok  ] T9 | status | expected SUCCESS | actual SUCCESS
+[ok  ] T9 | pre-sleep step not repeated | expected 1 | actual 1
+[ok  ] T9 | woke at the original deadline: seconds from first start (12 = kept, ~16+ = restarted) | expected 11.5..14.5 | actual 12.0
+--- t10_approval_gate
+[ok  ] T10 | still waiting after restart | expected PENDING | actual PENDING
+[ok  ] T10 | status after approval | expected SUCCESS | actual SUCCESS
+[ok  ] T10 | step before the gate ran once | expected 1 | actual 1
+[ok  ] T10 | step after the gate ran once | expected 1 | actual 1
+[ok  ] T10 | approval message delivered as the workflow result | expected approved | actual approved
+--- t2_worker_kill
+[ok  ] T2 | workflow exit code | expected 0 | actual 0
+[ok  ] T2 | task finished by the second worker | expected ('done', 2, 'rendered-by-w2') | actual ('done', 2, 'rendered-by-w2')
+[ok  ] T2 | task work started twice (one per lease) | expected 2 | actual 2
+[ok  ] T2 | task work finished once | expected 1 | actual 1
+[ok  ] T2 | seconds from worker restart to workflow done (lease 3 s + task 6 s) | expected 6..16 | actual 13.1
+[ok  ] T2 | late completion from the dead worker rejected (rows changed) | expected 0 | actual 0
+[ok  ] T2 | workflow status | expected SUCCESS | actual SUCCESS
+--- t2b_orchestrator_kill_during_remote_task
+[ok  ] T2b | task not re-queued after orchestrator restart (rows, status, attempts) | expected [('done', 1)] | actual [('done', 1)]
+[ok  ] T2b | task work ran once | expected 1 | actual 1
+[ok  ] T2b | workflow status | expected SUCCESS | actual SUCCESS
+[ok  ] T2b | final step ran once | expected 1 | actual 1
+--- t4_duplicate_delivery
+[ok  ] T4 | 5 tasks each submitted twice: rows stored | expected 5 | actual 5
+[ok  ] T4 | three workers racing: each task started exactly once | expected [1, 1, 1, 1, 1] | actual [1, 1, 1, 1, 1]
+[ok  ] T4 | each task finished exactly once | expected [1, 1, 1, 1, 1] | actual [1, 1, 1, 1, 1]
+[ok  ] T4 | all done | expected 5 | actual 5
+[ok  ] T4z | zombie worker: work started twice | expected 2 | actual 2
+[ok  ] T4z | zombie worker: non-idempotent work finished twice (duplicate side effect) | expected 2 | actual 2
+[ok  ] T4z | zombie's completion rejected by the lease check | expected 1 | actual 1
+[ok  ] T4z | one completion accepted | expected 1 | actual 1
+[ok  ] T4z | recorded result is the lease holder's | expected rendered-by-w7 | actual rendered-by-w7
+[ok  ] T4z | idempotent output written once | expected 1 | actual 1
+--- t3a_db_outage_inside_step
+[ok  ] T3a | process exit code (0 = rode through) | expected 0 | actual 0
+[ok  ] T3a | result | expected ABC | actual ABC
+[ok  ] T3a | status | expected SUCCESS | actual SUCCESS
+[ok  ] T3a | step b started once | expected 1 | actual 1
+[ok  ] T3a | step c ran once | expected 1 | actual 1
+--- t3b_db_outage_spanning_checkpoint
+[ok  ] T3b | process exit code (0 = rode through) | expected 0 | actual 0
+[ok  ] T3b | result | expected ABC | actual ABC
+[ok  ] T3b | status | expected SUCCESS | actual SUCCESS
+[ok  ] T3b | step b started (1 = no repeat) | expected 1 | actual 1
+[ok  ] T3b | step b finished | expected 1 | actual 1
+[ok  ] T3b | step c ran once | expected 1 | actual 1
+--- t7_persistence
+[ok  ] T7 | after a full database restart and a new process: status | expected SUCCESS | actual SUCCESS
+[ok  ] T7 | stored result | expected ABC | actual ABC
+[ok  ] T7 | stored step records | expected 3 | actual 3
+[obs ] T7 | workflow rows by status: {'SUCCESS': 12, 'ERROR': 1}
+=== 66 checks, 0 failed, 138.6 s

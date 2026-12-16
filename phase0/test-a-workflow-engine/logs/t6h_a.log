@@ -1,0 +1,2 @@
+09:11:07 [ WARNING] (dbos:_core.py:979) Workflow t6h is no longer owned by this execution. Waiting for the owner's recorded outcome
+{"run": "t6h", "result": "ABC", "elapsed": 8.04}

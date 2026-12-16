@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+*.env
+# never commit credentials
+client_secret*.json
+token*.json
+*credentials*.json
+*.pem
+*.key

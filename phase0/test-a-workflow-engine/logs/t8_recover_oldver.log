@@ -1,0 +1,2 @@
+09:13:26 [ WARNING] (dbos:_dbos.py:1211) Current version 'p0-test' is not the latest version. Latest version is 'p0-test-v2'.
+{"recover_done": true, "elapsed": 7.56}

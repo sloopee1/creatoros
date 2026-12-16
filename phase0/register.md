@@ -1,0 +1,300 @@
+# CreatorOS Phase 0 execution register
+
+Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:40 Sydney.
+Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
+Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
+Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
+
+## Status board
+
+| ID | Test | Blueprint ref | Status | Blocked on |
+|---|---|---|---|---|
+| A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker Desktop is installed but does not start (WSL error, see install log). Phase 0 folder not yet created |
+| C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
+| D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
+| E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | A working Docker install; card memory known |
+| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | BLOCKED | A working Docker install |
+| G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project; Character Trial connected once |
+| H | Google account security hardening | s15 | READY | Your go-ahead to make the account changes yourself |
+| I | Analytics amendment decision | s13, s21 | PASS | Nothing. Decision recorded |
+
+Go/no-go for Phase 1 needs every test at PASS or CONDITIONAL PASS with its conditions accepted by you.
+
+## Approvals log
+
+| Date | Approved by Hamdan | Limits |
+|---|---|---|
+| 17 Dec 2026 | Install WSL2, Docker Desktop and NVIDIA container support on the PC | Installed by Hamdan from official installers. Per Docker's documentation, Docker Desktop's WSL2 backend with a current NVIDIA driver provides the card access, so no separate NVIDIA package is expected |
+| 17 Dec 2026 | Use about 9,000 ElevenLabs characters from the existing plan for test D | Not needed after all: the existing EP02 narration on the PC (16.3 minutes, 48 kHz mono, 111 lines with their text) serves as the ElevenLabs sample. No characters will be spent unless that file proves unusable |
+| 17 Dec 2026 | Rent one RunPod RTX 4090 for test C | Up to 3 hours, hard cap US$5. RunPod prepaid balance was US$11.98 on 17 Dec 2026, so no top-up is needed. Not yet rented |
+
+No other spend is authorised. The monthly cap is still undecided.
+
+## What could start without your input, and did
+
+- Test A was run in full on 17 Dec 2026.
+- Test I was recorded.
+- Test H checklist was written. No account setting was touched.
+- Test D: the OpenVoice licence was checked at its repository. No audio was generated.
+- Test B: a partial hardware inventory was read from the sandboxed shell on the PC. Nothing was installed by Claude.
+
+Everything else waits on the prerequisites in the last section.
+
+---
+
+## A. Workflow engine crash and recovery
+
+| Field | Entry |
+|---|---|
+| Intended to prove | That the chosen workflow library (DBOS) resumes interrupted work correctly and does not repeat finished work |
+| Prerequisites | None from you |
+| Procedure | A test harness runs small workflows against a local Postgres, then kills processes, crashes the database, races workers and replays duplicates. A driver script checks every outcome against an expected value |
+| Equipment, software | Isolated cloud workspace, 2 CPU cores, 7 GB RAM. dbos 3.8.0, Python 3.13.18, PostgreSQL 16.15, psycopg 3.3.10 |
+| Time | About 2.5 minutes per full run |
+| Cost | US$0 |
+| Risks, safeguards | None to live systems. No account, channel or PC involved |
+| Pass criteria | Every scenario below behaves as the blueprint requires, with logs |
+| Fail criteria | Lost work, a finished step repeated, a workflow stuck after restart with no way to resume, or state lost after a database restart |
+| Evidence | `phase0/test-a-workflow-engine/` in this repository: harness code, `evidence/results.json`, both driver runs, every process log, the side-effect log. Also delivered in chat as `CreatorOS_Phase0_TestA_evidence.zip` on 17 Dec 2026 |
+| Status | CONDITIONAL PASS |
+
+### Measured results (run 2, clean state: 66 checks, 0 failed, 138.6 s)
+
+Run 1 had 54 checks and 3 failures. All three were bugs in the test driver (a wrong table column and a query-placeholder error), not library behaviour. They were fixed and the whole suite re-run from a clean database.
+
+| Requirement | Scenario | Measured result |
+|---|---|---|
+| Process termination | Orchestrating process killed (kill -9) one second into an 8-second step | Status PENDING after the kill. A new process finished it in 9.6 s. Completed step ran once in total; the interrupted step started twice; later step ran once |
+| Worker termination | Remote worker killed mid-task; lease 3 s | Second worker took the task after the lease expired and finished it. Workflow completed 13.1 s after the second worker started. Task attempts = 2 |
+| Database disconnection | Database crashed for 5 s while a step was running | Process stayed up and finished. No step repeated |
+| Database disconnection | Database down at the moment a step finished and had to be saved, back after about 10 s | Process stayed up and finished. No step repeated |
+| Duplicate task delivery | 5 tasks each submitted twice; 3 workers racing | 5 rows stored. Each task started once and finished once |
+| Duplicate task delivery | Late completion from the dead worker | Rejected: 0 rows changed |
+| Retry behaviour | Step fails twice, then succeeds (limit 5) | 3 attempts, SUCCESS |
+| Retry behaviour | Step always fails (limit 5) | 5 attempts, status ERROR stored, error type surfaced |
+| Idempotency | Same workflow ID started twice in sequence | Second call returned the stored result in 0.01 s. No step re-ran |
+| Idempotency | Same workflow ID started by two live processes at once | Steps ran once. Both callers got the result |
+| Recovery of interrupted jobs | Orchestrator killed while a remote worker was mid-task | Worker finished. Restarted orchestrator picked up the result without re-queuing. Task attempts = 1 |
+| Recovery of interrupted jobs | Process killed 3 s into a 12-second durable wait | Woke 12.0 s after the original start, not 12 s after the restart |
+| Recovery of interrupted jobs | Process killed while waiting for an approval message | Still waiting after restart. Finished once the approval was sent. Steps either side ran once each |
+| Duplicate side effects | "Zombie" worker that stops reporting but keeps working past its lease | Its completion was rejected, but its work ran to the end: the non-idempotent effect happened twice. The keyed output was written once |
+| Persistence | Full database stop and start, then a new process | Status, result and 3 step records all read back |
+
+### Conditions attached to the pass
+
+| # | Finding (measured) | Requirement it creates |
+|---|---|---|
+| 1 | An interrupted step runs again from its start (2 starts measured) | Every step with an effect outside the database must be idempotent or must check before acting. The YouTube upload step is the critical case: it must look for its own earlier upload before uploading again. Design item for the publishing phase |
+| 2 | A second process that shares the first one's executor ID re-ran a step that was still running (2 starts measured). With its own ID it did not (1 start) | Exactly one orchestrating process per executor ID. Workers must never start as orchestrators |
+| 3 | A workflow interrupted under one code version stayed PENDING when restarted under a new version; it finished only under the original version | A release procedure: let in-flight workflows finish, or keep the old version running until they do. Re-test in Phase 1 |
+
+### Not tested here
+
+A managed Postgres service; outages longer than 10 s; long media jobs; the real HTTPS task protocol (the harness uses SQL directly); more than three workers.
+
+### Decision
+
+Keep DBOS. No material requirement failed, so no alternative engine was compared. The three conditions become Phase 1 requirements, and the suite is re-run on the real managed database in Phase 1.
+
+---
+
+## B. Home PC worker benchmark
+
+| Field | Entry |
+|---|---|
+| Intended to prove | Whether the PC can produce three uploads a week per channel, measured, not assumed |
+| Prerequisites | A working Docker Desktop install. PC on overnight. A new folder this chat may write to, for example `C:\Users\hamda\CreatorOS\phase0` |
+| Procedure | 1. Record hardware: CPU, RAM, card model, card memory, driver, disks. 2. Start one worker container with the card passed through. 3. Run the representative workload three times: index one hour of existing footage, render a 15-minute 1080p timeline in segments, final encode, run the local models. 4. Run two jobs at once. 5. Log card load, card memory, temperature, CPU and RAM every 5 s. 6. Compute hours of card time per finished video and videos per week |
+| Equipment, software | The PC. Docker Desktop with its WSL2 backend and a current NVIDIA driver. Benchmark scripts written by Claude into the new folder |
+| Time | About 1 hour to install with you present. One overnight window (2 am to 8 am) for the runs |
+| Cost | US$0 |
+| Risks, safeguards | Install changes the PC: listed and approved first, each item removable. Heat: the run stops if the card passes its rated limit. Disk: outputs capped at 20 GB and deleted after results are copied. HQ stays read-only |
+| Pass criteria | Card time per 15-minute video at or under 2.4 hours (12 videos a week inside 42 overnight hours with 30% headroom). Three runs, zero failures. No thermal throttling. Peak card memory below the card's capacity |
+| Fail criteria | Fewer than 3 videos a week, any thermal throttling, or a failed run that does not recover |
+| Conditional pass | Between 3 and 11 videos a week: the schedule needs burst capacity or a slower pace |
+| Evidence to retain | Hardware inventory, raw monitor logs, timing table, output checksums |
+| Status | BLOCKED |
+
+Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). The graphics card is not visible from the sandbox, so its model and memory are still unverified. Installed RAM is not yet known.
+
+The sandbox cannot reach the card, so the overnight run must be started on the PC itself with one command. Nothing is scheduled without approval.
+
+### Install log
+
+| When | Event |
+|---|---|
+| 17 Dec 2026, 09:18 | Install approved |
+| 17 Dec 2026, 09:31 | Docker Desktop 4.103.0 installed. On first start it reported "There was a problem with WSL": `Wsl/Service/RegisterDistro/CreateVm/HCS/ERROR_NO_SYSTEM_RESOURCES` while importing its `docker-desktop` distribution. Windows could not give the WSL virtual machine the resources it asked for. Cause not yet confirmed. First actions: restart the PC, start Docker before other heavy programs, then `wsl --update` and `wsl --shutdown` if it repeats |
+
+## C. Rented GPU worker
+
+| Field | Entry |
+|---|---|
+| Intended to prove | That the same worker container runs unchanged on a rented card, and what it really costs |
+| Prerequisites | Test B's container. Approval of provider, machine, duration and cost (given 17 Dec 2026) |
+| Procedure | Start one RunPod machine, run the same workload as test B, copy results back, stop and delete the machine. Compare timings, outputs and cost with the PC |
+| Equipment, accounts | RunPod account (already connected). RTX 4090, 24 GB |
+| Time | Under 3 hours including setup |
+| Cost | RTX 4090 was US$0.89 an hour on the secure tier and US$0.34 on the community tier on 17 Dec 2026 (live price list). Approved: secure tier, 3-hour limit, expected US$2.67, hard cap US$5. The secure tier is used because footage would sit on the machine |
+| Risks, safeguards | Runaway cost: auto-stop at the time limit and a hard cap. Footage leaving the PC: use the smallest sample that is representative, deleted with the machine |
+| Pass criteria | Container starts with no code change. Outputs pass the same checks as on the PC. Actual cost and cost per finished video recorded |
+| Fail criteria | The container needs changes to run, or outputs differ |
+| Evidence to retain | Start and stop times, invoice line, timing table, output checksums |
+| Status | BLOCKED. Nothing rented yet |
+
+## D. Blind voice comparison
+
+| Field | Entry |
+|---|---|
+| Intended to prove | Whether OpenVoice is good enough to replace ElevenLabs |
+| Options | 1. The current ElevenLabs voice. 2. OpenVoice V2 running locally. 3. A second open local model, chosen once the card's memory is known. Fish Audio's API is the blueprint's other alternative; it would cost about US$0.14 and is used only if you approve that |
+| Prerequisites | A voice sample you have the right to use. A working Docker install, to run the local models. The ElevenLabs sample is the first ten minutes of the existing EP02 narration on the PC, so no new characters are spent |
+| Procedure | One narration of about ten minutes: the opening lines of the Character Trial EP02 script, including names. The ElevenLabs version already exists; the two local options generate the same lines. Files labelled X, Y, Z by a random mapping kept sealed. You score each 1 to 5 on naturalness, pronunciation, pacing, emotional delivery, consistency and audio quality. Measured separately: word errors by transcribing each file back, generation speed, loudness, cost per video and licence |
+| Time | Setup 1 to 2 hours. Your listening: 30 minutes |
+| Cost | US$0 new spend |
+| Risks, safeguards | Voice rights: only a voice you own or hold written permission for. ElevenLabs is not cancelled and the production voice is not changed until you approve |
+| Pass criteria (OpenVoice) | Mean listening score 4.0 or higher and no more than 0.5 below ElevenLabs. Word errors 2% or lower. Generates at least as fast as real time on the PC |
+| Conditional pass | Mean 3.5 to 3.9 |
+| Fail criteria | Mean below 3.5, or word errors above 5% |
+| Evidence to retain | The three audio files, the sealed mapping, your score sheet, the measurements |
+| Status | BLOCKED |
+
+Licence check done 17 Dec 2026: the OpenVoice repository's LICENSE file is the MIT licence, and its README states V1 and V2 are MIT licensed and free for commercial use. MeloTTS, which OpenVoice V2 uses for its base speech, carries the same permission text in its LICENSE file.
+
+Voice sample requirements: your own voice or one you hold written permission for; no celebrities, characters, show voices or another provider's stock voices. At least 30 seconds, ideally 1 to 2 minutes, of continuous speech in one take. WAV or FLAC, mono, 44.1 or 48 kHz. Quiet room, no music, no echo, no noise-removal filter.
+
+## E. Local description model
+
+| Field | Entry |
+|---|---|
+| Intended to prove | Whether a model on the PC describes footage well enough, so descriptions need no paid service |
+| Prerequisites | A working Docker install. Card memory known, which decides the candidate model |
+| Procedure | Build a labelled set of 200 shots from footage already on the PC, spread across dialogue, action, establishing shots, title cards and dark scenes. Labels: setting, action, on-screen text, and flags for logo, black frame and credits. Labels are drafted from frames; you confirm a random 30. The model describes each shot three times |
+| Time | Labelling 2 hours. Run under 1 hour |
+| Cost | US$0 |
+| Risks, safeguards | Footage stays on the PC. Labels and method are stored so the test can be repeated |
+| Pass criteria | Field accuracy 85% or higher. Flags 95% or higher. Same answer across three runs 90% or higher. At least 1,200 shots an hour. Fits in card memory beside nothing else |
+| Fail criteria | Flags below 90%, or accuracy below 75%. Fallback is the hosted small model |
+| Evidence to retain | The labelled set, model name and version, per-shot outputs, the failure list |
+| Status | BLOCKED |
+
+## F. Real-footage indexing and rendering
+
+| Field | Entry |
+|---|---|
+| Intended to prove | Real ingest, index, render and encode times and storage, on footage like the channels use |
+| Prerequisites | A working Docker install. Runs inside the same overnight window as test B |
+| Procedure | Use existing Character Trial source files (read-only). Measure: ingest time, index time per hour of footage, index size, segment render time, final encode time, card and CPU load. Kill one render on purpose and time the resume |
+| Time | Inside test B's window |
+| Cost | US$0 |
+| Risks, safeguards | No new footage is fetched for Phase 0. Sources are not modified |
+| Pass criteria | Indexing takes no longer than the footage runs. A 15-minute video renders and encodes in 45 minutes or less. Re-rendering one changed 10-second segment takes 60 seconds or less. A killed render resumes without redoing finished segments. Three runs within 15% of each other |
+| Fail criteria | Indexing slower than twice real time, or a full render over 2 hours |
+| Evidence to retain | Timing table, monitor logs, checksums, storage sizes |
+| Status | BLOCKED |
+
+## G. One private YouTube API upload
+
+| Field | Entry |
+|---|---|
+| Intended to prove | What a new Google Cloud project is actually allowed to do, including whether its uploads are locked private |
+| Prerequisites | A Google Cloud project. Character Trial connected once, by you |
+| Procedure | A ten-second colour-bars clip titled "CreatorOS API test, private" is uploaded with privacy set to private. Before uploading, the script reads which channel the sign-in belongs to and stops if it is not Character Trial. The API response is saved. You then look at the video in YouTube Studio and note whether it shows as private or private and locked |
+| Time | About 40 minutes of your time |
+| Cost | US$0. If Google asks for a billing account, stop |
+| Risks, safeguards | Wrong channel: checked before upload. Token misuse: the token stays on your PC, the app stays in Google's testing mode so the token expires within 7 days, and you revoke it after the test. The test never changes the video to public, and touches no existing video |
+| Pass criteria | Upload accepted and a video ID returned. Privacy reads back as private. The video appears in Studio on the right channel. The lock state is observed and recorded |
+| Fail criteria | Upload refused, or the video lands on another channel |
+| Evidence to retain | API responses with tokens removed, the video ID, your Studio observation |
+| Status | BLOCKED |
+
+Either lock result is a valid outcome. Unlocked means API publishing is viable in the publishing phase. Locked means manual publishing stays the path until Google audits the project.
+
+Google Cloud setup (menu names may differ slightly): create a project named "CreatorOS" while signed in as the account that owns the channels; enable "YouTube Data API v3" only; on the OAuth consent screen choose External, leave it in Testing and add yourself as the only test user; add two permissions only, upload videos and view your YouTube account; create an OAuth client of type "Desktop app" and save its file in the phase 0 folder on the PC. The file is never pasted in chat and never committed here.
+
+## H. Google account security hardening
+
+Checklist prepared. Nothing has been changed. Account items are yours to do; system items are design controls that later phases must prove.
+
+| # | Item | Who | Evidence | Status |
+|---|---|---|---|---|
+| 1 | Passkey or hardware security key as the second sign-in step on the owning Google account | You | Listed on the account's security page | Not started |
+| 2 | A second owner on every channel, on a separate Google account you control | You | Shown in each channel's permissions | Not started |
+| 3 | Recovery phone and email current; backup codes printed and stored offline, not in any file or chat | You | Your confirmation | Not started |
+| 4 | A browser profile used only for YouTube Studio; no extensions; nothing else signed in | You | Your confirmation | Not started |
+| 5 | Review of third-party access on the Google account; remove anything unused | You | Your confirmation | Not started |
+| 6 | Separate read-only and publish grants per channel | System | Phase 2 exit test | Designed |
+| 7 | Least-privilege scopes; Phase 0 uses upload and read-only only | System | Test G consent screen | Designed |
+| 8 | Envelope encryption of stored tokens, separate keys for publish and read | System | Phase 2 exit test | Designed |
+| 9 | Worker isolation: container, low-privilege user, no database access | System | Phase 1 exit test | Designed |
+| 10 | Claude link limited to read and propose | System | Phase 1 exit test | Designed |
+| 11 | Hash-chained audit log | System | Phase 1 exit test | Designed |
+| 12 | Explicit approval for every publish; consent recorded per batch | System | Publishing phase exit test | Designed |
+| 13 | Revocation and recovery procedure written and rehearsed once | Both | Phase 2 exit test | Designed |
+
+Pass criteria for Phase 0: items 1 to 5 confirmed by you, and items 6 to 13 each tied to a named test. Status: READY.
+
+## I. YouTube analytics amendment
+
+Decision (Hamdan, 17 Dec 2026): no application at this stage.
+
+| Consequence | Enforcement |
+|---|---|
+| Other channels' API statistics: current numbers on demand, rolling 30-day history at most | Every row of API data carries an authorised flag and an expiry. A daily job deletes expired rows |
+| No stored scores derived from other channels' API data | No such column exists in the schema. Computed figures for our own channels are labelled as ours |
+| Our own written notes on titles, thumbnails and formats may be kept | Stored as findings, not as API data |
+| Proof | Phase 2 exit test: a planted 31-day-old row must be deleted by the job |
+
+Status: PASS (decision recorded). Reopened only if new information changes the picture.
+
+---
+
+## Open issue to flag: footage rights and platform terms
+
+Keeping the clip-fetch tool outside CreatorOS limits the risk to the Google project. It does not make downloading from YouTube compliant with YouTube's terms. This remains an unresolved, accepted risk owned by Hamdan. Phase 0 fetches no new footage; tests B, E and F use files already on the PC, for measurement only.
+
+## Costs
+
+| Item | Amount | Status |
+|---|---|---|
+| Rented GPU test (C) | Expected US$2.67, hard cap US$5 | Approved 17 Dec 2026. Nothing rented yet |
+| Fish Audio sample for test D | About US$0.14 | Optional. Not approved |
+| ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
+| Everything else | US$0 | |
+
+Authorised spend: US$5 for test C only. Spent so far: US$0. The monthly cap is undecided.
+
+## Prerequisites from you
+
+| # | Item | Minimum permission | Unblocks | State |
+|---|---|---|---|---|
+| 1 | Private GitHub repository `creatoros` | This chat has push access to that one repository | Register and evidence | Done 17 Dec 2026 |
+| 2 | Docker Desktop installed and starting, NVIDIA driver current | Installed by you from official installers | B, D, E, F | Installed; not starting |
+| 3 | A new folder on the PC this chat may write to | Write access to that folder only. HQ stays read-only | B, E, F | Open |
+| 4 | Voice sample | A file in that folder | D | Open |
+| 5 | Google Cloud project with the YouTube Data API enabled and one desktop sign-in client | Project stays in testing mode; you are the only test user | G | Open |
+| 6 | Character Trial connected once | Upload and read-only scopes only | G | Open |
+| 7 | Approval of the rented GPU spend | Provider, machine, 3-hour limit, US$5 cap | C | Done 17 Dec 2026 |
+| 8 | Account items 1 to 5 in test H | Done by you | H | Open |
+
+Never send passwords, recovery codes, API secrets or key files in chat, and never commit them here.
+
+## Project status notes (outside Phase 0)
+
+- Character Trial EP02: uploaded manually by Hamdan. Control room record set to published on 17 Dec 2026. Video ID and publish time are not recorded.
+- Benny Rewinds, Mr. Krabs episode, version 4: rendered, stored on the PC, not uploaded. Three automatic checks failed and were logged as false alarms without independent verification. Hold: no upload until those checks are investigated and the video passes review.
+- Monthly spending cap: undecided.
+
+## Architecture deviations
+
+None. The three conditions on test A add requirements; they do not change the blueprint.
+
+## Change log
+
+| When | Change |
+|---|---|
+| 17 Dec 2026, 09:20 | Register opened. Test A run. Tests H and I recorded |
+| 17 Dec 2026, 09:25 | Approvals recorded: PC install, ElevenLabs fallback, RunPod up to US$5 |
+| 17 Dec 2026, 09:40 | Register moved into the repository with the test A harness and evidence. Docker start-up error logged under test B |
