@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:50 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:55 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,7 +11,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Waiting on the phase 0 folder, then the benchmark kit |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Phase 0 folder connected. Waiting on the preflight run (`preflight.cmd`), then the overnight kit |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
@@ -273,7 +273,7 @@ Authorised spend: US$5 for test C only. Spent so far: US$0. The monthly cap is u
 |---|---|---|---|---|
 | 1 | Private GitHub repository `creatoros` | This chat has push access to that one repository | Register and evidence | Done 17 Dec 2026 |
 | 2 | Docker Desktop installed and starting, NVIDIA driver current | Installed by you from official installers | B, D, E, F | Done 17 Dec 2026. Driver 581.42 |
-| 3 | A new folder on the PC this chat may write to | Write access to that folder only. HQ stays read-only | B, E, F | Open |
+| 3 | A new folder on the PC this chat may write to | Write access to that folder only. HQ stays read-only | B, E, F | Done 17 Dec 2026: `C:\Users\hamda\CreatorOS\phase0` |
 | 4 | Voice sample | A file in that folder | D | Open |
 | 5 | Google Cloud project with the YouTube Data API enabled and one desktop sign-in client | Project stays in testing mode; you are the only test user | G | Open |
 | 6 | Character Trial connected once | Upload and read-only scopes only | G | Open |
@@ -301,3 +301,4 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:40 | Register moved into the repository with the test A harness and evidence. Docker start-up error logged under test B |
 | 17 Dec 2026, 09:45 | Docker Desktop confirmed starting |
 | 17 Dec 2026, 09:50 | Card verified: RTX 4060 Ti, 8 GB. Container access to the card confirmed. Evidence file added |
+| 17 Dec 2026, 09:55 | Phase 0 folder connected with write access. Preflight script added: checks hardware video encode and decode from a container before the overnight run |
