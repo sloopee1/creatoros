@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:40 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 09:45 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,7 +11,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker Desktop is installed but does not start (WSL error, see install log). Phase 0 folder not yet created |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker Desktop now starts (17 Dec, 09:39). Waiting on the graphics card check and the phase 0 folder |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | A working Docker install; card memory known |
@@ -127,6 +127,7 @@ The sandbox cannot reach the card, so the overnight run must be started on the P
 |---|---|
 | 17 Dec 2026, 09:18 | Install approved |
 | 17 Dec 2026, 09:31 | Docker Desktop 4.103.0 installed. On first start it reported "There was a problem with WSL": `Wsl/Service/RegisterDistro/CreateVm/HCS/ERROR_NO_SYSTEM_RESOURCES` while importing its `docker-desktop` distribution. Windows could not give the WSL virtual machine the resources it asked for. Cause not yet confirmed. First actions: restart the PC, start Docker before other heavy programs, then `wsl --update` and `wsl --shutdown` if it repeats |
+| 17 Dec 2026, 09:39 | Docker Desktop started normally (status bar: 3.90 GB RAM in use, disk limit 1006.85 GB). Which step cleared the error was not reported. Card access from a container is not yet tested |
 
 ## C. Rented GPU worker
 
@@ -271,7 +272,7 @@ Authorised spend: US$5 for test C only. Spent so far: US$0. The monthly cap is u
 | # | Item | Minimum permission | Unblocks | State |
 |---|---|---|---|---|
 | 1 | Private GitHub repository `creatoros` | This chat has push access to that one repository | Register and evidence | Done 17 Dec 2026 |
-| 2 | Docker Desktop installed and starting, NVIDIA driver current | Installed by you from official installers | B, D, E, F | Installed; not starting |
+| 2 | Docker Desktop installed and starting, NVIDIA driver current | Installed by you from official installers | B, D, E, F | Installed and starting. Card check outstanding |
 | 3 | A new folder on the PC this chat may write to | Write access to that folder only. HQ stays read-only | B, E, F | Open |
 | 4 | Voice sample | A file in that folder | D | Open |
 | 5 | Google Cloud project with the YouTube Data API enabled and one desktop sign-in client | Project stays in testing mode; you are the only test user | G | Open |
@@ -298,3 +299,4 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:20 | Register opened. Test A run. Tests H and I recorded |
 | 17 Dec 2026, 09:25 | Approvals recorded: PC install, ElevenLabs fallback, RunPod up to US$5 |
 | 17 Dec 2026, 09:40 | Register moved into the repository with the test A harness and evidence. Docker start-up error logged under test B |
+| 17 Dec 2026, 09:45 | Docker Desktop confirmed starting |
