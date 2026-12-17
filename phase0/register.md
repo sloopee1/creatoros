@@ -404,11 +404,34 @@ Limits: one machine, one data centre, one evening. Sources were H.264, which dec
 | Conditional pass | Mean 3.5 to 3.9 |
 | Fail criteria | Mean below 3.5, or word errors above 5% |
 | Evidence to retain | The three audio files, the sealed mapping, your score sheet, the measurements |
-| Status | BLOCKED |
+| Status | BLOCKED on Hamdan's listening scores |
 
 Licence check done 17 Dec 2026: the OpenVoice repository's LICENSE file is the MIT licence, and its README states V1 and V2 are MIT licensed and free for commercial use. MeloTTS, which OpenVoice V2 uses for its base speech, carries the same permission text in its LICENSE file.
 
 Voice sample requirements: your own voice or one you hold written permission for; no celebrities, characters, show voices or another provider's stock voices. At least 30 seconds, ideally 1 to 2 minutes, of continuous speech in one take. WAV or FLAC, mono, 44.1 or 48 kHz. Quiet room, no music, no echo, no noise-removal filter.
+
+### Blind pack built 17 Dec 2026 (close-out)
+
+Files: `phase0/test-d-voice/` in the repository (scripts, sheet, sealed key) and `phase0\voice_test` on the PC (18 clips, sheet, instructions, script).
+
+| Item | Entry |
+|---|---|
+| Material | 22 narration lines from Character Trial EP02, 492 words, about 3.3 minutes per voice, cut into six clips. Three voices, so about 10 minutes of listening |
+| Voices | X, Y and Z are the current ElevenLabs voice and two male voices of Kokoro-82M, in a random order held in the sealed key. Play order of the three is shuffled per clip |
+| Made equal | Same lines, loudness matched to between -17.1 and -17.6 LUFS, same file format, provider names removed |
+| Scoring | 1 to 5 on naturalness, pronunciation, pacing, emotional delivery, consistency and audio quality, per voice, plus a would-you-publish yes or no |
+| Measured, not judged | Pitch: ElevenLabs 99 Hz; the two Kokoro voices 116 and 146 Hz. Pace over the 22 lines: 150, 163 and 177 words a minute. Kokoro generated at about 0.55 times real time on 2 processor threads in the sandbox (slower than real time there; not measured on the PC or a rented machine) |
+
+Deviation from the test as defined, and why: OpenVoice V2 is not in the blind set. It has two parts: a base voice (MeloTTS) and a converter that reshapes that voice towards a reference recording. The five English base voices are female by the model's own description, and measured 172 to 290 Hz. Without a recording of a consenting man there is nothing to convert towards, so a fair male-narrator sample cannot be made. A labelled, non-blind base-voice sample is in `extra` for reference only. The converter itself was not run.
+
+Limits Hamdan should know before scoring:
+
+1. He has heard the ElevenLabs voice on every video, so he will probably recognise it. The test is blind to names, not to his ear. A second listener who does not know the channel would give a cleaner result.
+2. The two Kokoro voices were chosen by measured pitch, because the assistant cannot listen. Better-sounding voices may exist in the same model.
+3. Licences read at source on 17 Dec: OpenVoice and MeloTTS, MIT; Kokoro's code, Apache 2.0; sherpa-onnx, Apache 2.0. The licence page for Kokoro's model weights could not be opened from the sandbox tonight and must be re-read before any production use.
+4. Word error rate and generation speed on real hardware are not yet measured for either local voice.
+
+Needed from Hamdan: the filled listening sheet. Optional: a 1 to 2 minute recording of a man who consents in writing, if OpenVoice is still to be tested. No change to the production voice and no ElevenLabs cancellation follows from this pack by itself.
 
 ## E. Local description model
 
@@ -423,7 +446,7 @@ Voice sample requirements: your own voice or one you hold written permission for
 | Pass criteria | Field accuracy 85% or higher. Flags 95% or higher. Same answer across three runs 90% or higher. At least 1,200 shots an hour. Fits in card memory beside nothing else |
 | Fail criteria | Flags below 90%, or accuracy below 75%. Fallback is the hosted small model |
 | Evidence to retain | The labelled set, model name and version, per-shot outputs, the failure list |
-| Status | IN PROGRESS |
+| Status | FAIL at current settings |
 
 ### Rented-card run of 17 Dec 2026 (20:37 to 21:04 Sydney)
 
@@ -446,6 +469,23 @@ Cost of the model stages, from measured speeds at US$0.89 an hour: about 78 s of
 
 Not a pass. Outstanding: build the 200-shot labelled set from channel-like footage and score accuracy; decide how to treat free-text repeatability; replace model flags with measurements where a measurement exists; find a speech setting that passes on dialogue under music.
 
+### Labelled sets built 17 Dec 2026 (close-out)
+
+Files: `phase0/test-e-description-model/eval/` and `phase0\e_eval` on the PC.
+
+| Set | Contents | State |
+|---|---|---|
+| Footage description | 120 frames taken at even spacing from the six EP02 source files, each labelled for setting, action, on-screen text, logo, black frame and credits. Labels were drafted by the assistant from contact sheets; none is confirmed by Hamdan yet | Ready. Deviation: 120 frames, not the 200 shots first planned, and frames, not detected shots. Enough to score; widen later if results are close to a threshold |
+| Speech, narration | 111 EP02 narration lines with their exact script text, 2,428 words | Ready. Clean studio speech only |
+| Speech, dialogue | None | Missing. Needs a verbatim transcript of about 10 minutes of show dialogue, including speech under music |
+| Scorer | `score.py`: word error rate with a list of missed capitalised words (names), and per-field agreement for flags plus a judging sheet for free text | Self-tested on made-up input only. No model output has been scored with it |
+
+Correction to the rented-card table above: the black-frame line ("9 of 10 truly dark frames found") used mean brightness under 20 as the truth. On EP02 footage 7 of 120 frames are under 20 and only one is a black frame, so that cut-off is too loose and the 9-of-10 figure should not be relied on. The four false alarms stand.
+
+Error categories seen so far: lines dropped under music; invented text on audio with no speech; free-text wording that changes between identical runs; flags the model does not raise (credits, logo) or raises wrongly (black frame).
+
+Smallest corrections, in order: 1. take black frames, logos and credits from pixel measurements and text detection, not from the model; 2. judge free-text fields by meaning against the labels and fix the model's sampling settings so runs repeat; 3. tune the speech detector and add a filter that drops text where no speech is detected; 4. score both models on the sets above; 5. only if they still fail, compare one alternative of each kind.
+
 ## F. Real-footage indexing and rendering
 
 | Field | Entry |
@@ -459,7 +499,21 @@ Not a pass. Outstanding: build the 200-shot labelled set from channel-like foota
 | Pass criteria | Indexing takes no longer than the footage runs. A 15-minute video renders and encodes in 45 minutes or less. Re-rendering one changed 10-second segment takes 60 seconds or less. A killed render resumes without redoing finished segments. Three runs within 15% of each other |
 | Fail criteria | Indexing slower than twice real time, or a full render over 2 hours |
 | Evidence to retain | Timing table, monitor logs, checksums, storage sizes |
-| Status | READY |
+| Status | CONDITIONAL PASS |
+
+### Results (close-out, 17 Dec 2026)
+
+| Criterion | Open-licence films on the rented machine (test C evidence) | Verdict |
+|---|---|---|
+| Indexing no longer than the footage runs | About 25 times faster than real time, three runs | Met |
+| A 15-minute video renders and encodes in 45 minutes or less | About 2 minutes for segments and join; about 3.1 minutes if the whole file is encoded again | Met |
+| One changed segment in 60 seconds or less | 1.3 to 1.5 s to render, 2.5 to 2.8 s to rejoin | Met |
+| A killed render resumes without redoing finished work | Killed at 36 of 90 segments; finished the rest in 72 s | Met |
+| Three runs within 15% | Index 88.6 to 88.9 s; segments 116.2 to 116.8 s | Met |
+
+Representative footage, measured in the PC's 4-thread Linux sandbox on the real EP02 source files (already on the PC, read-only, nothing fetched): decoding 60 seconds of 1080p took 2.0 to 2.1 s for H.264, 2.3 to 2.5 s for VP9 and 3.6 s for AV1; shot detection with frame extraction took 2.2 to 3.7 s per 60 seconds; 120 spaced frames were extracted in 21 s.
+
+What this does and does not show: the pass criteria are met on open-licence footage only. On channel footage only decoding and frame extraction were measured, on a small sandbox. That the full pipeline keeps its margin on channel footage is an inference (worst codec penalty 1.75 times against margins of 15 times or more), not a measurement. Outstanding: one full index and render of EP02 footage on a rented machine, which needs a way to send the files and an approved session. Not measured anywhere: ingest from the clip folder, and storage growth over many videos.
 
 ## G. One private YouTube API upload
 
@@ -474,11 +528,13 @@ Not a pass. Outstanding: build the 200-shot labelled set from channel-like foota
 | Pass criteria | Upload accepted and a video ID returned. Privacy reads back as private. The video appears in Studio on the right channel. The lock state is observed and recorded |
 | Fail criteria | Upload refused, or the video lands on another channel |
 | Evidence to retain | API responses with tokens removed, the video ID, your Studio observation |
-| Status | BLOCKED |
+| Status | BLOCKED on the Google Cloud project, then Hamdan's go |
 
 Either lock result is a valid outcome. Unlocked means API publishing is viable in the publishing phase. Locked means manual publishing stays the path until Google audits the project.
 
 Google Cloud setup (menu names may differ slightly): create a project named "CreatorOS" while signed in as the account that owns the channels; enable "YouTube Data API v3" only; on the OAuth consent screen choose External, leave it in Testing and add yourself as the only test user; add two permissions only, upload videos and view your YouTube account; create an OAuth client of type "Desktop app" and save its file in the phase 0 folder on the PC. The file is never pasted in chat and never committed here.
+
+Prepared 17 Dec 2026 (close-out), nothing run: `phase0/test-g-youtube-upload/README.md` (his eight set-up steps, what happens after go, limits, failure handling, evidence, pass and fail), `kit-g/upload_test.py` and `run_upload_test.cmd`, both also in the phase 0 folder on the PC. The script asks for two permissions only (upload, read-only), shows the channel name and stops unless it matches, asks for a typed YES, uploads one private 10-second colour-bars clip with subscriber notification off, reads the status back, then revokes its own permission and saves no token. The downloaded client file goes in `C:\Users\hamda\CreatorOS-secrets`, outside the repository and never in chat. One upload uses 1 of the 100 daily upload calls. It installs nothing: it runs in a throwaway container.
 
 ## H. Google account security hardening
 
@@ -501,7 +557,7 @@ Checklist prepared. Nothing has been changed. Account items are yours to do; sys
 | 13 | Revocation and recovery procedure written and rehearsed once | Both | Phase 2 exit test | Designed |
 | 14 | The PC that signs in to the owning Google account runs a supported, patched operating system. Found 17 Dec 2026: Windows 10, last updated November 2025 | You | Windows version and update date | Open. Decision needed: move to Windows 11 or accept the risk |
 
-Pass criteria for Phase 0: items 1 to 5 confirmed by you, item 14 decided, and items 6 to 13 each tied to a named test. Status: READY.
+Pass criteria for Phase 0: items 1 to 5 confirmed by you, item 14 decided, and items 6 to 13 each tied to a named test. Status: BLOCKED on items 1 to 5 and 14, which are Hamdan's. The same list in three groups (his actions, what is prepared, Phase 1 requirements) is in `phase0/test-h-security/CHECKLIST.md`.
 
 ## I. YouTube analytics amendment
 
@@ -514,7 +570,7 @@ Decision (Hamdan, 17 Dec 2026): no application at this stage.
 | Our own written notes on titles, thumbnails and formats may be kept | Stored as findings, not as API data |
 | Proof | Phase 2 exit test: a planted 31-day-old row must be deleted by the job |
 
-Status: PASS (decision recorded). Reopened only if new information changes the picture.
+Status: PASS (decision recorded). Reopened only if new information changes the picture. Verified 17 Dec 2026 against blueprint v2: the first two rows were already in its policy, schema and retention tables; the third row and "current numbers on demand" were added to its decisions table (revision 35).
 
 ---
 
