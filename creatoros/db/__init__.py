@@ -1,0 +1,62 @@
+"""Database access. The only module that opens connections.
+
+Every read and write of workspace data happens inside `tenant(conn, workspace_id)`.
+That block switches to the restricted database role and names the workspace, and the
+database's row-level security does the rest. Code outside this package never builds
+its own connection and never talks to the database outside a tenant block.
+"""
+from __future__ import annotations
+
+import contextlib
+import os
+import uuid
+
+import psycopg
+from psycopg.rows import dict_row
+
+APP_ROLE = "creatoros_app"
+
+
+def connect(dsn: str | None = None) -> psycopg.Connection:
+    return psycopg.connect(dsn or os.environ["CREATOROS_DSN"], row_factory=dict_row, autocommit=True)
+
+
+class Refused(PermissionError):
+    """Raised to abort an action. Everything the action wrote is undone.
+
+    Whatever must survive the undo (the record that the action was refused) is written
+    again by `after_rollback`, in a fresh transaction, before the error travels on.
+    """
+
+    _recorded = False
+
+    def after_rollback(self, conn: psycopg.Connection) -> None:  # pragma: no cover - overridden
+        pass
+
+
+def _enter(conn: psycopg.Connection, ws: str) -> None:
+    conn.execute(f"set local role {APP_ROLE}")
+    conn.execute("select set_config('app.workspace_id', %s, true)", (ws,))
+
+
+@contextlib.contextmanager
+def tenant(conn: psycopg.Connection, workspace_id: uuid.UUID | str):
+    """One transaction, as the restricted role, seeing one workspace only."""
+    ws = str(uuid.UUID(str(workspace_id)))
+    try:
+        with conn.transaction():
+            _enter(conn, ws)
+            yield conn
+    except Refused as refusal:
+        outermost = conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
+        if outermost and not refusal._recorded:
+            refusal._recorded = True
+            with conn.transaction():
+                _enter(conn, ws)
+                refusal.after_rollback(conn)
+        raise
+
+
+def current_workspace(conn: psycopg.Connection) -> uuid.UUID | None:
+    row = conn.execute("select app_workspace() as ws").fetchone()
+    return row["ws"]

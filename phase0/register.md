@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 22:20 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 22:27 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -22,7 +22,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 
 Go/no-go for Phase 1: see the close-out review below. Recommendation is CONDITIONAL GO; the decision is Hamdan's.
 
-## Close-out review (17 Dec 2026, 22:20 Sydney)
+## Close-out review (17 Dec 2026, about 22:05 Sydney)
 
 Phase 0 is not fully closed. Two tests are settled, three have measured results with conditions, one is failed at its current settings, and three wait on Hamdan. Recommendation: CONDITIONAL GO for Phase 1, which waits for his approval. Statuses from here on use five words only: PASS, CONDITIONAL PASS, FAIL, BLOCKED, NOT STARTED.
 
@@ -71,7 +71,7 @@ At US$0.89 an hour that is about US$0.23 a video with start-up counted once per 
 | Item | Figure | Kind |
 |---|---|---|
 | Rented machine 1 (38 min) | US$0.569 | Billed |
-| Rented machine 2 (27 min) | US$0.392 | Billed (1,567 of about 1,605 seconds posted at 22:35) |
+| Rented machine 2 (27 min) | US$0.392 | Billed (1,567 of about 1,605 seconds posted at about 22:10) |
 | Phase 0 spend in total | US$0.96 | Billed |
 | Rented compute per video | about US$0.15 without start-up, about US$0.23 with | Measured speeds times list price |
 | Rented compute per month, 52 videos | about US$8 to US$12 | Same |
@@ -156,6 +156,8 @@ Phase 1 is the foundation: control plane, database, sign-in, policy engine, work
 | 17 Dec 2026 | Rent one RunPod RTX 4090 for test C | Up to 3 hours, hard cap US$5. RunPod prepaid balance was US$11.98 on the morning of 17 Dec 2026. Rented once, 17 Dec 19:45 to 20:23 Sydney (38 minutes), then deleted |
 | 17 Dec 2026, 20:34 | Rent a second RunPod RTX 4090 to test the speech and footage-description models ("Go") | US$0.89 an hour, up to 3 hours, hard cap US$5. Used 27 minutes, 20:37 to 21:04 Sydney, then deleted |
 | 17 Dec 2026, 19:42 | Decision, not a spend: "First go the renting route". Rented machines become the first choice for production work; the home PC is parked as a fallback | Read as: so the PC is not constantly loaded. Confirmation of that reading requested. Production renting still needs a monthly budget, which is undecided |
+| 17 Dec 2026, 22:14 | Start Phase 1 ("yes"): foundation build only, no channel connections | No spend comes with this approval. Hosted services (database, host, sign-in, storage) each need a priced proposal and their own approval. Plan and progress: `phase1/PLAN.md` |
+| 17 Dec 2026, 22:14 | Rent a third machine ("yes"): one RunPod RTX 4090 | US$0.89 an hour, up to 2 hours, hard cap US$3. Not yet used: at 22:16 RunPod listed no RTX 4090 in stock in its secure tier, and sending the test files from the PC needs one double-click from Hamdan (`send_to_rented.cmd`). A different card type is a different price and needs its own approval |
 
 No other spend is authorised. The monthly cap is still undecided.
 
@@ -589,7 +591,7 @@ New with the rented-first decision: in production, source clips would be copied 
 | ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
 | Everything else | US$0 | |
 
-Authorised spend: US$5 for test C only. Spent so far: US$0.96 (machine 1 US$0.569 and machine 2 US$0.392, both from the itemised bill at 22:35; no machines exist). The account balance fell by US$1.32 over the same period because another workflow used US$0.73 of serverless card time on the account; that is not Phase 0 spend.
+Authorised spend: US$5 for test C only. Spent so far: US$0.96 (machine 1 US$0.569 and machine 2 US$0.392, both from the itemised bill at about 22:10; no machines exist). The account balance fell by US$1.32 over the same period because another workflow used US$0.73 of serverless card time on the account; that is not Phase 0 spend.
 
 Not Phase 0 spend, noted for the record: RunPod's billing shows US$1.37 of serverless GPU use between 09:00 and 10:00 Sydney on 17 Dec. Nothing in Phase 0 created it.
 
@@ -639,4 +641,5 @@ The three conditions on test A add requirements; they do not change the blueprin
 | 17 Dec 2026, 19:55 | Preflight run 3 recorded: all card tests pass after a restart; run 2 failure explained (stale driver folder). Benchmark kit for tests B and F written, tested on the processor path, copied to the PC. Test B moved to IN PROGRESS |
 | 17 Dec 2026, 20:30 | Decision recorded: rented machines first, home PC parked as fallback. Test C run on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable, card idle, about US$0.11 of machine time per 15-minute video without models. Tests C and F moved to IN PROGRESS, test B to READY (parked). Three entries added under architecture deviations |
 | 17 Dec 2026, 21:15 | Second rented session approved and run: description model and speech-to-text measured on a rented RTX 4090. Speed and memory fine; repeatability, flags and speech accuracy not good enough yet; no labelled set, so accuracy unmeasured. Test E moved to IN PROGRESS. Cost table updated |
-| 17 Dec 2026, 22:20 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to US$0.96 from the itemised bill. Statuses moved to the five-word scale |
+| 17 Dec 2026, about 22:05 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to US$0.96 from the itemised bill. Statuses moved to the five-word scale |
+| 17 Dec 2026, 22:27 | Hamdan approved Phase 1 and a third rented session at 22:14. Phase 1 slice 1 built and tested (see `phase1/PLAN.md`). Third session prepared, not started: upload receiver tested locally, sender script placed in the phase 0 folder; the approved card type was out of stock at 22:16. Clock times in the close-out corrected: it was written at about 22:05, not 22:20, and the bill was read at about 22:10, not 22:35 |
