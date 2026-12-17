@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 19:55 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 20:30 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,11 +11,11 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | IN PROGRESS | Docker starts and containers can use the card (verified 17 Dec, 09:37). Preflight passed on run 3 (driver 621.47, after a restart): card encode and decode work from a container. Benchmark kit written. Waiting on the dry run, then the 2 am run. Models are not in this run, so it cannot decide the pass criterion alone |
-| C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | READY | Parked by Hamdan's decision of 17 Dec, 19:42: rented machines first. Preflight passed; the benchmark kit is on the PC. Run it only if the home PC is wanted as a fallback |
+| C | Rented GPU worker | s13 RunPod, s17 phase 0 | IN PROGRESS | Render and index run done 17 Dec on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable there. Still to measure on a rented card: the AI models, and moving real footage to the machine |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
-| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | READY | Runs inside test B's 2 am run. Dry run first |
+| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | IN PROGRESS | Render, change-one and resume criteria met on the rented machine with open-licence footage. Not yet measured: channel-like footage (VP9, AV1) and the model stages of indexing |
 | G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project; Character Trial connected once |
 | H | Google account security hardening | s15 | READY | Your go-ahead to make the account changes yourself |
 | I | Analytics amendment decision | s13, s21 | PASS | Nothing. Decision recorded |
@@ -28,7 +28,8 @@ Go/no-go for Phase 1 needs every test at PASS or CONDITIONAL PASS with its condi
 |---|---|---|
 | 17 Dec 2026 | Install WSL2, Docker Desktop and NVIDIA container support on the PC | Installed by Hamdan from official installers. Per Docker's documentation, Docker Desktop's WSL2 backend with a current NVIDIA driver provides the card access, so no separate NVIDIA package is expected |
 | 17 Dec 2026 | Use about 9,000 ElevenLabs characters from the existing plan for test D | Not needed after all: the existing EP02 narration on the PC (16.3 minutes, 48 kHz mono, 111 lines with their text) serves as the ElevenLabs sample. No characters will be spent unless that file proves unusable |
-| 17 Dec 2026 | Rent one RunPod RTX 4090 for test C | Up to 3 hours, hard cap US$5. RunPod prepaid balance was US$11.98 on 17 Dec 2026, so no top-up is needed. Not yet rented |
+| 17 Dec 2026 | Rent one RunPod RTX 4090 for test C | Up to 3 hours, hard cap US$5. RunPod prepaid balance was US$11.98 on the morning of 17 Dec 2026. Rented once, 17 Dec 19:45 to 20:23 Sydney (38 minutes), then deleted |
+| 17 Dec 2026, 19:42 | Decision, not a spend: "First go the renting route". Rented machines become the first choice for production work; the home PC is parked as a fallback | Read as: so the PC is not constantly loaded. Confirmation of that reading requested. Production renting still needs a monthly budget, which is undecided |
 
 No other spend is authorised. The monthly cap is still undecided.
 
@@ -227,7 +228,40 @@ Limits of this run, stated before it happens:
 | Pass criteria | Container starts with no code change. Outputs pass the same checks as on the PC. Actual cost and cost per finished video recorded |
 | Fail criteria | The container needs changes to run, or outputs differ |
 | Evidence to retain | Start and stop times, invoice line, timing table, output checksums |
-| Status | BLOCKED. Nothing rented yet |
+| Status | IN PROGRESS |
+
+### Run of 17 Dec 2026 (19:45 to 20:23 Sydney)
+
+Evidence: `phase0/test-c-rented-gpu/evidence/` (run record, timings, checks). One RunPod RTX 4090 machine, secure tier, 16 processor threads, same image as the home PC, the same benchmark kit with identical checksums, open-licence footage. The machine is deleted.
+
+| Measure | Result | Repeats |
+|---|---|---|
+| Index (shots, thumbnails, 540p proxy, audio; no models) | 88.6 to 88.9 s for 2,218 s of footage: 25 times real time, about 2.4 minutes per hour of footage, about 414 MB of index per hour | 3, within 0.3% |
+| Narration loudness and encode | 34 to 35 s for 15 minutes | 3 |
+| Render 15 minutes as 90 segments | 116.2 to 116.8 s: 7.7 times real time | 3, within 0.5% |
+| Join by copying | 2.3 to 2.8 s | 3 |
+| Join with a full re-encode | 187.8 to 188.6 s | 3 |
+| One segment at a time | 118.3 s (no slower than three at a time) | 1 |
+| Two videos at once | 285.1 s for both, against 232.8 s one after the other | 1 |
+| Change one 10 s segment, then re-join | 1.3 to 1.5 s, then 2.5 to 2.8 s | 3 |
+| Kill at 36 of 90 segments, resume | 72 s; 36 skipped, 54 rendered, finished files unchanged | 1 |
+| Output checks | 12 of 12 passed: durations, full decode of four finals with zero errors, identical checksums across the three repeats | |
+| Card | 0% load in every stage, 35 C at most | |
+
+A finished 15-minute video on this machine, without AI models: about 2.6 minutes to render and join, plus about 2.4 minutes of indexing per hour of source footage. With two hours of source that is about 7.4 minutes, or US$0.11 at US$0.89 an hour. At 52 videos a month: about 6.4 machine hours, about US$5.70. These are measured times multiplied by a list price, for rendering and non-model indexing only.
+
+Findings:
+
+1. The stock image's card encoder does not work on the rented machine: its driver (595.112.13) is older than the image's video tool needs. This confirms the requirement from preflight run 1 on real rented hardware.
+2. A build that matches the driver also failed to open the encoder, for H.264, HEVC and AV1. The host has three cards and the pod has one; this matches a reported NVIDIA fault in containers on multi-card hosts. So card encoding cannot be relied on with rented machines at all.
+3. The kit detected the failure and ran on the processor without any change. Outputs passed every check.
+4. The card did nothing. Rendering here is limited by the 16 processor threads. A processor-only machine would do this work; the card matters only for the AI models.
+5. Two videos at once took 22% longer than one after the other. One render job per machine.
+6. Getting the kit onto the machine through the command tool was slow and awkward. Production needs the blueprint's object storage for moving files.
+
+Against the pass criteria: the container started and the kit ran with no code change (met). Outputs pass the same checks (met on this machine; there is no home PC run to compare with, and the home run is parked). Actual cost recorded (rate and uptime recorded; billing record pending). Not a pass yet, because the test's purpose has widened with the rented-first decision: the AI models and real footage transfer must be measured on a rented card before the capacity and cost question is answered.
+
+Limits: one machine, one data centre, one evening. Sources were H.264, which decodes more easily than the VP9 and AV1 files the channels use. The timeline is synthetic. Sample frames were checked for brightness only, not viewed. Four small defects in the kit's reporting are listed in the run record.
 
 ## D. Blind voice comparison
 
@@ -339,18 +373,22 @@ Status: PASS (decision recorded). Reopened only if new information changes the p
 
 ## Open issue to flag: footage rights and platform terms
 
-Keeping the clip-fetch tool outside CreatorOS limits the risk to the Google project. It does not make downloading from YouTube compliant with YouTube's terms. This remains an unresolved, accepted risk owned by Hamdan. Phase 0 fetches no new footage; tests B, E and F use files already on the PC, for measurement only.
+Keeping the clip-fetch tool outside CreatorOS limits the risk to the Google project. It does not make downloading from YouTube compliant with YouTube's terms. This remains an unresolved, accepted risk owned by Hamdan. Phase 0 fetches no new footage; tests B, E and F use files already on the PC, for measurement only. Test C used open-licence Blender films downloaded on the rented machine; no footage left the PC.
+
+New with the rented-first decision: in production, source clips would be copied to object storage and to rented machines, so third-party servers would hold them. That widens the same unresolved risk and is flagged here, not assumed away.
 
 ## Costs
 
 | Item | Amount | Status |
 |---|---|---|
-| Rented GPU test (C) | Expected US$2.67, hard cap US$5 | Approved 17 Dec 2026. Nothing rented yet |
+| Rented GPU test (C) | Expected US$2.67, hard cap US$5 | Approved 17 Dec 2026. One machine used for 38 minutes at US$0.89 an hour: about US$0.56 by rate and uptime. The account balance fell by US$0.86 over the same period (US$10.58 to US$9.72). RunPod's billing record for the machine had not posted at 20:25, so the exact figure and the US$0.30 difference are to be confirmed |
 | Fish Audio sample for test D | About US$0.14 | Optional. Not approved |
 | ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
 | Everything else | US$0 | |
 
-Authorised spend: US$5 for test C only. Spent so far: US$0. The monthly cap is undecided.
+Authorised spend: US$5 for test C only. Spent so far: about US$0.56 to US$0.86, to be confirmed from the billing record. The monthly cap is undecided.
+
+Not Phase 0 spend, noted for the record: RunPod's billing shows US$1.37 of serverless GPU use between 09:00 and 10:00 Sydney on 17 Dec. Nothing in Phase 0 created it.
 
 ## Prerequisites from you
 
@@ -375,7 +413,13 @@ Never send passwords, recovery codes, API secrets or key files in chat, and neve
 
 ## Architecture deviations
 
-None. The three conditions on test A add requirements; they do not change the blueprint.
+The three conditions on test A add requirements; they do not change the blueprint.
+
+| Date | Deviation | Reason | Effect on the blueprint |
+|---|---|---|---|
+| 17 Dec 2026 | Rented machines are the first choice for production work. The home PC becomes a fallback, not the default worker | Hamdan's decision: he does not want the PC constantly loaded | No structural change. Blueprint v2 already treats cloud, home and rented workers as interchangeable. What changes: the capacity plan (s14) and cost table (s18) now assume rented time; object storage is needed from the start, because footage and results must travel; a monthly budget is needed before production |
+| 17 Dec 2026 | Card video encoding is an optional capability a worker reports at start, never an assumption | Measured: it failed on the home PC until a driver update and a restart, and failed on the rented machine for two separate reasons | The worker probes the encoder at start and falls back to the processor. The benchmark kit already does this and completed unchanged |
+| 17 Dec 2026 | Rendering and non-model indexing can run on processor-only machines | Measured: the rented card sat at 0% load for the whole run | Cost only. The card is needed for the AI models, not for rendering |
 
 ## Change log
 
@@ -390,3 +434,4 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 10:05 | Preflight run 1 recorded: card encode fails on driver 581.42 (needs 610 or newer); processor encode 7.3 to 8.9 times real time; RAM 15.9 GB; Windows 10 out of support added as security item 14 |
 | 17 Dec 2026, 19:35 | Preflight run 2 recorded: driver now 621.47; card containers fail to start on a missing driver file, cause not established; processor encode 5.5 to 7.7 times real time on a busier PC. Preflight script updated to version 2 with diagnostics |
 | 17 Dec 2026, 19:55 | Preflight run 3 recorded: all card tests pass after a restart; run 2 failure explained (stale driver folder). Benchmark kit for tests B and F written, tested on the processor path, copied to the PC. Test B moved to IN PROGRESS |
+| 17 Dec 2026, 20:30 | Decision recorded: rented machines first, home PC parked as fallback. Test C run on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable, card idle, about US$0.11 of machine time per 15-minute video without models. Tests C and F moved to IN PROGRESS, test B to READY (parked). Three entries added under architecture deviations |

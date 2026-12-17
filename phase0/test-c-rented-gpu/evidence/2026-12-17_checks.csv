@@ -1,0 +1,13 @@
+check,result,detail
+narration_file,substitute,no narration file was mounted, a test tone was used
+final_copy_x264_r1,PASS,duration 900.107542s expected 900s, 788 MB, sha256 38b5465820baaf81, decode errors 0
+final_reenc_x264_r1,PASS,duration 900.024125s expected 900s, 685 MB, sha256 84f38d8c4c2c926b, decode errors 0
+final_copy_x264_r2,PASS,duration 900.107542s expected 900s, 788 MB, sha256 38b5465820baaf81
+final_reenc_x264_r2,PASS,duration 900.024125s expected 900s, 685 MB, sha256 84f38d8c4c2c926b
+final_copy_x264_r3,PASS,duration 900.107542s expected 900s, 788 MB, sha256 38b5465820baaf81
+final_reenc_x264_r3,PASS,duration 900.024125s expected 900s, 685 MB, sha256 84f38d8c4c2c926b
+change_one_1,PASS,duration 900.107542s expected 900s, 788 MB, sha256 f12be9b32659c494
+change_one_2,PASS,duration 900.107542s expected 900s, 788 MB, sha256 73178f3a49735f4b
+change_one_3,PASS,duration 900.107542s expected 900s, 789 MB, sha256 ae65de217711155d
+resume,PASS,finished before kill 36, skipped on resume 36, rendered on resume 54, total 90, finished files unchanged PASS
+final_after_resume,PASS,duration 900.107542s expected 900s, 823 MB, sha256 591d3a243086b0b4, decode errors 0

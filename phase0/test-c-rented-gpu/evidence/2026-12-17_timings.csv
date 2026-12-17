@@ -1,0 +1,27 @@
+stage,variant,rep,wall_s,footage_s,speed_x,status,note
+ingest,copy,1,0.14,2218,15956.83,ok,3 files 2292 MB 16494 MB/s
+ingest,checksum,1,2.36,2218,941.03,ok,
+index,cpu_x264,1,88.63,2218,25.02,ok,
+index,cpu_x264,2,88.78,2218,24.98,ok,
+index,cpu_x264,3,88.88,2218,24.96,ok,
+audio_master,loudnorm_aac,1,35.23,900,25.54,ok,
+audio_master,loudnorm_aac,2,34.19,900,26.32,ok,
+audio_master,loudnorm_aac,3,34.10,900,26.39,ok,
+segments,x264,1,116.75,900,7.71,ok,par=3
+final_copy,x264,1,2.30,900,391.47,ok,
+final_reenc,x264,1,188.12,900,4.78,ok,
+segments,x264,2,116.39,900,7.73,ok,par=3
+final_copy,x264,2,2.77,900,324.44,ok,
+final_reenc,x264,2,188.55,900,4.77,ok,
+segments,x264,3,116.19,900,7.75,ok,par=3
+final_copy,x264,3,2.54,900,353.77,ok,
+final_reenc,x264,3,187.80,900,4.79,ok,
+single,x264,1,118.28,900,7.61,ok,par=1
+two_jobs,x264,1,285.08,1800,6.31,ok,2 jobs x par=3
+change_one_render,x264,1,1.48,10,6.74,ok,segment 5
+change_one_rejoin,x264,1,2.80,900,321.66,ok,
+change_one_render,x264,2,1.48,10,6.75,ok,segment 40
+change_one_rejoin,x264,2,2.45,900,366.60,ok,
+change_one_render,x264,3,1.31,10,7.64,ok,segment 77
+change_one_rejoin,x264,3,2.47,900,364.52,ok,
+resume,x264,1,72.01,540,7.50,ok,killed after 36 of 90, 3 partial file(s) discarded
