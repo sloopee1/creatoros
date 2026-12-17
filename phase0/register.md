@@ -340,5 +340,5 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:45 | Docker Desktop confirmed starting |
 | 17 Dec 2026, 09:50 | Card verified: RTX 4060 Ti, 8 GB. Container access to the card confirmed. Evidence file added |
 | 17 Dec 2026, 09:55 | Phase 0 folder connected with write access. Preflight script added: checks hardware video encode and decode from a container before the overnight run |
-| 17 Dec 2026, 19:35 | Preflight run 2 recorded: driver now 621.47; card containers fail to start on a missing driver file, cause not established; processor encode 5.5 to 7.7 times real time on a busier PC. Preflight script updated to version 2 with diagnostics |
 | 17 Dec 2026, 10:05 | Preflight run 1 recorded: card encode fails on driver 581.42 (needs 610 or newer); processor encode 7.3 to 8.9 times real time; RAM 15.9 GB; Windows 10 out of support added as security item 14 |
+| 17 Dec 2026, 19:35 | Preflight run 2 recorded: driver now 621.47; card containers fail to start on a missing driver file, cause not established; processor encode 5.5 to 7.7 times real time on a busier PC. Preflight script updated to version 2 with diagnostics |
