@@ -242,7 +242,7 @@ Keep DBOS. No material requirement failed, so no alternative engine was compared
 | Fail criteria | Fewer than 3 videos a week, any thermal throttling, or a failed run that does not recover |
 | Conditional pass | Between 3 and 11 videos a week: the schedule needs burst capacity or a slower pace |
 | Evidence to retain | Hardware inventory, raw monitor logs, timing table, output checksums |
-| Status | IN PROGRESS |
+| Status | NOT STARTED as a full benchmark. Preflight passed. Decision 17 Dec: the PC is not required as a production worker (see close-out review) |
 
 Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). Graphics card, verified by `nvidia-smi` on the PC at 09:37: NVIDIA GeForce RTX 4060 Ti, 8,188 MiB of memory, driver 581.42, 160 W power cap, 50 C at idle. About 1,060 MiB was already in use by desktop programs (wallpaper, lighting, chat and overlay apps), leaving about 7 GB for work. Docker's test container ran on the card (`cuda-sample:nbody`, compute capability 8.9). Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_0937_gpu_check_powershell.txt`. Installed RAM: 15.9 GB (measured by the preflight). Docker is given 8.28 GB of it and 12 processor threads. Windows is version 10, build 19045.6466.
 
@@ -354,7 +354,7 @@ Limits of this run, stated before it happens:
 | Pass criteria | Container starts with no code change. Outputs pass the same checks as on the PC. Actual cost and cost per finished video recorded |
 | Fail criteria | The container needs changes to run, or outputs differ |
 | Evidence to retain | Start and stop times, invoice line, timing table, output checksums |
-| Status | IN PROGRESS |
+| Status | CONDITIONAL PASS (see close-out review for what is untested) |
 
 ### Run of 17 Dec 2026 (19:45 to 20:23 Sydney)
 
@@ -506,7 +506,7 @@ Smallest corrections, in order: 1. take black frames, logos and credits from pix
 | Criterion | Open-licence films on the rented machine (test C evidence) | Verdict |
 |---|---|---|
 | Indexing no longer than the footage runs | About 25 times faster than real time, three runs | Met |
-| A 15-minute video renders and encodes in 45 minutes or less | About 2 minutes for segments and join; about 3.1 minutes if the whole file is encoded again | Met |
+| A 15-minute video renders and encodes in 45 minutes or less | About 2 minutes for segments and join; a further 3.1 minutes if the whole file is encoded again | Met |
 | One changed segment in 60 seconds or less | 1.3 to 1.5 s to render, 2.5 to 2.8 s to rejoin | Met |
 | A killed render resumes without redoing finished work | Killed at 36 of 90 segments; finished the rest in 72 s | Met |
 | Three runs within 15% | Index 88.6 to 88.9 s; segments 116.2 to 116.8 s | Met |
