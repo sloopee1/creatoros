@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 20:30 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 21:15 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -12,9 +12,9 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
 | B | Home PC worker benchmark | s14 capacity, s17 phase 0 | READY | Parked by Hamdan's decision of 17 Dec, 19:42: rented machines first. Preflight passed; the benchmark kit is on the PC. Run it only if the home PC is wanted as a fallback |
-| C | Rented GPU worker | s13 RunPod, s17 phase 0 | IN PROGRESS | Render and index run done 17 Dec on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable there. Still to measure on a rented card: the AI models, and moving real footage to the machine |
+| C | Rented GPU worker | s13 RunPod, s17 phase 0 | IN PROGRESS | Two rented sessions done 17 Dec: render and index (12 of 12 output checks passed), then the description and speech models. Still to measure: moving real footage to a rented machine, the voice model, and start-up overhead per session |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
-| E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
+| E | Description and speech models on a labelled set | s9 indexing, s19 agents | IN PROGRESS | Speed, memory and repeatability measured on a rented RTX 4090 (17 Dec). Speed passes by a wide margin. Not met or not measured: accuracy against a labelled set (no set yet), repeatability of free-text fields, reliable flags, a speech setting that neither drops lines nor invents them |
 | F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | IN PROGRESS | Render, change-one and resume criteria met on the rented machine with open-licence footage. Not yet measured: channel-like footage (VP9, AV1) and the model stages of indexing |
 | G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project; Character Trial connected once |
 | H | Google account security hardening | s15 | READY | Your go-ahead to make the account changes yourself |
@@ -29,6 +29,7 @@ Go/no-go for Phase 1 needs every test at PASS or CONDITIONAL PASS with its condi
 | 17 Dec 2026 | Install WSL2, Docker Desktop and NVIDIA container support on the PC | Installed by Hamdan from official installers. Per Docker's documentation, Docker Desktop's WSL2 backend with a current NVIDIA driver provides the card access, so no separate NVIDIA package is expected |
 | 17 Dec 2026 | Use about 9,000 ElevenLabs characters from the existing plan for test D | Not needed after all: the existing EP02 narration on the PC (16.3 minutes, 48 kHz mono, 111 lines with their text) serves as the ElevenLabs sample. No characters will be spent unless that file proves unusable |
 | 17 Dec 2026 | Rent one RunPod RTX 4090 for test C | Up to 3 hours, hard cap US$5. RunPod prepaid balance was US$11.98 on the morning of 17 Dec 2026. Rented once, 17 Dec 19:45 to 20:23 Sydney (38 minutes), then deleted |
+| 17 Dec 2026, 20:34 | Rent a second RunPod RTX 4090 to test the speech and footage-description models ("Go") | US$0.89 an hour, up to 3 hours, hard cap US$5. Used 27 minutes, 20:37 to 21:04 Sydney, then deleted |
 | 17 Dec 2026, 19:42 | Decision, not a spend: "First go the renting route". Rented machines become the first choice for production work; the home PC is parked as a fallback | Read as: so the PC is not constantly loaded. Confirmation of that reading requested. Production renting still needs a monthly budget, which is undecided |
 
 No other spend is authorised. The monthly cap is still undecided.
@@ -297,7 +298,28 @@ Voice sample requirements: your own voice or one you hold written permission for
 | Pass criteria | Field accuracy 85% or higher. Flags 95% or higher. Same answer across three runs 90% or higher. At least 1,200 shots an hour. Fits in card memory beside nothing else |
 | Fail criteria | Flags below 90%, or accuracy below 75%. Fallback is the hosted small model |
 | Evidence to retain | The labelled set, model name and version, per-shot outputs, the failure list |
-| Status | BLOCKED |
+| Status | IN PROGRESS |
+
+### Rented-card run of 17 Dec 2026 (20:37 to 21:04 Sydney)
+
+Evidence and scripts: `phase0/test-e-description-model/`. One RunPod RTX 4090, open-licence films, 358 shot frames, 37 minutes of audio. The machine is deleted. With the rented-first decision the 8 GB limit no longer applies, so a larger model was tested: Qwen3-VL-8B-Instruct (Apache 2.0 licence), with faster-whisper large-v3 and large-v3-turbo for speech.
+
+| Criterion | Result | Verdict |
+|---|---|---|
+| At least 1,200 shots an hour | 26,600 to 27,200 | Met, about 22 times over |
+| Fits in card memory | Full precision peaks at 19.7 GB and would not start at two lower memory settings; the 8-bit version peaks at 12.9 GB at the same speed | Met on a 24 GB card. The 8-bit version is the practical one |
+| Same answer across three runs, 90% or higher | Flags 100%, on-screen text 99%, setting 84%, action 67% (exact wording) | Not met for the two free-text fields. Whether the meaning changes was not assessed |
+| Flags 95% or higher | Black frames: 9 of 10 truly dark frames found, 4 false alarms including one nearly white frame. Credits: 0 of 358 flagged in three films that have credits. Logo: 0 flagged | Not demonstrated. Black frames should be measured from brightness, not asked of the model |
+| Field accuracy 85% or higher | No labelled set exists | Not measured |
+| Valid structured output | 358 of 358 on every run, no request errors | Met |
+
+Speech-to-text: 250 to 480 times real time, 4.8 GB (large-v3) or 2.7 GB (turbo). Against the official subtitles of one film the word error rate was 0.37 to 0.38 with speech detection on, and it dropped real lines spoken under music. With detection off and no carry-over it was 0.31, but it invented text over music: 56 words on a film with no speech. Neither setting is acceptable as it stands. Subtitles are not verbatim, so these rates overstate the error.
+
+Both models on one card: 17.7 GB with the 8-bit description model and large-v3.
+
+Cost of the model stages, from measured speeds at US$0.89 an hour: about 78 s of description and 10 s of speech per hour of footage, so about 3 minutes and under US$0.05 for a video drawing on two hours of source. Added to the render figures in test C: about 10 minutes and US$0.15 a video, about US$8 a month at 52 videos. Not included: machine start-up and model download each session (about 3 to 5 minutes here), the voice model, moving footage, storage.
+
+Not a pass. Outstanding: build the 200-shot labelled set from channel-like footage and score accuracy; decide how to treat free-text repeatability; replace model flags with measurements where a measurement exists; find a speech setting that passes on dialogue under music.
 
 ## F. Real-footage indexing and rendering
 
@@ -386,7 +408,7 @@ New with the rented-first decision: in production, source clips would be copied 
 | ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
 | Everything else | US$0 | |
 
-Authorised spend: US$5 for test C only. Spent so far: about US$0.56 to US$0.86, to be confirmed from the billing record. The monthly cap is undecided.
+Authorised spend: US$5 for test C only. Spent so far: the account balance fell by US$1.32 across the two rented sessions (US$10.58 to US$9.26). By hourly rate and uptime the two machines come to about US$0.96 (38 and 27 minutes). RunPod's itemised record was still posting at 21:10; the difference is to be explained from it. The monthly cap is undecided.
 
 Not Phase 0 spend, noted for the record: RunPod's billing shows US$1.37 of serverless GPU use between 09:00 and 10:00 Sydney on 17 Dec. Nothing in Phase 0 created it.
 
@@ -435,3 +457,4 @@ The three conditions on test A add requirements; they do not change the blueprin
 | 17 Dec 2026, 19:35 | Preflight run 2 recorded: driver now 621.47; card containers fail to start on a missing driver file, cause not established; processor encode 5.5 to 7.7 times real time on a busier PC. Preflight script updated to version 2 with diagnostics |
 | 17 Dec 2026, 19:55 | Preflight run 3 recorded: all card tests pass after a restart; run 2 failure explained (stale driver folder). Benchmark kit for tests B and F written, tested on the processor path, copied to the PC. Test B moved to IN PROGRESS |
 | 17 Dec 2026, 20:30 | Decision recorded: rented machines first, home PC parked as fallback. Test C run on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable, card idle, about US$0.11 of machine time per 15-minute video without models. Tests C and F moved to IN PROGRESS, test B to READY (parked). Three entries added under architecture deviations |
+| 17 Dec 2026, 21:15 | Second rented session approved and run: description model and speech-to-text measured on a rented RTX 4090. Speed and memory fine; repeatability, flags and speech accuracy not good enough yet; no labelled set, so accuracy unmeasured. Test E moved to IN PROGRESS. Cost table updated |
