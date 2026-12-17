@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 19:35 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 19:55 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,7 +11,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Driver updated to 621.47. Preflight run 2: card containers now fail to start (Docker cannot find a driver file). Cause not yet established. Waiting on a PC restart and preflight version 2, which records the cause |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | IN PROGRESS | Docker starts and containers can use the card (verified 17 Dec, 09:37). Preflight passed on run 3 (driver 621.47, after a restart): card encode and decode work from a container. Benchmark kit written. Waiting on the dry run, then the 2 am run. Models are not in this run, so it cannot decide the pass criterion alone |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
@@ -165,6 +165,53 @@ Findings:
 2. Smallest correction: restart the PC, then run preflight version 2. Version 2 records the last restart time, lists the driver folders Docker can see, checks whether any card container starts, and tries the encode under three container settings. It downloads nothing new and reads the same one source file.
 3. Processor speeds were 13% and 24% lower than in run 1 with the same inputs. Card memory in use by desktop programs was 1,963 MiB against about 1,060 MiB in the morning, so the PC was busier. Daytime numbers on this PC are not repeatable to better than about a quarter; benchmark figures for tests B and F must come from the idle overnight window.
 4. From version 2, each preflight run writes its own timestamped results file, so earlier runs are no longer overwritten.
+
+### Preflight run 3 (17 Dec 2026, 19:27, preflight version 2)
+
+Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_1927_preflight_run3.txt`. Windows had been restarted at 19:25:53. Driver 621.47, WSL 3.0.5.0, Docker engine 29.10.2, same video tool image as runs 1 and 2.
+
+| Test | Result | Measured |
+|---|---|---|
+| G1 Card visible in a container | PASS | `nvidia-smi` ran inside the container and reported the RTX 4060 Ti |
+| T1a, T1b, T1c Card encode, synthetic 1080p, 60 s, three container settings | PASS | 6.7 s, 6.4 s, 6.4 s: 9.0, 9.3 and 9.4 times real time. All three settings work |
+| T2 Processor encode, same input | PASS | 8.2 s: 7.3 times real time |
+| T3 Real footage, card decode and card encode, 120 s | PASS | 10.1 s: 11.9 times real time. Processor time used: 4.0 s |
+| T4 Real footage, processor decode and card encode, 120 s | PASS | 10.2 s: 11.8 times real time. Processor time used: 18.1 s |
+| T5 Real footage, processor only, 120 s | PASS | 20.5 s: 5.9 times real time |
+
+Findings:
+
+1. Run 2's start failure was cause (a): Docker's Linux side had not been restarted after the driver update. After the restart Docker sees three NVIDIA display driver folders; the one run 2 pointed at (`...901d8cfde13e2b8b`) holds 1 file, and the live one (`...da51e5796702c926`) holds 171 including `NvFBC.dll`. Rule for the worker runbook: restart the PC after every NVIDIA driver update before running card containers.
+2. Run 1's encoder version failure is fixed by driver 621.47. The requirement stands that the worker image be built against an older encoder interface.
+3. Card encoding is about twice as fast as the processor on real footage (11.9 against 5.9 times real time) and leaves the processor nearly free. Card decode cuts processor time from 18.1 s to 4.0 s for the same clip but does not make the job faster, because the encoder is the limit at about 285 frames a second.
+4. Preflight is complete. These are 60 to 120 second spot checks on a PC in use, not benchmark figures.
+
+### Benchmark kit (written 17 Dec 2026, 19:50)
+
+Files in `phase0/test-b-home-worker/` and copied to `C:\Users\hamda\CreatorOS\phase0`: `overnight.cmd` (waits until 2:00 am, then runs), `dryrun.cmd` (two-minute rehearsal, starts at once), `stop_benchmark.cmd`, `kit/run.sh`, `kit/seg.sh`. Test code, not product code.
+
+What a run does, inside one container from the image already on the PC, with nothing downloaded:
+
+| Stage | What is measured |
+|---|---|
+| ingest | Copy the six EP02 source files (1.5 GB, 1.95 hours, VP9, AV1 and H.264) into the container, and checksum them |
+| index | One hour of footage: shot detection, one thumbnail per shot, a 540p proxy, 16 kHz audio. Three repeats with processor decode and card proxy encode, one with card decode, one processor-only. Index size recorded |
+| audio_master | Narration loudness-normalised and encoded once |
+| segments | A 15-minute 1080p timeline as 90 segments of 10 s, each with a moving crop, colour change, lower bar and an overlay graphic, three segments at a time. Three repeats on the card and three on the processor |
+| final_copy, final_reenc | Join by copying, and join with a full re-encode. Duration, checksum and (first repeat) a full decode check |
+| single, two_jobs | One segment at a time; two timelines at once |
+| change_one | Re-render one changed segment and re-join, three times |
+| resume | Kill a render at 40%, resume, and prove finished segments were skipped and unchanged |
+
+Logged every 5 s: card load, card memory, card temperature, card power, load average, free memory. The run stops itself if the card reaches 86 C or the work area has under 8 GB free. Work files stay inside the container and go when it exits; Docker's own disk file on Windows can stay up to about 10 GB larger afterwards. HQ is mounted read-only.
+
+Limits of this run, stated before it happens:
+
+1. No AI models run. Transcription, footage description and voice are tests D and E. So test B's pass criterion (card time per finished video) and test F's indexing criterion cannot be decided by this run alone; it supplies the render and non-model index figures.
+2. The timeline is synthetic: real sources and real filters, but placement is generated, not an edit. It represents the clip commentary pipeline only. Coded scenes and generated video are not measured.
+3. No text is drawn, because the image may hold no fonts. The overlay graphic stands in for a pre-rendered caption.
+4. The card paths of the script were not testable off the PC. The script was tested end to end on the processor path with small synthetic sources (all 8 checks passed, including kill and resume). The dry run on the PC is the first test of the card paths and of the Windows starter.
+5. The nightly video pipeline task starts at 02:17 and uses this PC for file transfer and voice calls. If it has work queued it can disturb the figures. Three repeats within 15% of each other is the check.
 
 ## C. Rented GPU worker
 
@@ -342,3 +389,4 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:55 | Phase 0 folder connected with write access. Preflight script added: checks hardware video encode and decode from a container before the overnight run |
 | 17 Dec 2026, 10:05 | Preflight run 1 recorded: card encode fails on driver 581.42 (needs 610 or newer); processor encode 7.3 to 8.9 times real time; RAM 15.9 GB; Windows 10 out of support added as security item 14 |
 | 17 Dec 2026, 19:35 | Preflight run 2 recorded: driver now 621.47; card containers fail to start on a missing driver file, cause not established; processor encode 5.5 to 7.7 times real time on a busier PC. Preflight script updated to version 2 with diagnostics |
+| 17 Dec 2026, 19:55 | Preflight run 3 recorded: all card tests pass after a restart; run 2 failure explained (stale driver folder). Benchmark kit for tests B and F written, tested on the processor path, copied to the PC. Test B moved to IN PROGRESS |
