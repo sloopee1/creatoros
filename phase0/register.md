@@ -71,8 +71,8 @@ At US$0.89 an hour that is about US$0.23 a video with start-up counted once per 
 | Item | Figure | Kind |
 |---|---|---|
 | Rented machine 1 (38 min) | US$0.569 | Billed |
-| Rented machine 2 (27 min) | US$0.317 posted so far, about US$0.41 expected | Billed in part |
-| Phase 0 spend in total | about US$0.98 | Billed in part |
+| Rented machine 2 (27 min) | US$0.392 | Billed (1,567 of about 1,605 seconds posted at 22:35) |
+| Phase 0 spend in total | US$0.96 | Billed |
 | Rented compute per video | about US$0.15 without start-up, about US$0.23 with | Measured speeds times list price |
 | Rented compute per month, 52 videos | about US$8 to US$12 | Same |
 | Storage | about US$0.015 per GB a month on Cloudflare R2; roughly 2 to 4 GB kept per video | List price, not measured |
@@ -533,7 +533,7 @@ New with the rented-first decision: in production, source clips would be copied 
 | ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
 | Everything else | US$0 | |
 
-Authorised spend: US$5 for test C only. Spent so far: about US$0.98 (machine 1 US$0.569 billed; machine 2 US$0.317 posted at 22:10 with about US$0.41 expected). The account balance fell by US$1.33 over the same period because another workflow used US$0.73 of serverless card time on the account; that is not Phase 0 spend.
+Authorised spend: US$5 for test C only. Spent so far: US$0.96 (machine 1 US$0.569 and machine 2 US$0.392, both from the itemised bill at 22:35; no machines exist). The account balance fell by US$1.32 over the same period because another workflow used US$0.73 of serverless card time on the account; that is not Phase 0 spend.
 
 Not Phase 0 spend, noted for the record: RunPod's billing shows US$1.37 of serverless GPU use between 09:00 and 10:00 Sydney on 17 Dec. Nothing in Phase 0 created it.
 
@@ -583,4 +583,4 @@ The three conditions on test A add requirements; they do not change the blueprin
 | 17 Dec 2026, 19:55 | Preflight run 3 recorded: all card tests pass after a restart; run 2 failure explained (stale driver folder). Benchmark kit for tests B and F written, tested on the processor path, copied to the PC. Test B moved to IN PROGRESS |
 | 17 Dec 2026, 20:30 | Decision recorded: rented machines first, home PC parked as fallback. Test C run on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable, card idle, about US$0.11 of machine time per 15-minute video without models. Tests C and F moved to IN PROGRESS, test B to READY (parked). Three entries added under architecture deviations |
 | 17 Dec 2026, 21:15 | Second rented session approved and run: description model and speech-to-text measured on a rented RTX 4090. Speed and memory fine; repeatability, flags and speech accuracy not good enough yet; no labelled set, so accuracy unmeasured. Test E moved to IN PROGRESS. Cost table updated |
-| 17 Dec 2026, 22:20 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to about US$0.98. Statuses moved to the five-word scale |
+| 17 Dec 2026, 22:20 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to US$0.96 from the itemised bill. Statuses moved to the five-word scale |
