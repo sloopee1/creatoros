@@ -15,7 +15,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
-| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | BLOCKED | A working Docker install |
+| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | READY | Runs inside test B's 2 am run. Dry run first |
 | G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project; Character Trial connected once |
 | H | Google account security hardening | s15 | READY | Your go-ahead to make the account changes yourself |
 | I | Analytics amendment decision | s13, s21 | PASS | Nothing. Decision recorded |
@@ -115,7 +115,7 @@ Keep DBOS. No material requirement failed, so no alternative engine was compared
 | Fail criteria | Fewer than 3 videos a week, any thermal throttling, or a failed run that does not recover |
 | Conditional pass | Between 3 and 11 videos a week: the schedule needs burst capacity or a slower pace |
 | Evidence to retain | Hardware inventory, raw monitor logs, timing table, output checksums |
-| Status | BLOCKED |
+| Status | IN PROGRESS |
 
 Measured so far (17 Dec 2026, read-only, from the sandboxed shell on the PC): CPU is an AMD Ryzen 5 5600 6-core. The drive is 931 GB with 170 GB free (82% used). Graphics card, verified by `nvidia-smi` on the PC at 09:37: NVIDIA GeForce RTX 4060 Ti, 8,188 MiB of memory, driver 581.42, 160 W power cap, 50 C at idle. About 1,060 MiB was already in use by desktop programs (wallpaper, lighting, chat and overlay apps), leaving about 7 GB for work. Docker's test container ran on the card (`cuda-sample:nbody`, compute capability 8.9). Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_0937_gpu_check_powershell.txt`. Installed RAM: 15.9 GB (measured by the preflight). Docker is given 8.28 GB of it and 12 processor threads. Windows is version 10, build 19045.6466.
 
@@ -278,7 +278,7 @@ Voice sample requirements: your own voice or one you hold written permission for
 | Pass criteria | Indexing takes no longer than the footage runs. A 15-minute video renders and encodes in 45 minutes or less. Re-rendering one changed 10-second segment takes 60 seconds or less. A killed render resumes without redoing finished segments. Three runs within 15% of each other |
 | Fail criteria | Indexing slower than twice real time, or a full render over 2 hours |
 | Evidence to retain | Timing table, monitor logs, checksums, storage sizes |
-| Status | BLOCKED |
+| Status | READY |
 
 ## G. One private YouTube API upload
 
