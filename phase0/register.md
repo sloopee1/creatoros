@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 10:05 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 19:35 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -11,7 +11,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
 | A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Preflight run 1 done: card encoding failed on a driver version mismatch. Waiting on an NVIDIA driver update to 610 or newer and a second preflight run |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | BLOCKED | Docker starts and containers can use the card (verified 17 Dec, 09:37). Driver updated to 621.47. Preflight run 2: card containers now fail to start (Docker cannot find a driver file). Cause not yet established. Waiting on a PC restart and preflight version 2, which records the cause |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | BLOCKED | Spend approved 17 Dec (US$5 cap). Waiting on test B's container |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
 | E | Local description model on a labelled set | s9 indexing, s19 agents | BLOCKED | The phase 0 folder. Card memory is 8 GB, so the candidate must be a small model |
@@ -148,6 +148,23 @@ Findings:
 3. Processor-only encoding is fast on this PC. At 7.3 times real time a 15-minute video would decode and encode in about 2 minutes at this fast setting with no effects. Real renders with compositing will be slower; the overnight run measures that.
 4. Installed RAM is 15.9 GB and Docker receives about half. That limits local models and probably explains the first Docker start-up error. Memory pressure is now a tracked risk for tests B, D and E.
 5. Windows 10 build 19045.6466 is the 11 November 2025 update. Support for Windows 10 ended on 14 October 2025, so this PC appears to have had no security updates for about 13 months. Added to test H as item 14.
+
+### Preflight run 2 (17 Dec 2026, 19:21)
+
+Raw output: `phase0/test-b-home-worker/evidence/2026-12-17_1921_preflight_run2.txt`. NVIDIA driver is now 621.47 (was 581.42). Same script and image as run 1.
+
+| Test | Result | Measured |
+|---|---|---|
+| T1, T3, T4 Card tests | FAIL | The container did not start (exit 127). Docker reported it could not find `NvFBC.dll` in the driver folder `nv_dispi.inf_amd64_901d8cfde13e2b8b` under `/usr/lib/wsl/drivers`. The encoder was never reached, so the driver update is neither confirmed nor ruled out as the fix for run 1 |
+| T2 Processor encode, synthetic | PASS | 60 s of video in 7.7 s: 7.7 times real time (run 1: 8.9) |
+| T5 Real footage, processor only | PASS | 120 s of video in 21.7 s: 5.5 times real time (run 1: 7.3) |
+
+Findings:
+
+1. Cause of the start failure is not established. Two candidates: (a) Docker's Linux side was not restarted after the driver update and still points at the old driver's folder; (b) the new driver no longer ships a file this Docker version expects. The run did not record when Windows last restarted, so the evidence cannot separate them.
+2. Smallest correction: restart the PC, then run preflight version 2. Version 2 records the last restart time, lists the driver folders Docker can see, checks whether any card container starts, and tries the encode under three container settings. It downloads nothing new and reads the same one source file.
+3. Processor speeds were 13% and 24% lower than in run 1 with the same inputs. Card memory in use by desktop programs was 1,963 MiB against about 1,060 MiB in the morning, so the PC was busier. Daytime numbers on this PC are not repeatable to better than about a quarter; benchmark figures for tests B and F must come from the idle overnight window.
+4. From version 2, each preflight run writes its own timestamped results file, so earlier runs are no longer overwritten.
 
 ## C. Rented GPU worker
 
@@ -323,4 +340,5 @@ None. The three conditions on test A add requirements; they do not change the bl
 | 17 Dec 2026, 09:45 | Docker Desktop confirmed starting |
 | 17 Dec 2026, 09:50 | Card verified: RTX 4060 Ti, 8 GB. Container access to the card confirmed. Evidence file added |
 | 17 Dec 2026, 09:55 | Phase 0 folder connected with write access. Preflight script added: checks hardware video encode and decode from a container before the overnight run |
+| 17 Dec 2026, 19:35 | Preflight run 2 recorded: driver now 621.47; card containers fail to start on a missing driver file, cause not established; processor encode 5.5 to 7.7 times real time on a busier PC. Preflight script updated to version 2 with diagnostics |
 | 17 Dec 2026, 10:05 | Preflight run 1 recorded: card encode fails on driver 581.42 (needs 610 or newer); processor encode 7.3 to 8.9 times real time; RAM 15.9 GB; Windows 10 out of support added as security item 14 |

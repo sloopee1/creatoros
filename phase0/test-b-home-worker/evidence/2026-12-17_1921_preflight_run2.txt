@@ -1,0 +1,125 @@
+CreatorOS Phase 0 preflight 
+Started Thu 12/17/2026 19:21:10.72 
+==== RAM installed (GB) 
+15.9
+==== Windows 
+
+Microsoft Windows [Version 10.0.19045.6466]
+==== GPU before 
+name, memory.total [MiB], memory.used [MiB], driver_version, temperature.gpu, power.draw [W]
+NVIDIA GeForce RTX 4060 Ti, 8188 MiB, 1963 MiB, 621.47, 57.10, 30.30 W
+==== Docker 
+client 29.10.2 server 29.10.2
+cpus 12 mem_bytes 8280363008 os Docker Desktop
+latest: Pulling from linuxserver/ffmpeg
+Digest: sha256:81b3bce203e02a7f8b1e031de6f54ad8581293ac3d85fb27bc9edd97c17913db
+Status: Image is up to date for lscr.io/linuxserver/ffmpeg:latest
+lscr.io/linuxserver/ffmpeg:latest
+==== T1 card encode (h264_nvenc), synthetic 1080p, 60 s of video 
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: failed to fulfil mount request: open /usr/lib/wsl/drivers/nv_dispi.inf_amd64_901d8cfde13e2b8b/NvFBC.dll: no such file or directory
+
+Run 'docker run --help' for more information
+T1 exit code 127 
+==== T2 processor encode (libx264 veryfast), same input 
+Input #0, lavfi, from 'testsrc2=size=1920x1080:rate=30':
+  Duration: N/A, start: 0.000000, bitrate: N/A
+  Stream #0:0: Video: wrapped_avframe, yuv420p, 1920x1080 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr, 30 tbn
+Stream mapping:
+  Stream #0:0 -> #0:0 (wrapped_avframe (native) -> h264 (libx264))
+Press [q] to stop, [?] for help
+[libx264 @ 0x647b11d62440] using SAR=1/1
+[libx264 @ 0x647b11d62440] using cpu capabilities: MMX2 SSE2Fast SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2
+[libx264 @ 0x647b11d62440] profile High, level 4.0, 4:2:0, 8-bit
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.102
+  Stream #0:0: Video: h264, yuv420p(tv, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 30 fps, 30 tbn
+    Metadata:
+      encoder         : Lavc63.1.102 libx264
+    Side data:
+      CPB properties: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A
+frame=   64 fps=0.0 q=26.0 size=N/A time=00:00:02.06 bitrate=N/A speed=4.13x elapsed=0:00:00.50    frame=  183 fps=183 q=26.0 size=N/A time=00:00:06.03 bitrate=N/A speed=6.03x elapsed=0:00:01.00    frame=  311 fps=207 q=26.0 size=N/A time=00:00:10.30 bitrate=N/A speed=6.86x elapsed=0:00:01.50    frame=  442 fps=221 q=26.0 size=N/A time=00:00:14.66 bitrate=N/A speed=7.33x elapsed=0:00:02.00    frame=  560 fps=224 q=26.0 size=N/A time=00:00:18.60 bitrate=N/A speed=7.44x elapsed=0:00:02.50    frame=  689 fps=230 q=26.0 size=N/A time=00:00:22.90 bitrate=N/A speed=7.63x elapsed=0:00:03.00    frame=  803 fps=229 q=26.0 size=N/A time=00:00:26.70 bitrate=N/A speed=7.62x elapsed=0:00:03.50    frame=  924 fps=231 q=26.0 size=N/A time=00:00:30.73 bitrate=N/A speed=7.68x elapsed=0:00:04.00    frame= 1047 fps=233 q=26.0 size=N/A time=00:00:34.83 bitrate=N/A speed=7.74x elapsed=0:00:04.50    frame= 1181 fps=236 q=26.0 size=N/A time=00:00:39.30 bitrate=N/A speed=7.86x elapsed=0:00:05.00    frame= 1310 fps=238 q=26.0 size=N/A time=00:00:43.60 bitrate=N/A speed=7.92x elapsed=0:00:05.50    frame= 1420 fps=237 q=26.0 size=N/A time=00:00:47.26 bitrate=N/A speed=7.87x elapsed=0:00:06.00    frame= 1539 fps=237 q=26.0 size=N/A time=00:00:51.26 bitrate=N/A speed=7.88x elapsed=0:00:06.50    frame= 1642 fps=234 q=26.0 size=N/A time=00:00:54.66 bitrate=N/A speed=7.81x elapsed=0:00:07.00    frame= 1744 fps=232 q=26.0 size=N/A time=00:00:58.06 bitrate=N/A speed=7.74x elapsed=0:00:07.50    [out#0/null @ 0x647b11d61a00] video:55554KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame= 1800 fps=232 q=-1.0 Lsize=N/A time=00:00:59.93 bitrate=N/A speed=7.74x elapsed=0:00:07.74    
+bench: utime=53.910s stime=4.348s rtime=7.746s
+bench: maxrss=629932KiB
+[libx264 @ 0x647b11d62440] frame I:8     Avg QP: 6.33  size: 58627
+[libx264 @ 0x647b11d62440] frame P:907   Avg QP:13.11  size: 37431
+[libx264 @ 0x647b11d62440] frame B:885   Avg QP:23.76  size: 25388
+[libx264 @ 0x647b11d62440] consecutive B-frames: 18.8% 41.3% 16.5% 23.3%
+[libx264 @ 0x647b11d62440] mb I  I16..4: 90.3%  0.8%  8.9%
+[libx264 @ 0x647b11d62440] mb P  I16..4: 13.2%  0.4%  1.7%  P16..4:  2.8%  2.5%  2.2%  0.0%  0.0%    skip:77.1%
+[libx264 @ 0x647b11d62440] mb B  I16..4:  0.3%  0.0%  0.1%  B16..8:  5.3%  3.2%  1.0%  direct: 2.0%  skip:88.0%  L0:38.0% L1:33.0% BI:29.0%
+[libx264 @ 0x647b11d62440] 8x8 transform intra:2.9% inter:6.1%
+[libx264 @ 0x647b11d62440] coded y,uvDC,uvAC intra: 10.3% 17.1% 16.3% inter: 4.1% 6.9% 6.4%
+[libx264 @ 0x647b11d62440] i16 v,h,dc,p: 95%  4%  1%  0%
+[libx264 @ 0x647b11d62440] i8 v,h,dc,ddl,ddr,vr,hd,vl,hu: 13% 25% 42%  7%  2%  1%  3%  4%  5%
+[libx264 @ 0x647b11d62440] i4 v,h,dc,ddl,ddr,vr,hd,vl,hu: 27% 28% 27%  4%  2%  2%  3%  3%  4%
+[libx264 @ 0x647b11d62440] i8c dc,h,v,p: 82%  7%  8%  2%
+[libx264 @ 0x647b11d62440] Weighted P-Frames: Y:0.0% UV:0.0%
+[libx264 @ 0x647b11d62440] kb/s:7584.99
+T2 exit code 0 
+==== T3 real footage, card decode + card encode, 120 s 
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: failed to fulfil mount request: open /usr/lib/wsl/drivers/nv_dispi.inf_amd64_901d8cfde13e2b8b/NvFBC.dll: no such file or directory
+
+Run 'docker run --help' for more information
+T3 exit code 127 
+==== T4 real footage, processor decode + card encode, 120 s 
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: failed to fulfil mount request: open /usr/lib/wsl/drivers/nv_dispi.inf_amd64_901d8cfde13e2b8b/NvFBC.dll: no such file or directory
+
+Run 'docker run --help' for more information
+T4 exit code 127 
+==== T5 real footage, processor decode + processor encode, 120 s 
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/src/v6Z-a47DkD4.mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2mp41
+    encoder         : Lavf63.16.100
+  Duration: 00:27:46.43, start: 0.000000, bitrate: 2148 kb/s
+  Stream #0:0[0x1](und): Video: vp9 (Profile 0) (vp09 / 0x39307076), yuv420p(tv, bt709), 1920x1080, 2015 kb/s, 23.98 fps, 23.98 tbr, 16k tbn (default)
+    Metadata:
+      handler_name    : ISO Media file produced by Google Inc. Created on: 12/11/2026.
+  Stream #0:1[0x2](eng): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s (default)
+    Metadata:
+      handler_name    : ISO Media file produced by Google Inc.
+Stream mapping:
+  Stream #0:0 -> #0:0 (vp9 (native) -> h264 (libx264))
+Press [q] to stop, [?] for help
+[libx264 @ 0x5a1fa755eec0] using cpu capabilities: MMX2 SSE2Fast SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2
+[libx264 @ 0x5a1fa755eec0] profile High, level 4.0, 4:2:0, 8-bit
+Output #0, null, to 'pipe:':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2mp41
+    encoder         : Lavf63.1.102
+  Stream #0:0(und): Video: h264, yuv420p(tv, bt709, progressive), 1920x1080, q=2-31, 23.98 fps, 23.98 tbn (default)
+    Metadata:
+      encoder         : Lavc63.1.102 libx264
+      handler_name    : ISO Media file produced by Google Inc. Created on: 12/11/2026.
+    Side data:
+      CPB properties: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A
+frame=   12 fps=0.0 q=25.0 size=N/A time=00:00:00.41 bitrate=N/A speed=0.834x elapsed=0:00:00.50    frame=   53 fps= 53 q=25.0 size=N/A time=00:00:02.12 bitrate=N/A speed=2.13x elapsed=0:00:01.00    frame=   98 fps= 65 q=25.0 size=N/A time=00:00:04.00 bitrate=N/A speed=2.67x elapsed=0:00:01.50    frame=  165 fps= 82 q=25.0 size=N/A time=00:00:06.79 bitrate=N/A speed= 3.4x elapsed=0:00:02.00    frame=  217 fps= 87 q=25.0 size=N/A time=00:00:08.96 bitrate=N/A speed=3.58x elapsed=0:00:02.50    frame=  294 fps= 98 q=25.0 size=N/A time=00:00:12.17 bitrate=N/A speed=4.05x elapsed=0:00:03.00    frame=  368 fps=105 q=25.0 size=N/A time=00:00:15.26 bitrate=N/A speed=4.36x elapsed=0:00:03.50    frame=  442 fps=110 q=25.0 size=N/A time=00:00:18.35 bitrate=N/A speed=4.58x elapsed=0:00:04.00    frame=  513 fps=114 q=25.0 size=N/A time=00:00:21.31 bitrate=N/A speed=4.73x elapsed=0:00:04.50    frame=  571 fps=114 q=25.0 size=N/A time=00:00:23.73 bitrate=N/A speed=4.74x elapsed=0:00:05.00    frame=  631 fps=115 q=25.0 size=N/A time=00:00:26.23 bitrate=N/A speed=4.76x elapsed=0:00:05.50    frame=  687 fps=114 q=25.0 size=N/A time=00:00:28.57 bitrate=N/A speed=4.75x elapsed=0:00:06.01    frame=  739 fps=114 q=25.0 size=N/A time=00:00:30.73 bitrate=N/A speed=4.72x elapsed=0:00:06.51    frame=  784 fps=112 q=25.0 size=N/A time=00:00:32.61 bitrate=N/A speed=4.65x elapsed=0:00:07.01    frame=  849 fps=113 q=25.0 size=N/A time=00:00:35.32 bitrate=N/A speed= 4.7x elapsed=0:00:07.51    frame=  909 fps=113 q=25.0 size=N/A time=00:00:37.82 bitrate=N/A speed=4.72x elapsed=0:00:08.01    frame=  968 fps=114 q=25.0 size=N/A time=00:00:40.29 bitrate=N/A speed=4.73x elapsed=0:00:08.51    frame= 1052 fps=117 q=25.0 size=N/A time=00:00:43.79 bitrate=N/A speed=4.86x elapsed=0:00:09.01    frame= 1155 fps=121 q=25.0 size=N/A time=00:00:48.08 bitrate=N/A speed=5.05x elapsed=0:00:09.51    frame= 1227 fps=123 q=25.0 size=N/A time=00:00:51.09 bitrate=N/A speed= 5.1x elapsed=0:00:10.01    frame= 1287 fps=122 q=25.0 size=N/A time=00:00:53.59 bitrate=N/A speed= 5.1x elapsed=0:00:10.51    frame= 1359 fps=123 q=25.0 size=N/A time=00:00:56.59 bitrate=N/A speed=5.14x elapsed=0:00:11.01    frame= 1410 fps=122 q=25.0 size=N/A time=00:00:58.72 bitrate=N/A speed= 5.1x elapsed=0:00:11.51    frame= 1474 fps=123 q=25.0 size=N/A time=00:01:01.39 bitrate=N/A speed=5.11x elapsed=0:00:12.01    frame= 1535 fps=123 q=25.0 size=N/A time=00:01:03.93 bitrate=N/A speed=5.11x elapsed=0:00:12.52    frame= 1603 fps=123 q=25.0 size=N/A time=00:01:06.77 bitrate=N/A speed=5.13x elapsed=0:00:13.02    frame= 1679 fps=124 q=25.0 size=N/A time=00:01:09.94 bitrate=N/A speed=5.17x elapsed=0:00:13.52    frame= 1752 fps=125 q=25.0 size=N/A time=00:01:12.98 bitrate=N/A speed= 5.2x elapsed=0:00:14.02    frame= 1828 fps=126 q=25.0 size=N/A time=00:01:16.15 bitrate=N/A speed=5.24x elapsed=0:00:14.52    frame= 1906 fps=127 q=25.0 size=N/A time=00:01:19.41 bitrate=N/A speed=5.29x elapsed=0:00:15.02    frame= 1978 fps=127 q=25.0 size=N/A time=00:01:22.41 bitrate=N/A speed=5.31x elapsed=0:00:15.52    frame= 2039 fps=127 q=25.0 size=N/A time=00:01:24.95 bitrate=N/A speed= 5.3x elapsed=0:00:16.02    frame= 2101 fps=127 q=22.0 size=N/A time=00:01:27.54 bitrate=N/A speed= 5.3x elapsed=0:00:16.52    frame= 2163 fps=127 q=25.0 size=N/A time=00:01:30.13 bitrate=N/A speed=5.29x elapsed=0:00:17.02    frame= 2217 fps=126 q=25.0 size=N/A time=00:01:32.38 bitrate=N/A speed=5.27x elapsed=0:00:17.52    frame= 2283 fps=127 q=25.0 size=N/A time=00:01:35.13 bitrate=N/A speed=5.28x elapsed=0:00:18.02    frame= 2366 fps=128 q=25.0 size=N/A time=00:01:38.59 bitrate=N/A speed=5.32x elapsed=0:00:18.52    frame= 2446 fps=129 q=25.0 size=N/A time=00:01:41.93 bitrate=N/A speed=5.36x elapsed=0:00:19.02    frame= 2517 fps=129 q=25.0 size=N/A time=00:01:44.89 bitrate=N/A speed=5.37x elapsed=0:00:19.52    frame= 2602 fps=130 q=25.0 size=N/A time=00:01:48.44 bitrate=N/A speed=5.41x elapsed=0:00:20.02    frame= 2689 fps=131 q=25.0 size=N/A time=00:01:52.07 bitrate=N/A speed=5.46x elapsed=0:00:20.52    frame= 2764 fps=131 q=25.0 size=N/A time=00:01:55.19 bitrate=N/A speed=5.48x elapsed=0:00:21.02    frame= 2837 fps=132 q=25.0 size=N/A time=00:01:58.24 bitrate=N/A speed=5.49x elapsed=0:00:21.52    [out#0/null @ 0x5a1fa73f6400] video:40599KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame= 2878 fps=133 q=-1.0 Lsize=N/A time=00:01:59.95 bitrate=N/A speed=5.54x elapsed=0:00:21.65    
+bench: utime=174.441s stime=10.383s rtime=21.654s
+bench: maxrss=674440KiB
+[libx264 @ 0x5a1fa755eec0] frame I:41    Avg QP:15.33  size:100343
+[libx264 @ 0x5a1fa755eec0] frame P:806   Avg QP:18.08  size: 28410
+[libx264 @ 0x5a1fa755eec0] frame B:2031  Avg QP:19.67  size:  7169
+[libx264 @ 0x5a1fa755eec0] consecutive B-frames:  4.1%  3.6%  5.4% 86.9%
+[libx264 @ 0x5a1fa755eec0] mb I  I16..4: 23.0% 42.1% 35.0%
+[libx264 @ 0x5a1fa755eec0] mb P  I16..4: 12.6% 15.4%  1.9%  P16..4: 24.3% 11.7%  5.2%  0.0%  0.0%    skip:28.9%
+[libx264 @ 0x5a1fa755eec0] mb B  I16..4:  2.0%  1.8%  0.1%  B16..8: 16.4%  3.8%  0.2%  direct: 5.3%  skip:70.3%  L0:43.2% L1:45.9% BI:10.9%
+[libx264 @ 0x5a1fa755eec0] 8x8 transform intra:49.3% inter:38.3%
+[libx264 @ 0x5a1fa755eec0] coded y,uvDC,uvAC intra: 37.9% 43.7% 8.6% inter: 3.9% 10.3% 0.1%
+[libx264 @ 0x5a1fa755eec0] i16 v,h,dc,p: 57% 20% 11% 12%
+[libx264 @ 0x5a1fa755eec0] i8 v,h,dc,ddl,ddr,vr,hd,vl,hu: 35% 20% 17%  4%  5%  6%  4%  6%  4%
+[libx264 @ 0x5a1fa755eec0] i4 v,h,dc,ddl,ddr,vr,hd,vl,hu: 29% 19% 12%  6%  8%  9%  6%  7%  5%
+[libx264 @ 0x5a1fa755eec0] i8c dc,h,v,p: 48% 18% 27%  7%
+[libx264 @ 0x5a1fa755eec0] Weighted P-Frames: Y:0.6% UV:0.6%
+[libx264 @ 0x5a1fa755eec0] kb/s:2770.73
+T5 exit code 0 
+==== GPU after 
+memory.used [MiB], temperature.gpu, power.draw [W]
+2456 MiB, 56.27, 15.73 W
+Finished Thu 12/17/2026 19:21:47.57 
