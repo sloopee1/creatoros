@@ -1,0 +1,521 @@
+{
+ "ran_at": "2026-12-17 21:45:40 AEDT",
+ "duration_s": 136.4,
+ "checks": 66,
+ "failed": [],
+ "results": [
+  {
+   "test": "T1",
+   "check": "status right after kill",
+   "expected": "PENDING",
+   "actual": "PENDING",
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "status after restart",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "recovery seconds (step is 8 s)",
+   "expected": "8..20",
+   "actual": 9.7,
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "completed step a ran once (not repeated)",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "interrupted step b started twice (at-least-once)",
+   "expected": 2,
+   "actual": 2,
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "step b finished once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "step c ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "idempotent outputs a,b,c exist once each",
+   "expected": 3,
+   "actual": 3,
+   "ok": true
+  },
+  {
+   "test": "T1",
+   "check": "recovery_attempts recorded",
+   "expected": "2..2",
+   "actual": 2,
+   "ok": true
+  },
+  {
+   "test": "T5",
+   "check": "step fails twice then succeeds: attempts",
+   "expected": 3,
+   "actual": 3,
+   "ok": true
+  },
+  {
+   "test": "T5",
+   "check": "status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T5",
+   "check": "always-failing step: attempts made (max 5)",
+   "expected": 5,
+   "actual": 5,
+   "ok": true
+  },
+  {
+   "test": "T5",
+   "check": "status persisted as ERROR",
+   "expected": "ERROR",
+   "actual": "ERROR",
+   "ok": true
+  },
+  {
+   "test": "T5",
+   "check": "error type surfaced",
+   "expected": "DBOSMaxStepRetriesExceeded",
+   "actual": "DBOSMaxStepRetriesExceeded",
+   "ok": true
+  },
+  {
+   "test": "T5",
+   "check": "process exit code",
+   "expected": 3,
+   "actual": 3,
+   "ok": true
+  },
+  {
+   "test": "T6",
+   "check": "same ID started twice in sequence: step b runs",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T6",
+   "check": "second call returns stored result",
+   "expected": "ABC",
+   "actual": "ABC",
+   "ok": true
+  },
+  {
+   "test": "T6",
+   "check": "second call is fast (no re-run), seconds",
+   "expected": "0..0.9",
+   "actual": 0.02,
+   "ok": true
+  },
+  {
+   "test": "T6",
+   "check": "same ID started by two live processes at once: step b runs",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T6",
+   "check": "both callers got the result",
+   "expected": [
+    "ABC",
+    "ABC"
+   ],
+   "actual": [
+    "ABC",
+    "ABC"
+   ],
+   "ok": true
+  },
+  {
+   "test": "T6x",
+   "check": "second process with its own executor ID: step b runs",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T6x",
+   "check": "second process sharing the executor ID while first is alive: step b runs (2 = double execution)",
+   "expected": "observe",
+   "actual": 2,
+   "ok": true
+  },
+  {
+   "test": "T9",
+   "check": "status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T9",
+   "check": "pre-sleep step not repeated",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T9",
+   "check": "woke at the original deadline: seconds from first start (12 = kept, ~16+ = restarted)",
+   "expected": "11.5..14.5",
+   "actual": 12.0,
+   "ok": true
+  },
+  {
+   "test": "T10",
+   "check": "still waiting after restart",
+   "expected": "PENDING",
+   "actual": "PENDING",
+   "ok": true
+  },
+  {
+   "test": "T10",
+   "check": "status after approval",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T10",
+   "check": "step before the gate ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T10",
+   "check": "step after the gate ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T10",
+   "check": "approval message delivered as the workflow result",
+   "expected": "approved",
+   "actual": "approved",
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "workflow exit code",
+   "expected": 0,
+   "actual": 0,
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "task finished by the second worker",
+   "expected": [
+    "done",
+    2,
+    "rendered-by-w2"
+   ],
+   "actual": [
+    "done",
+    2,
+    "rendered-by-w2"
+   ],
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "task work started twice (one per lease)",
+   "expected": 2,
+   "actual": 2,
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "task work finished once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "seconds from worker restart to workflow done (lease 3 s + task 6 s)",
+   "expected": "6..16",
+   "actual": 13.2,
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "late completion from the dead worker rejected (rows changed)",
+   "expected": 0,
+   "actual": 0,
+   "ok": true
+  },
+  {
+   "test": "T2",
+   "check": "workflow status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T2b",
+   "check": "task not re-queued after orchestrator restart (rows, status, attempts)",
+   "expected": [
+    [
+     "done",
+     1
+    ]
+   ],
+   "actual": [
+    [
+     "done",
+     1
+    ]
+   ],
+   "ok": true
+  },
+  {
+   "test": "T2b",
+   "check": "task work ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T2b",
+   "check": "workflow status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T2b",
+   "check": "final step ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T4",
+   "check": "5 tasks each submitted twice: rows stored",
+   "expected": 5,
+   "actual": 5,
+   "ok": true
+  },
+  {
+   "test": "T4",
+   "check": "three workers racing: each task started exactly once",
+   "expected": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "actual": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ok": true
+  },
+  {
+   "test": "T4",
+   "check": "each task finished exactly once",
+   "expected": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "actual": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "ok": true
+  },
+  {
+   "test": "T4",
+   "check": "all done",
+   "expected": 5,
+   "actual": 5,
+   "ok": true
+  },
+  {
+   "test": "T4z",
+   "check": "zombie worker: work started twice",
+   "expected": 2,
+   "actual": 2,
+   "ok": true
+  },
+  {
+   "test": "T4z",
+   "check": "zombie worker: non-idempotent work finished twice (duplicate side effect)",
+   "expected": 2,
+   "actual": 2,
+   "ok": true
+  },
+  {
+   "test": "T4z",
+   "check": "zombie's completion rejected by the lease check",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T4z",
+   "check": "one completion accepted",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T4z",
+   "check": "recorded result is the lease holder's",
+   "expected": "rendered-by-w7",
+   "actual": "rendered-by-w7",
+   "ok": true
+  },
+  {
+   "test": "T4z",
+   "check": "idempotent output written once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T3a",
+   "check": "process exit code (0 = rode through)",
+   "expected": 0,
+   "actual": 0,
+   "ok": true
+  },
+  {
+   "test": "T3a",
+   "check": "result",
+   "expected": "ABC",
+   "actual": "ABC",
+   "ok": true
+  },
+  {
+   "test": "T3a",
+   "check": "status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T3a",
+   "check": "step b started once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T3a",
+   "check": "step c ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T3b",
+   "check": "process exit code (0 = rode through)",
+   "expected": 0,
+   "actual": 0,
+   "ok": true
+  },
+  {
+   "test": "T3b",
+   "check": "result",
+   "expected": "ABC",
+   "actual": "ABC",
+   "ok": true
+  },
+  {
+   "test": "T3b",
+   "check": "status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T3b",
+   "check": "step b started (1 = no repeat)",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T3b",
+   "check": "step b finished",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T3b",
+   "check": "step c ran once",
+   "expected": 1,
+   "actual": 1,
+   "ok": true
+  },
+  {
+   "test": "T7",
+   "check": "after a full database restart and a new process: status",
+   "expected": "SUCCESS",
+   "actual": "SUCCESS",
+   "ok": true
+  },
+  {
+   "test": "T7",
+   "check": "stored result",
+   "expected": "ABC",
+   "actual": "ABC",
+   "ok": true
+  },
+  {
+   "test": "T7",
+   "check": "stored step records",
+   "expected": 3,
+   "actual": 3,
+   "ok": true
+  },
+  {
+   "test": "T7",
+   "check": "workflow rows by status at end of run",
+   "expected": "observe",
+   "actual": {
+    "SUCCESS": 12,
+    "ERROR": 1
+   },
+   "ok": true
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+"PART 1: after each clip, score each voice from 1 (bad) to 5 (excellent). Play the three files in the order shown."
+clip,play in this order,score X,score Y,score Z,"words said wrong or oddly (which voice, which word)"
+clip 1,X then Z then Y,,,,
+clip 2,Y then Z then X,,,,
+clip 3,Y then Z then X,,,,
+clip 4,Z then X then Y,,,,
+clip 5,Y then X then Z,,,,
+clip 6,Z then X then Y,,,,
+
+"PART 2: after all six clips, score each voice once from 1 to 5."
+what to judge,voice X,voice Y,voice Z
+Pronunciation (names and hard words),,,
+Naturalness (sounds like a person),,,
+Pacing (speed and pauses),,,
+Emotional delivery (not flat),,,
+Consistency (same quality across clips),,,
+"Audio quality (clean, no glitches)",,,
+Would you publish a video with this voice? (yes / no),,,
+Overall rank (1 = best),,,

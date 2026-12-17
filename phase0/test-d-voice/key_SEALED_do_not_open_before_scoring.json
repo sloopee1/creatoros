@@ -1,0 +1,30 @@
+{
+ "key": {
+  "X": "elevenlabs_mark",
+  "Y": "kokoro_am_michael",
+  "Z": "kokoro_am_fenrir",
+  "play_order": {
+   "clip1": "XZY",
+   "clip2": "YZX",
+   "clip3": "YZX",
+   "clip4": "ZXY",
+   "clip5": "YXZ",
+   "clip6": "ZXY"
+  }
+ },
+ "stats": {
+  "elevenlabs_mark": {
+   "speech_seconds": 197.3,
+   "words_per_minute": 150
+  },
+  "kokoro_am_michael": {
+   "speech_seconds": 180.8,
+   "words_per_minute": 163
+  },
+  "kokoro_am_fenrir": {
+   "speech_seconds": 166.9,
+   "words_per_minute": 177
+  }
+ },
+ "words": 492
+}

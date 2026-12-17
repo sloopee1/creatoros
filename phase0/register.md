@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 21:15 Sydney.
+Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 22:20 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -10,17 +10,142 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 
 | ID | Test | Blueprint ref | Status | Blocked on |
 |---|---|---|---|---|
-| A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. Three conditions recorded below |
-| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | READY | Parked by Hamdan's decision of 17 Dec, 19:42: rented machines first. Preflight passed; the benchmark kit is on the PC. Run it only if the home PC is wanted as a fallback |
-| C | Rented GPU worker | s13 RunPod, s17 phase 0 | IN PROGRESS | Two rented sessions done 17 Dec: render and index (12 of 12 output checks passed), then the description and speech models. Still to measure: moving real footage to a rented machine, the voice model, and start-up overhead per session |
-| D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Voice sample; a working Docker install, to run the local models |
-| E | Description and speech models on a labelled set | s9 indexing, s19 agents | IN PROGRESS | Speed, memory and repeatability measured on a rented RTX 4090 (17 Dec). Speed passes by a wide margin. Not met or not measured: accuracy against a labelled set (no set yet), repeatability of free-text fields, reliable flags, a speech setting that neither drops lines nor invents them |
-| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | IN PROGRESS | Render, change-one and resume criteria met on the rented machine with open-licence footage. Not yet measured: channel-like footage (VP9, AV1) and the model stages of indexing |
-| G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project; Character Trial connected once |
-| H | Google account security hardening | s15 | READY | Your go-ahead to make the account changes yourself |
+| A | Workflow engine crash and recovery | s9 Workflows, s17 phase 0, s19 | CONDITIONAL PASS | Nothing. 66 checks, 0 failed, reproduced on a second clean run. Three conditions carried into Phase 1 |
+| B | Home PC worker benchmark | s14 capacity, s17 phase 0 | NOT STARTED (full benchmark) | Decision recorded: the PC is not needed as a production worker. Not a prerequisite for Phase 1 |
+| C | Rented GPU worker | s13 RunPod, s17 phase 0 | CONDITIONAL PASS | Real-footage transfer, a voice model on a rented card, a processor-only machine |
+| D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Hamdan's scores on the blind pack (in `phase0\voice_test`). OpenVoice needs a consenting male reference voice |
+| E | Description and speech models on a labelled set | s9 indexing, s19 agents | FAIL at current settings | Labelled sets and scorer are ready. Needs a third rented session (not approved) and the fixes listed in the close-out |
+| F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | CONDITIONAL PASS | One full run on channel footage on a rented machine, before Phase 3 |
+| G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project, then Hamdan's go. Script and steps are ready |
+| H | Google account security hardening | s15 | BLOCKED | Hamdan's five account actions and the Windows 10 decision. Checklist is written |
 | I | Analytics amendment decision | s13, s21 | PASS | Nothing. Decision recorded |
 
-Go/no-go for Phase 1 needs every test at PASS or CONDITIONAL PASS with its conditions accepted by you.
+Go/no-go for Phase 1: see the close-out review below. Recommendation is CONDITIONAL GO; the decision is Hamdan's.
+
+## Close-out review (17 Dec 2026, 22:20 Sydney)
+
+Phase 0 is not fully closed. Two tests are settled, three have measured results with conditions, one is failed at its current settings, and three wait on Hamdan. Recommendation: CONDITIONAL GO for Phase 1, which waits for his approval. Statuses from here on use five words only: PASS, CONDITIONAL PASS, FAIL, BLOCKED, NOT STARTED.
+
+### Final test register
+
+| Test | Was | Now | What was actually tested, and how | Result | Evidence | Limits and what it still depends on | Safe to proceed? |
+|---|---|---|---|---|---|---|---|
+| A. Workflow engine | Conditional pass | CONDITIONAL PASS | DBOS 3.8.0 on Postgres 16: process kill, worker kill, orchestrator kill, database outage, duplicate delivery, zombie worker, retries, idempotency, durable sleep, approval gate, version change. A scripted driver kills real processes and checks side effects | 66 checks, 0 failed, on two independent clean runs (17 Dec morning and 21:43). Recovery 9.6 and 9.7 s; worker-kill recovery 13.1 and 13.2 s | `test-a-workflow-engine/evidence/` and `evidence/run3/` | Three conditions stand (below). Not tested: managed Postgres, outages over 10 s, hours-long jobs, the HTTPS task protocol, load | Yes, with the three safeguards built in Phase 1 |
+| B. Home PC | Ready, parked | NOT STARTED (full benchmark). Decision recorded | Preflight only: card encode and decode from a container, processor encode, three runs. Tonight: decode speed of the real EP02 files in the PC's small Linux sandbox | The PC is not needed as a production worker: a rented machine does a video in about 10 minutes for about US$0.15. As a fallback it can render (processor 5.5 to 7.3 times real time, no effects) but its 8 GB card cannot hold the description model that was tested (12.9 GB) | `test-b-home-worker/evidence/` | The full benchmark kit exists and was never run on the PC. Run it only if the PC is to be relied on | Yes. Not a prerequisite |
+| C. Rented worker | In progress | CONDITIONAL PASS | Two RunPod RTX 4090 machines. The unchanged benchmark kit (render, index, join, change-one, kill and resume), then the description and speech models | 12 of 12 output checks passed. Render 15 minutes in 116 s; index 25 times real time; card idle during rendering; card encoding unusable; both models fit one 24 GB card | `test-c-rented-gpu/evidence/`, `test-e-description-model/evidence/` | Open-licence footage only. Not tested: moving real footage to a machine, a voice model on a rented card, a processor-only machine type, more than one data centre per test | Yes. Conditions listed under Phase 1 requirements |
+| D. Blind voice test | Blocked | BLOCKED on Hamdan's scores | Pack built: 22 narration lines (201 s, 492 words) from EP02 in three voices, six clips each, loudness matched, names removed, play order randomised. Measured pitch and speed of every candidate | No verdict until he listens. Finding: OpenVoice V2's five built-in English voices are female (measured pitch 172 to 290 Hz; the current voice is 99 Hz), so it cannot give a male narrator without a recording of a consenting man. The pack therefore holds the current voice and two male voices of Kokoro, an Apache-licensed model | `test-d-voice/`, pack in `phase0\\voice_test` on the PC | Voices were chosen without listening. OpenVoice's converter itself was not run. ElevenLabs stays until he approves a change | Yes for Phase 1. Needed before the voice step is built |
+| E. Description and speech models | In progress | FAIL at current settings | Rented-card run on open-licence films (speed, memory, repeatability, flags, word error rate against official subtitles). Tonight: a labelled set of 120 frames from EP02 footage, a 2,428-word narration set with exact text, and a scoring script, all self-tested | Speed and memory pass. Quality does not: free-text answers repeat exactly only 67% (action) and 84% (setting) of the time against a 90% bar; the model's black-frame and credits flags are unreliable; speech either drops lines under music or invents text. Accuracy against labels is not yet measured because scoring needs a card | `test-e-description-model/evidence/`, `eval/` | The labelled sets are ready but no model has been scored on them. No verbatim transcript of show dialogue exists | Yes for Phase 1. Must pass before the indexing step is built (Phase 3) |
+| F. Indexing and rendering | In progress | CONDITIONAL PASS | Full pipeline three times on a rented machine with open-licence H.264 films. Tonight, on the real EP02 files in the PC sandbox: decode speed, shot detection and frame extraction | Every pass criterion met on the open-licence set with wide margins (index 25 times faster than needed, render 17 times, change-one 15 times). On real footage, decoding VP9 took 1.1 to 1.2 times as long as H.264 and AV1 1.75 times; 120 frames extracted in 21 s | `test-c-rented-gpu/evidence/`, register section F | The whole pipeline has not been run on channel footage on a rented machine. The codec figures are from a 4-thread sandbox on the PC. The conclusion that margins hold is an inference from those two facts | Yes. Confirm with one full run on EP02 footage before Phase 3 |
+| G. Private YouTube upload | Blocked | BLOCKED on a Google Cloud project | Nothing run. Prepared: steps, upload script, starter, evidence format, quota and failure handling | None | `test-g-youtube-upload/` | Needs the project (ten minutes of Hamdan's time) and then his go | Yes for Phase 1. Do it in Phase 1's first week: it decides the publishing design |
+| H. Account security | Ready | BLOCKED on Hamdan's actions | Checklist written in three parts | None until he confirms items | `test-h-security/CHECKLIST.md` | Five account actions and the Windows 10 decision are his | Yes to start building. Must be done before CreatorOS stores any channel permission |
+| I. Analytics amendment | Pass | PASS | Blueprint v2 searched tonight for the retention rules | The 30-day limit and the no-stored-score rule appear in v2's policy table, schema, retention table and decisions table. The rules that written observations may be kept and that current figures are fetched on demand were in the Phase 0 authorisation but not in v2; one sentence was added to v2's decisions table tonight | Blueprint v2 (revision 35) | None | Yes |
+
+### Test A: the three conditions and their treatment
+
+| Condition, as measured | Risk if ignored | Phase 1 safeguard |
+|---|---|---|
+| A step interrupted mid-way runs again (2 starts measured) | A repeated upload, payment or delete | Every step with an outside effect checks before it acts and carries an idempotency key. The YouTube upload step looks for its own marker on the channel before uploading again. A test proves each such step is safe to run twice |
+| A second process sharing an executor ID re-ran a running step (2 starts; 1 with its own ID) | Duplicate work and duplicate effects after a bad deploy | Exactly one orchestrator per executor ID, enforced by a database lock taken at start-up. A second instance refuses to start |
+| A workflow interrupted under one code version stayed pending under the next | Videos stuck silently after a release | Release procedure: drain or keep the old version running until its workflows finish. An alert fires on any workflow pending longer than a set time |
+
+None changes the choice of DBOS. All three are properties of durable execution in general. Re-run the kit against the managed Postgres service chosen in Phase 1. The kit now includes `reset.sh`: tonight's first three repeat attempts failed because set-up steps had been done by hand and not recorded (database not started, old state left in place, a table missing). Those were faults in my procedure, not in the engine.
+
+### Worker capacity model
+
+Target: 12 videos a week (4 channels, 3 each), about 52 a month. Measured on a rented 16-thread machine with an RTX 4090, open-licence footage.
+
+| Stage, per 15-minute video drawing on 2 hours of source | Machine time | Basis |
+|---|---|---|
+| Index 2 hours of footage (shots, thumbnails, proxy, audio) | 4.8 min | Measured |
+| Narration loudness and encode | 0.6 min | Measured |
+| Render 90 segments and join | 2.0 min | Measured |
+| Speech-to-text on 2 hours | 0.3 min | Measured speed; quality not accepted |
+| Footage description, about 1,160 shots | 2.6 min | Measured speed; quality not accepted |
+| Machine start, model download and load | about 5 min a session | Measured piecemeal: start 40 to 110 s, 17 GB model download about 70 s, model load about 100 s, tool install about 150 s |
+| Total | about 15 min | |
+
+At US$0.89 an hour that is about US$0.23 a video with start-up counted once per video, or about US$12 a month. Batching several videos into one session, or rendering on a processor-only machine, lowers it. One machine has room for hundreds of videos a week, so compute is not the limit; review time is. Real footage in VP9 or AV1 will lengthen the decode part by up to 1.75 times; with margins of 15 times or more this does not change the conclusion.
+
+### Costs: measured against estimated
+
+| Item | Figure | Kind |
+|---|---|---|
+| Rented machine 1 (38 min) | US$0.569 | Billed |
+| Rented machine 2 (27 min) | US$0.317 posted so far, about US$0.41 expected | Billed in part |
+| Phase 0 spend in total | about US$0.98 | Billed in part |
+| Rented compute per video | about US$0.15 without start-up, about US$0.23 with | Measured speeds times list price |
+| Rented compute per month, 52 videos | about US$8 to US$12 | Same |
+| Storage | about US$0.015 per GB a month on Cloudflare R2; roughly 2 to 4 GB kept per video | List price, not measured |
+| Moving footage from the PC to a machine | Not measured | Unknown |
+| Voice | US$0 on an open local voice if one passes test D; the blueprint's estimate with ElevenLabs is about US$2 a video | Estimate |
+| Writing and judging models | The largest cost. Blueprint v2 estimates US$3.50 to US$5.70 a video in total, about US$220 to US$520 a month at 52 videos | Estimate, unmetered |
+
+The complete operating cost is therefore still an estimate of a few hundred US dollars a month at full pace. The US$8 to US$12 is the rented-compute part only. The earlier statement that US$1.32 was spent on rented sessions was wrong: the account balance fell by that much, but US$0.73 of serverless card use by another workflow ran on the account during the same two hours (and US$1.37 that morning). Nothing in Phase 0 created it.
+
+### What the measurements mean for the architecture
+
+Confirmed: durable workflows on Postgres; interchangeable workers from one image; cached segment renders with join-by-copy (a changed segment costs about 4 s); object storage as the way files move; rented workers as first choice.
+
+Must change or be added, none of it structural:
+
+1. Card video encoding is an optional capability a worker reports. The default encoder is the processor.
+2. Rendering and non-model indexing run on processor-only machines. A card is rented only for model steps.
+3. One render job per machine at a time: two at once took 22% longer than one after the other.
+4. The worker image pins its own tool versions. Third-party "latest" images broke twice in one day (encoder interface, audio library).
+5. Black frames, logos and credits are detected by measurement, not asked of the description model.
+6. Speech-to-text needs a hallucination filter and a tuned speech detector before its output feeds scripts.
+7. OpenVoice is not the default voice candidate unless a consenting male reference voice is supplied.
+8. Every rented machine is created with an automatic stop and never receives an account permission.
+
+Unchanged: everything else in blueprint v2.
+
+### Phase 1 requirements gathered in Phase 0
+
+1. The three Test A safeguards above, each with a test.
+2. Workflow kit re-run against the managed Postgres service.
+3. Section 3 of the security checklist.
+4. Retention job: other channels' statistics expire within 30 days; no stored scores; written observations hold no API figures; current figures fetched on demand.
+5. Budget ledger with a hard monthly cap, set by Hamdan before any recurring spend.
+6. Object storage set up early, because rented-first makes it the only route for files.
+7. Worker start-up probe that reports encoder, card memory and tool versions.
+
+### Proposal for a third rented session (not approved, nothing spent)
+
+Needed before Phase 3, not before Phase 1.
+
+| Field | Entry |
+|---|---|
+| Machine | One RunPod RTX 4090, secure tier, US$0.89 an hour |
+| Duration and cap | Up to 2 hours, hard cap US$3, expected about US$1.20. Automatic stop set at creation |
+| What it needs from Hamdan | Approval, and one double-click during the session to send files from the PC: 120 still frames (3 MB), the narration lines, and optionally the six EP02 source files (1.5 GB). That puts show footage on a rented machine for the length of the session; it is deleted with the machine |
+| What it measures | Description accuracy against the 120 labels, full and 8-bit model. Word error rate on the 2,428-word narration set, including names. Speech-detector settings on dialogue under music. The full index and render on real VP9 and AV1 footage. Upload speed from the home connection. Start-up time end to end |
+| Result expected | A pass or fail for test E against stated thresholds, and the confirmation test F still lacks |
+
+Acceptance thresholds proposed for test E: narration word error rate 5% or lower; dialogue 15% or lower against a verbatim reference; no more than one invented word a minute on audio with no speech; 95% of names right after a per-channel glossary; description setting and action judged right on 85% of frames; invented detail on 5% of frames or fewer; flags from measurement 95% or better. Missing material: a verbatim transcript of about 10 minutes of show dialogue, and of the five show clips used in EP02 (34 s).
+
+### Risks that could materially affect the project
+
+1. Footage. The working pipeline depends on clips fetched against YouTube's terms. Rented-first means those clips will also sit in storage and on rented machines. Unresolved, owned by Hamdan.
+2. The upload lock is still unknown until test G runs.
+3. One Google sign-in owns four channels, from a PC that has had no security updates since November 2025.
+4. The main cost, the writing and judging models, is still an estimate.
+5. Model quality: neither speech-to-text nor description is yet good enough to trust unattended.
+6. Third-party images and model libraries change under us; two broke in one day.
+7. Other workflows spend on the same RunPod account, so the balance alone cannot show what CreatorOS spent.
+
+### What only Hamdan can do
+
+1. Listen to the blind voice pack and send scores (10 minutes).
+2. Create the Google Cloud project (10 minutes), then say go for the private upload.
+3. The five account actions and the Windows 10 decision in the security checklist (30 minutes).
+4. Set a monthly budget.
+5. Approve or decline the third rented session.
+6. Confirm a random 30 of the 120 frame labels when asked.
+7. Approve the start of Phase 1.
+
+### Phase 1 readiness: CONDITIONAL GO
+
+Phase 1 is the foundation: control plane, database, sign-in, policy engine, workflow engine and gateway shells. Nothing blocked or failed in Phase 0 changes that work. Conditions: test G and the security actions are done before any channel permission is stored; a monthly budget is set before recurring spend; tests D and E are settled before the voice and indexing steps are built in Phase 3. Phase 1 has not started and will not start without Hamdan's approval.
 
 ## Approvals log
 
@@ -408,7 +533,7 @@ New with the rented-first decision: in production, source clips would be copied 
 | ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
 | Everything else | US$0 | |
 
-Authorised spend: US$5 for test C only. Spent so far: the account balance fell by US$1.32 across the two rented sessions (US$10.58 to US$9.26). By hourly rate and uptime the two machines come to about US$0.96 (38 and 27 minutes). RunPod's itemised record was still posting at 21:10; the difference is to be explained from it. The monthly cap is undecided.
+Authorised spend: US$5 for test C only. Spent so far: about US$0.98 (machine 1 US$0.569 billed; machine 2 US$0.317 posted at 22:10 with about US$0.41 expected). The account balance fell by US$1.33 over the same period because another workflow used US$0.73 of serverless card time on the account; that is not Phase 0 spend.
 
 Not Phase 0 spend, noted for the record: RunPod's billing shows US$1.37 of serverless GPU use between 09:00 and 10:00 Sydney on 17 Dec. Nothing in Phase 0 created it.
 
@@ -458,3 +583,4 @@ The three conditions on test A add requirements; they do not change the blueprin
 | 17 Dec 2026, 19:55 | Preflight run 3 recorded: all card tests pass after a restart; run 2 failure explained (stale driver folder). Benchmark kit for tests B and F written, tested on the processor path, copied to the PC. Test B moved to IN PROGRESS |
 | 17 Dec 2026, 20:30 | Decision recorded: rented machines first, home PC parked as fallback. Test C run on a rented RTX 4090: 12 of 12 output checks passed, card encoder unusable, card idle, about US$0.11 of machine time per 15-minute video without models. Tests C and F moved to IN PROGRESS, test B to READY (parked). Three entries added under architecture deviations |
 | 17 Dec 2026, 21:15 | Second rented session approved and run: description model and speech-to-text measured on a rented RTX 4090. Speed and memory fine; repeatability, flags and speech accuracy not good enough yet; no labelled set, so accuracy unmeasured. Test E moved to IN PROGRESS. Cost table updated |
+| 17 Dec 2026, 22:20 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to about US$0.98. Statuses moved to the five-word scale |
