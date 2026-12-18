@@ -182,7 +182,10 @@ def _reason(r: httpx.Response) -> str:
         if isinstance(e, str):          # the OAuth server's shape: {"error": "invalid_grant", ...}
             return e
         errs = e.get("errors") or []
-        return (errs[0].get("reason") if errs else None) or e.get("status") or str(e.get("message", ""))[:80]
+        code = (errs[0].get("reason") if errs else None) or e.get("status") or ""
+        msg = str(e.get("message", ""))[:200]
+        return f"{code}: {msg}" if code and msg and code not in ("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded") \
+            else (code or msg[:80])
     except ValueError:
         return r.text[:80]
 
