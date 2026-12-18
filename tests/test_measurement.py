@@ -189,10 +189,11 @@ def test_ingestion_stores_reach_ctr_retention_and_breakdowns(conn, ws, g, app_g)
         assert res["status"] == "done" and res["errors"] == 0 and res["publications_found"] == 1, res
         got = {r["metric"] for r in conn.execute("select distinct metric from metric_value where yt_video_id = %s", (EP02,))}
         assert {"views", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage",
-                "videoThumbnailImpressions", "videoThumbnailImpressionsClickRate", "audienceWatchRatio",
-                "relativeRetentionPerformance"} <= got
+                "audienceWatchRatio", "relativeRetentionPerformance"} <= got
+        assert not any(m.startswith("videoThumbnail") for m in got)   # the real API does not serve these
+        assert not any("videoThumbnail" in c[3].get("metrics", "") for c in g.calls)
         dims = {r["dimension"] for r in conn.execute("select distinct dimension from metric_value where yt_video_id = %s", (EP02,))}
-        assert dims == {"", "insightTrafficSourceType", "elapsedVideoTimeRatio", "country"}
+        assert dims == {"", "insightTrafficSourceType", "elapsedVideoTimeRatio", "country", "settled_total"}
         assert conn.execute("select count(*) n from metric_value where yt_video_id = '' and grain = 'day'").fetchone()["n"] > 0
         # EP02 was recorded from the control room as manual with its schedule slot; YouTube's time replaces it, logged.
         p = conn.execute("select method, source, published_at, published_at_source, title from publication where"
@@ -206,6 +207,32 @@ def test_ingestion_stores_reach_ctr_retention_and_breakdowns(conn, ws, g, app_g)
         prov = {r["period_start"]: r["provisional"] for r in conn.execute(
             "select period_start, provisional from metric_value where yt_video_id = %s and metric = 'views' and grain = 'day'", (EP02,))}
         assert all(v == (d > youtube.today_pt() - dt.timedelta(days=3)) for d, v in prov.items())
+
+
+@pytest.mark.parametrize("case", ["no_views", "missing", "unchecked"])
+def test_absent_days_are_told_apart_from_days_with_no_views(conn, ws, g, app_g, case):
+    """YouTube's daily report leaves out days with no activity. CreatorOS checks YouTube's own total
+    over the settled days before calling a video complete, and never fills a day in itself."""
+    connect(conn, ws, g, app_g)
+    _seed(g, youtube.today_pt())
+    days = sorted(d for (v, d) in g.daily if v == EP02)
+    gone = days[1:3]                                   # two settled days absent from the daily report
+    if case == "no_views":
+        for d in gone:
+            del g.daily[(EP02, d)]                     # truly no views: YouTube's total agrees
+    else:
+        g.hidden = {(EP02, d) for d in gone}           # views happened, but the daily rows did not arrive
+    if case == "unchecked":
+        g.refuse = {"views_total"}                     # the total itself could not be fetched
+    with db.tenant(conn, ws["ws"]):
+        analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        v = next(x for x in analytics.freshness(conn, ws["ct"])["videos"] if x["yt_video_id"] == EP02)
+        assert v["days_expected_settled"] == 4 and v["days_settled"] == 2 and v["days_absent"] == 2
+        assert v["absent_days"] == case
+        assert v["complete"] is (case == "no_views")
+        # Nothing is written for the absent days: absent stays absent.
+        assert conn.execute("select count(*) n from metric_value where yt_video_id = %s and grain = 'day' and"
+                            " period_start = any(%s)", (EP02, gone)).fetchone()["n"] == 0
 
 
 def test_repeat_ingestion_creates_no_duplicates_and_keeps_corrections(conn, ws, g, app_g):
@@ -236,11 +263,11 @@ def test_missing_metrics_partial_reports_errors_and_quota(conn, ws, g, app_g):
     _seed(g, youtube.today_pt())
     day = min(d for (v, d) in g.daily if v == EP02)
     del g.daily[(EP02, day)]["likes"]          # YouTube left one figure out
-    g.no_reach = True                          # and refuses impressions for this report
+    g.refuse = {"averageViewPercentage"}       # and refuses one metric for this report
     g.fail_5xx = 2                             # after two server errors
     with db.tenant(conn, ws["ws"]):
         res = analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
-        assert res["status"] == "partial" and "videoThumbnailImpressions" in res["unavailable"]
+        assert res["status"] == "partial" and "averageViewPercentage" in res["unavailable"]
         assert conn.execute("select count(*) n from metric_value where metric = 'likes' and yt_video_id = %s and"
                             " period_start = %s", (EP02, day)).fetchone()["n"] == 0   # absent, not zero
         assert conn.execute("select count(*) n from metric_value where metric = 'views'").fetchone()["n"] > 0
@@ -377,6 +404,13 @@ def _history_channel(conn, ws, g, app_g, n_prior=4, target_ctr=0.02):
         vids.append((vid, pub, target))
     with db.tenant(conn, ws["ws"]):
         analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"], start=today - dt.timedelta(days=70))
+        # Impressions and CTR do not come from the Analytics API; stand in for a future reach-report import.
+        run = analytics.Run(conn, ws["ct"], "analytics", "test-reach-import")
+        for (vid, d), v in g.daily.items():
+            for m in analytics.REACH_NOT_HERE:
+                if m in v:
+                    analytics.store(run, channel_id=ws["ct"], yt_video_id=vid, grain="day", start=d, end=d, metric=m, value=v[m])
+        run.finish()
         for vid, pub, target in vids:
             conn.execute("insert into stat_snapshot (workspace_id, channel_id, yt_video_id, taken_at, hour_bucket, views,"
                          " source, author_kind, author_ref) values (app_workspace(), %s, %s, %s, %s, %s, 'test', 'step', 't')",

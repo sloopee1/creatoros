@@ -28,7 +28,11 @@ CHANNEL_DAILY = ["views", "estimatedMinutesWatched", "averageViewDuration", "sub
                  "likes", "comments", "shares"]
 VIDEO_DAILY = ["views", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage", "likes",
                "comments", "shares", "subscribersGained", "subscribersLost"]
-VIDEO_REACH = ["videoThumbnailImpressions", "videoThumbnailImpressionsClickRate"]
+# Thumbnail impressions and impressions CTR are not served by the Analytics API (the real API refused
+# them on 18 Dec 2026). YouTube offers them only as daily bulk files from the Reporting API, which
+# needs a reporting job created on the channel first: not done without Hamdan's approval.
+REACH_NOT_HERE = ["videoThumbnailImpressions", "videoThumbnailImpressionsClickRate"]
+SETTLED_TOTAL = "settled_total"   # window dimension: YouTube's own views total over the settled days
 WINDOW_REPORTS = {  # dimension -> metrics, over the video's whole life so far
     "insightTrafficSourceType": ["views", "estimatedMinutesWatched"],
     "elapsedVideoTimeRatio": ["audienceWatchRatio", "relativeRetentionPerformance"],
@@ -187,14 +191,29 @@ def ingest_channel(conn, app: OAuthApp, api: GoogleAPI, channel_id, *, start: dt
         ids = [p["yt_video_id"] for p in pubs]
         for i in range(0, len(ids), VIDEO_BATCH):
             batch = ",".join(ids[i:i + VIDEO_BATCH])
-            for what, metrics in (("video daily", VIDEO_DAILY), ("video reach", VIDEO_REACH)):
-                rep = _query(run, api, token, what, {**rng, "dimensions": "day,video", "filters": f"video=={batch}",
-                                                     "metrics": ",".join(metrics), "sort": "day"})
-                for dims, mets in _rows(rep or {}):
-                    day = dt.date.fromisoformat(dims["day"])
-                    for m, v in mets.items():
-                        store(run, channel_id=channel_id, yt_video_id=dims["video"], grain="day", start=day, end=day,
-                              metric=m, value=v)
+            rep = _query(run, api, token, "video daily", {**rng, "dimensions": "day,video", "filters": f"video=={batch}",
+                                                          "metrics": ",".join(VIDEO_DAILY), "sort": "day"})
+            for dims, mets in _rows(rep or {}):
+                day = dt.date.fromisoformat(dims["day"])
+                for m, v in mets.items():
+                    store(run, channel_id=channel_id, yt_video_id=dims["video"], grain="day", start=day, end=day,
+                          metric=m, value=v)
+
+        # YouTube's daily report leaves out days with no activity. To tell "no views that day" from
+        # "data missing", ask YouTube for each video's views total over its settled days in one figure.
+        settled_until = min(end, today_pt() - dt.timedelta(days=PROVISIONAL_DAYS))
+        for p in pubs:
+            d0 = publish_day(p["published_at"])
+            if settled_until < d0:
+                continue
+            rep = _query(run, api, token, f"settled total {p['yt_video_id']}",
+                         {"startDate": d0.isoformat(), "endDate": settled_until.isoformat(), "dimensions": "video",
+                          "filters": f"video=={p['yt_video_id']}", "metrics": "views"})
+            if rep is None:
+                continue
+            total = sum(m.get("views", 0) for _, m in _rows(rep))   # no row at all: YouTube counts no views
+            store(run, channel_id=channel_id, yt_video_id=p["yt_video_id"], grain="window", start=d0,
+                  end=settled_until, metric="views", value=total, dimension=SETTLED_TOTAL, dim_value="views")
 
         for p in pubs:
             d0 = publish_day(p["published_at"])
@@ -229,13 +248,32 @@ def freshness(conn, channel_id) -> dict:
         settled_until = today_pt() - dt.timedelta(days=PROVISIONAL_DAYS)
         expected = max(0, (settled_until - d0).days + 1)
         got = conn.execute(
-            "select count(distinct period_start) filter (where not provisional) as settled,"
+            "select count(distinct period_start) filter (where not provisional and period_start <= %s) as settled,"
+            " coalesce(sum(value) filter (where not provisional and period_start <= %s), 0) as settled_views,"
             " count(distinct period_start) as days, max(retrieved_at) as last from metric_value"
-            " where yt_video_id = %s and grain = 'day' and metric = 'views'", (p["yt_video_id"],)).fetchone()
+            " where yt_video_id = %s and grain = 'day' and metric = 'views'",
+            (settled_until, settled_until, p["yt_video_id"])).fetchone()
+        tot = conn.execute(
+            "select value, period_end from metric_value where yt_video_id = %s and grain = 'window' and dimension = %s"
+            " and metric = 'views' order by period_end desc limit 1", (p["yt_video_id"], SETTLED_TOTAL)).fetchone()
+        missing = max(0, expected - got["settled"])
+        # The check only counts if YouTube's total covers the same days we are judging.
+        checked = tot is not None and tot["period_end"] >= settled_until
+        if missing == 0:
+            gap = "none"
+        elif not checked:
+            gap = "unchecked"           # we do not know yet whether those days had no views or are missing
+        elif round(tot["value"]) == round(got["settled_views"]):
+            gap = "no_views"            # YouTube's own total says the absent days had no views
+        else:
+            gap = "missing"             # YouTube's total is higher than the days we hold: real gap
         out.append({"publication_id": str(p["id"]), "yt_video_id": p["yt_video_id"], "title": p["title"],
                     "days_expected_settled": expected, "days_settled": got["settled"], "days_with_data": got["days"],
-                    "complete": expected > 0 and got["settled"] >= expected,
+                    "days_absent": missing, "absent_days": gap,
+                    "settled_views_held": got["settled_views"], "settled_views_youtube": tot["value"] if checked else None,
+                    "complete": expected > 0 and gap in ("none", "no_views"),
                     "last_retrieved": got["last"].isoformat() if got["last"] else None,
                     "stale": got["last"] is None or (dt.datetime.now(dt.timezone.utc) - got["last"]).days >= 2})
-    return {"videos": out, "source": SOURCE,
-            "note": "Days are Pacific time. The last 3 days are provisional: YouTube may still revise them."}
+    return {"videos": out, "source": SOURCE, "not_available": REACH_NOT_HERE,
+            "note": "Days are Pacific time. The last 3 days are provisional: YouTube may still revise them."
+                    " Impressions and impressions CTR are not available from the Analytics API."}

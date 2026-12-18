@@ -20,7 +20,7 @@ class FakeGoogle:
         self.revoked, self.calls = [], []
         self.granted_scope, self.give_refresh, self.refresh_ok = READ, True, True
         self.mine_channel = channel
-        self.no_reach, self.fail_5xx, self.quota_out = False, 0, False
+        self.refuse, self.fail_5xx, self.quota_out, self.hidden = set(), 0, False, set()
         self.videos = {}      # id -> {"title", "published_at"}
         self.daily = {}       # (video id, date) -> {metric: value}
         self.traffic, self.retention, self.geo, self.counters = {}, {}, {}, {}
@@ -116,7 +116,9 @@ class FakeGoogle:
 
     def analytics(self, p):
         metrics = p["metrics"].split(",")
-        if self.no_reach and any(m.startswith("videoThumbnail") for m in metrics):
+        dims = p.get("dimensions", "").split(",")
+        named = set(metrics) | ({"views_total"} if dims == ["video"] else set())
+        if any(m.startswith("videoThumbnail") for m in metrics) or self.refuse & named:
             return httpx.Response(400, json={"error": {"errors": [{"reason": "badRequest"}],
                                                        "message": "Unknown identifier (videoThumbnailImpressions)"}})
         dims = p.get("dimensions", "").split(",")
@@ -134,8 +136,11 @@ class FakeGoogle:
                 rows.append(row)
         elif dims == ["day", "video"]:
             for (vid, d), v in sorted(self.daily.items()):
-                if vid in vids and start <= d <= end and any(m in v for m in metrics):
+                if vid in vids and start <= d <= end and any(m in v for m in metrics) and (vid, d) not in self.hidden:
                     rows.append([d.isoformat(), vid] + [v.get(m) for m in metrics])
+        elif dims == ["video"]:
+            tot = sum(v.get("views", 0) for (vid, d), v in self.daily.items() if vid in vids and start <= d <= end)
+            rows = [[vids[0], tot]] if tot else []      # like YouTube: no activity, no row
         elif dims == ["insightTrafficSourceType"]:
             rows = [[k, *[val.get(m) for m in metrics]] for k, val in self.traffic.get(vids[0], {}).items()]
         elif dims == ["elapsedVideoTimeRatio"]:

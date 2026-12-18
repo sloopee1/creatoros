@@ -632,6 +632,20 @@ SOURCE_LABEL = {"youtube_api": "time from YouTube", "control_room_slot": "time f
                 "person": "time typed in by you", None: "publish time unknown"}
 
 
+def days_text(v) -> str:
+    """Plain words for how many settled days we hold, and what the absent ones are."""
+    n, of, gap = v["days_settled"], v["days_expected_settled"], v.get("absent_days")
+    if gap == "none":
+        return f"{n} of {of}"
+    if gap == "no_views":
+        k = v["days_absent"]
+        return f"{of} of {of} ({k} day{'s' if k != 1 else ''} with no views, confirmed by YouTube's total)"
+    if gap == "missing":
+        diff = round((v["settled_views_youtube"] or 0) - v["settled_views_held"])
+        return f"{n} of {of}: data missing (YouTube's total is {diff} views higher than the days held)"
+    return f"{n} of {of}: not yet checked whether the other days had no views (fetch again)"
+
+
 def pub_last(v):
     import datetime as _dt
     return _dt.datetime.fromisoformat(v["last_retrieved"]) if v["last_retrieved"] else None
@@ -653,7 +667,9 @@ def render_dashboard(conn, me) -> str:
            "if(go&&j.consent_url){location=j.consent_url;return}alert(r.ok?'Done':'Refused: '+(j.detail||r.status));"
            "if(r.ok)location.reload()}</script>",
            "<h1>Measurement</h1>",
-           f"<p class=muted>{e(ledger.DISCLOSURE)} Days are Pacific time; the last 3 days are provisional.</p>"]
+           f"<p class=muted>{e(ledger.DISCLOSURE)} Days are Pacific time; the last 3 days are provisional."
+           " Impressions and click-through rate are not available yet: YouTube only gives them through a"
+           " separate daily report that has to be switched on for each channel.</p>"]
     if me["role"] == "owner":
         c = conn.execute("select kind from consent_record where action_class = 'youtube.connect.read'"
                          " order by created_at desc limit 1").fetchone()
@@ -698,7 +714,7 @@ def render_dashboard(conn, me) -> str:
                 f"<tr><td>{e(v['title'])}<br><span class=muted>{e(v['yt_video_id'])} · {e(pub['method'])}</span></td>"
                 f"<td>{e(when(pub['published_at']))}<br><span class=muted>{e(SOURCE_LABEL.get(pub['published_at_source'], '?'))}</span></td>"
                 + (f"<td class=muted>too recent: YouTube runs 2–3 days behind</td>" if v['days_expected_settled'] == 0 else
-                   f"<td{flag}>{v['days_settled']} of {v['days_expected_settled']}{'' if v['complete'] else ' (incomplete)'}</td>")
+                   f"<td{flag}>{days_text(v)}</td>")
                 + f"<td{flag}>{e(when(last_dt) if (last_dt := pub_last(v)) else 'never')}{' (stale)' if v['stale'] else ''}</td>"
                 f"<td>{len(preds)} made, {len(measured)} measured</td>"
                 f"<td>{e(str(auto['created_at'])) if auto else 'none'}</td></tr>")
