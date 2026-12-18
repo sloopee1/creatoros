@@ -6,3 +6,11 @@ Approved by Hamdan, 18 Dec 2026 14:24 Sydney ("yes and i did click it"): one Run
 |---|---|
 | 14:24:36 | Sender on the PC started waiting |
 | 14:25:51 | Pod `4eqm5toop9dlja` (creatoros-p0-session3b) created; automatic stop 15:25:38; RTX 4090, 12 vCPU, 60 GB disk, secure tier |
+| 14:29 | Receiver up on the machine; vLLM (FP8 description model), speech-to-text environment and film audio started in parallel |
+| 14:29 | Address written to the PC as small-files-only (frames and narration; no source clips) |
+| 14:30:58 | frames.tar received, 3.3 MB, checksum cd19cc79…, 47 s |
+| 14:32:16 | vo.tar received, 94.2 MB, checksum c5a3d972…, 124.6 s. 111 lines converted to 16 kHz |
+| 14:32 | Description model ready (13.1 GB on the card). Film audio and subtitles ready |
+| 14:33–14:34 | Description run, 3 repeats on 120 frames: done. Speech-detector sweep, 6 settings: done. Both summaries copied into this folder |
+| 14:34 | Hamdan asked to double-click fetch_results.cmd so raw outputs reach the PC |
+| 14:34 | Scoring of descriptions against labels started; narration speech test started (2 models x 3 settings) |
