@@ -237,6 +237,14 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         c = conn.execute("select id, name, youtube_channel_id, status from channel where id = %s", (channel_id,)).fetchone()
         return {**c, "id": str(c["id"])}
 
+    @app.get("/api/v1/channels/{channel_id}/videos")
+    def channel_videos(channel_id: str, p=Depends(person)):
+        conn, me = p
+        _channel(conn, me, channel_id)
+        rows = conn.execute("select id, title, status, youtube_video_id, source, source_key, fetched_at from video"
+                            " where channel_id = %s order by title", (channel_id,)).fetchall()
+        return {"videos": [{**r, "id": str(r["id"]), "fetched_at": r["fetched_at"].isoformat()} for r in rows]}
+
     app.state.person = person
     app.state.same_site_post = same_site_post
     app.state.channel_guard = _channel
