@@ -8,7 +8,10 @@ Scored with `test-e-description-model/eval/score.py` on the machine. Copied by h
 |---|---|---|---|---|---|
 | large-v3 | plain | 47 (39 substituted, 6 dropped, 2 added) | 1.93% | 17.0 | Debra→Deborah x5, Charley→Charlie x2, LaGuerta→LaGuerda / LaGuardia x3, Doakes→Doak x1, Screen Rant→ScreenRant x1 |
 | large-v3 | speech detector on | 48 | 1.98% | 9.9 | same as plain |
+| large-v3 | plain plus a glossary of the episode's names | 36 (29 substituted, 5 dropped, 2 added) | 1.48% | 5.7 | none |
 
 About a third of the substitutions are number formatting (five→5 x3, fifteen→15 x3, one→1, four→4, three→3, seven→7 x2), which a normaliser would remove. Speed was measured while the description model ran beside it on the same card.
 
-Further rows (glossary, turbo) are added below if they finish before the machine stops.
+Glossary: a list of the 22 character and place names used in the episode, passed to the model as context (`initial_prompt`). In production the script is written by the system, so this list is free. It removed every name error. Its slower speed here is because the second description run was on the card at the same time. Remaining errors are number formatting, British vs US spelling (favour→favor x2) and a few real mishearings (mistakes→steaks, bloodwork→work).
+
+Turbo rows are added below if they finish before the machine stops.

@@ -1,0 +1,6 @@
+{"frames": 120, "concurrency": 1, "model": "Qwen/Qwen3-VL-8B-Instruct-FP8 via vLLM, temperature 0, seed 0",
+ "reps": [{"rep": 1, "wall_s": 108.8, "shots_per_hour": 3970, "errors": 0, "json_ok": 120, "lat_p50_s": 0.89, "lat_p95_s": 1.02, "peak_gpu_mib": 18119},
+          {"rep": 2, "wall_s": 110.0, "shots_per_hour": 3927, "errors": 0, "json_ok": 120, "lat_p50_s": 0.91, "lat_p95_s": 1.05, "peak_gpu_mib": 18087}],
+ "same_text_all_reps": 1.0, "same_setting": 1.0, "same_action": 1.0, "same_on_screen_text": 1.0, "same_logo": 1.0, "same_black_frame": 1.0, "same_credits": 1.0,
+ "flag_counts": {"logo": 7, "black_frame": 4, "credits": 0}, "with_text": 18,
+ "note": "Copied by hand from the machine at 14:40 Sydney. Same frames, same settings as the 32-at-a-time run, but one request at a time: identical answers on both repeats. Speech-to-text ran on the same card at the same time."}
