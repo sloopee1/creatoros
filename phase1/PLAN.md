@@ -11,7 +11,7 @@ Three exit tests, from the blueprint. Phase 1 is not done until all three are sh
 | Exit test | State | Evidence |
 |---|---|---|
 | Cross-workspace and cross-channel reads are refused | Passing on the local database | `tests/test_foundation.py` |
-| A trivial pipeline runs on all three worker types (cloud, home PC, rented) and survives a kill | Part done: on one machine, a task survives its worker being killed and finishes exactly once. Not done: the workflow engine around it, and the three real worker types | Needs a host and approvals for the real worker types |
+| A trivial pipeline runs on all three worker types (cloud, home PC, rented) and survives a kill | Done on one machine: a three-step pipeline survives its worker and its orchestrator both being killed mid-run and finishes exactly once. Not done: the three real worker types | Needs a host and approvals for the real worker types |
 | A restore from backup works | Not started | Needs the managed database |
 
 ## Work packages
@@ -23,7 +23,7 @@ Three exit tests, from the blueprint. Phase 1 is not done until all three are sh
 | 3 | Policy engine skeleton: allow, deny or needs approval; denied by default; every decision stored | Built | Nothing |
 | 4 | Cost ledger and budget: whole micro-dollars, measured or estimated, monthly cap | Built. No budget on record means no paid action is allowed | A monthly budget, before anything paid runs |
 | 5 | Audit log, hash-chained | Built | Nothing |
-| 6 | Task broker and worker runtime: lease protocol over HTTP, workers hold no database access, worker start-up probe | Built (slice 2a). Still to do (slice 2b): the workflow engine with the three safeguards from test A | Nothing |
+| 6 | Task broker and worker runtime: lease protocol over HTTP, workers hold no database access, worker start-up probe; workflow engine with the three safeguards from test A | Built (slices 2a and 2b) | Nothing |
 | 7 | Notifications, events | Tables and writes built (slice 2a). Delivery to a phone or inbox not built | Nothing |
 | 8 | Object storage adapter (content-addressed files) | Slice 3: local stand-in first | A Cloudflare account and an R2 bucket, before staging |
 | 9 | Sign-in through a managed service with passkeys | Not started | Choice of provider; an account |
@@ -98,9 +98,26 @@ Limits of slice 2a:
 - Notifications are rows in a table; nothing sends them anywhere.
 - Tested with two workers and three tasks. No load test.
 
+## Slice 2b, built 18 Dec 2026
+
+| Piece | What it does |
+|---|---|
+| `workflows.py` | DBOS started per executor, with its own tables in a sibling database. A demonstration pipeline: queue a task, wait for it durably, record the result once |
+| Safeguard 1 | `once()`: a step with an outside effect records its key in the same transaction as the effect, so running the step twice acts once. New append-only table `effect_record` (`0003_effects.sql`) |
+| Safeguard 2 | A database lock named after the executor. A second orchestrator with the same executor ID refuses to start; a killed one releases the lock |
+| Safeguard 3 | `stuck_workflows()` finds workflows pending past a limit or started under another application version; `report_stuck()` raises one notification per workflow |
+
+Test results: 30 passed in 27 seconds. The kill test runs the control plane, a worker and the orchestrator as separate programs, kills the worker and the orchestrator while the task is in progress, then starts a new worker and restarts the orchestrator under the same executor ID: one task (run twice because its worker died), one completion event, one effect record. Five deliberate faults (effect claimed every time, executor lock skipped, stuck alert repeated, version not checked, recovery under a new identity) were each caught.
+
+Limits of slice 2b:
+
+- Only one pipeline, and it is a stand-in. Real pipelines come with the step registry in Phase 3.
+- The release procedure is an alert, not an automatic drain: a person still decides whether to keep the old version running.
+- Kill tests ran on a local database. Requirement 4 (rerun against the managed database) still stands.
+- Nothing runs `report_stuck()` on a schedule yet.
+
 ## Order of the next slices
 
-2. (2b) Workflow engine: DBOS wired in with the three safeguards; a trivial multi-step pipeline that hands a step to a worker and survives a kill of the worker and of the control plane.
 3. Object storage adapter with a local stand-in; content-hash addressing.
 4. Import from the control room and the vault (read-only), flagged with their source.
 5. Priced provider comparison for database, host, sign-in and storage, for Hamdan's decision. Then staging, backup and the restore rehearsal.

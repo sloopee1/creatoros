@@ -57,6 +57,19 @@ def tenant(conn: psycopg.Connection, workspace_id: uuid.UUID | str):
         raise
 
 
+def executor_lock(dsn: str, name: str) -> psycopg.Connection | None:
+    """Hold a database-wide lock named `name` for as long as the returned connection stays open.
+
+    Returns None if another process already holds it.
+    """
+    conn = psycopg.connect(dsn, autocommit=True)
+    got = conn.execute("select pg_try_advisory_lock(hashtextextended(%s, 0))", (name,)).fetchone()[0]
+    if not got:
+        conn.close()
+        return None
+    return conn
+
+
 def current_workspace(conn: psycopg.Connection) -> uuid.UUID | None:
     row = conn.execute("select app_workspace() as ws").fetchone()
     return row["ws"]

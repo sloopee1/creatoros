@@ -22,6 +22,7 @@ def dsn():
     yield test_dsn
     with psycopg.connect(ADMIN_DSN, autocommit=True) as admin:
         admin.execute(f'drop database "{name}" with (force)')
+        admin.execute(f'drop database if exists "{name}_dbos" with (force)')
 
 
 @pytest.fixture()
