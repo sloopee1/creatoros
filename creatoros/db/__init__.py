@@ -73,3 +73,12 @@ def executor_lock(dsn: str, name: str) -> psycopg.Connection | None:
 def current_workspace(conn: psycopg.Connection) -> uuid.UUID | None:
     row = conn.execute("select app_workspace() as ws").fetchone()
     return row["ws"]
+
+
+def signin_candidates(conn: psycopg.Connection, issuer: str, subject: str, email: str | None) -> list[dict]:
+    """The only query made before a workspace is known: which workspaces this provider identity
+    may enter. Runs as the restricted role through one narrow database function."""
+    with conn.transaction():
+        conn.execute(f"set local role {APP_ROLE}")
+        conn.execute("select set_config('app.workspace_id', '', true)")
+        return conn.execute("select * from signin_candidates(%s, %s, %s)", (issuer, subject, email)).fetchall()

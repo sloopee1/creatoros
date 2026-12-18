@@ -1,4 +1,4 @@
-"""HTTP interface of the control plane. For now it holds only the worker protocol.
+"""HTTP interface of the control plane: the worker protocol, sign-in and the read-only API.
 
 Workers sit outside the trust boundary. They hold a token and nothing else: no database
 address, no provider keys, no channel permissions. Every request names the workspace inside
@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import os
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import StreamingResponse
+import logging
+
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import broker, db, storage
+from . import auth, broker, db, storage
+
+log = logging.getLogger("creatoros.api")
 
 
 class Probe(BaseModel):
@@ -43,8 +47,21 @@ class Failed(BaseModel):
     error: str
 
 
-def create_app(dsn: str | None = None, store=None) -> FastAPI:
+def provider_from_env() -> auth.Provider | None:
+    if not os.environ.get("CREATOROS_OIDC_ISSUER"):
+        return None
+    return auth.Provider(os.environ["CREATOROS_OIDC_ISSUER"], os.environ["CREATOROS_OIDC_CLIENT_ID"],
+                         os.environ["CREATOROS_OIDC_CLIENT_SECRET"], os.environ["CREATOROS_OIDC_REDIRECT_URI"])
+
+
+def create_app(dsn: str | None = None, store=None, provider: auth.Provider | None = None,
+               session_secret: bytes | None = None, cookie_secure: bool | None = None) -> FastAPI:
     dsn = dsn or os.environ["CREATOROS_DSN"]
+    provider = provider or provider_from_env()
+    if session_secret is None and os.environ.get("CREATOROS_SESSION_SECRET"):
+        session_secret = os.environ["CREATOROS_SESSION_SECRET"].encode()
+    if cookie_secure is None:
+        cookie_secure = os.environ.get("CREATOROS_COOKIE_SECURE", "1") != "0"
     if store is None and os.environ.get("CREATOROS_FILES_DIR"):
         store = storage.LocalStore(os.environ["CREATOROS_FILES_DIR"], os.environ["CREATOROS_FILES_SECRET"].encode())
     app = FastAPI(title="CreatorOS control plane", docs_url=None, redoc_url=None, openapi_url=None)
@@ -129,6 +146,100 @@ def create_app(dsn: str | None = None, store=None) -> FastAPI:
             except storage.StorageError as err:
                 raise HTTPException(400, str(err))
             return {"stored": sha}
+
+    # -- sign-in -----------------------------------------------------------------------
+    # Only offered when a provider and a session secret are configured. Without them the
+    # control plane serves workers only and every person-facing route is refused.
+
+    def _need_signin():
+        if provider is None or not session_secret or len(session_secret) < 32:
+            raise HTTPException(503, "sign-in is not configured")
+
+    def _cookie(resp, name, value, max_age, path="/"):
+        resp.set_cookie(name, value, max_age=max_age, path=path, httponly=True, secure=cookie_secure, samesite="lax")
+
+    @app.get("/auth/login")
+    def login(workspace: str | None = None):
+        _need_signin()
+        packed, st = auth.pack_login(session_secret, workspace)
+        resp = RedirectResponse(provider.authorize_url(st["state"], st["nonce"], st["verifier"]), status_code=303)
+        _cookie(resp, "cos_login", packed, auth.LOGIN_SECONDS, path="/auth")
+        return resp
+
+    @app.get("/auth/callback")
+    def callback(state: str = "", code: str = "", error: str = "", cos_login: str = Cookie(default="")):
+        _need_signin()
+        try:
+            if error or not code:
+                raise auth.SignInError(f"the provider did not sign you in ({error or 'no code'})")
+            st = auth.unpack_login(session_secret, cos_login, state)
+            claims = provider.exchange(code, st["verifier"], st["nonce"])
+            with db.connect(dsn) as conn:
+                pick = auth.choose_workspace(conn, claims, st["ws"])
+                with db.tenant(conn, pick["workspace_id"]):
+                    token = auth.start_session(conn, user_id=pick["user_id"], claims=claims, link=not pick["linked"])
+        except auth.SignInError as e:
+            log.warning("sign-in refused: %s", e)
+            resp = JSONResponse({"detail": str(e)}, status_code=401)
+            resp.delete_cookie("cos_login", path="/auth")
+            return resp
+        resp = RedirectResponse("/", status_code=303)
+        resp.delete_cookie("cos_login", path="/auth")
+        _cookie(resp, "cos_session", token, auth.SESSION_HOURS * 3600)
+        return resp
+
+    def person(cos_session: str = Cookie(default="")):
+        """Open a connection inside the session's workspace and identify the person."""
+        parts = auth.split_token(cos_session)
+        if parts is None:
+            raise HTTPException(401, "sign in first")
+        workspace_id, secret = parts
+        with db.connect(dsn) as conn:
+            with db.tenant(conn, workspace_id):
+                me = auth.session_user(conn, secret)
+            if me is None:  # outside the transaction, so an expiry recorded above is kept
+                raise HTTPException(401, "session ended; sign in again")
+            with db.tenant(conn, workspace_id):
+                yield conn, {**me, "workspace_id": workspace_id, "secret": secret}
+
+    def same_site_post(x_requested_with: str = Header(default="")):
+        # A custom header cannot be sent cross-site without the browser asking first.
+        if x_requested_with != "CreatorOS":
+            raise HTTPException(403, "missing request header")
+
+    @app.post("/auth/logout", dependencies=[Depends(same_site_post)])
+    def logout(everywhere: bool = False, p=Depends(person)):
+        conn, me = p
+        auth.end_session(conn, me["secret"], everywhere=everywhere)
+        resp = JSONResponse({"signed_out": True})
+        resp.delete_cookie("cos_session", path="/")
+        return resp
+
+    @app.get("/api/v1/me")
+    def whoami(p=Depends(person)):
+        conn, me = p
+        u = conn.execute("select email, display_name from user_account where id = %s", (me["user_id"],)).fetchone()
+        return {"workspace_id": str(me["workspace_id"]), "user_id": str(me["user_id"]), "role": me["role"], **u}
+
+    @app.get("/api/v1/channels")
+    def my_channels(p=Depends(person)):
+        conn, me = p
+        return {"channels": [{**c, "id": str(c["id"])} for c in auth.channels_for(conn, me["user_id"])]}
+
+    def _channel(conn, me, channel_id):
+        if not auth.may_reach_channel(conn, me["user_id"], channel_id):
+            raise HTTPException(404, "no such channel")  # the same answer whether it exists elsewhere or not
+
+    @app.get("/api/v1/channels/{channel_id}")
+    def one_channel(channel_id: str, p=Depends(person)):
+        conn, me = p
+        _channel(conn, me, channel_id)
+        c = conn.execute("select id, name, youtube_channel_id, status from channel where id = %s", (channel_id,)).fetchone()
+        return {**c, "id": str(c["id"])}
+
+    app.state.person = person
+    app.state.same_site_post = same_site_post
+    app.state.channel_guard = _channel
 
     return app
 

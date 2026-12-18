@@ -35,11 +35,12 @@ def conn(dsn):
 def two_workspaces(conn):
     """Two sample workspaces, each with an owner and two channels."""
     out = []
+    run = uuid.uuid4().hex[:8]  # emails are unique per test, so sign-in finds exactly one workspace
     for label in ("a", "b"):
-        ws, owner = identity.create_workspace(conn, name=f"sample {label}", owner_email=f"owner-{label}@example.test",
+        ws, owner = identity.create_workspace(conn, name=f"sample {label}", owner_email=f"owner-{label}-{run}@example.test",
                                               owner_name=f"Owner {label}", is_sample=True)
         with db.tenant(conn, ws):
             ch1 = identity.create_channel(conn, name="first", actor_ref=str(owner), is_sample=True)
             ch2 = identity.create_channel(conn, name="second", actor_ref=str(owner), is_sample=True)
-        out.append({"ws": ws, "owner": owner, "channels": (ch1, ch2)})
+        out.append({"ws": ws, "owner": owner, "channels": (ch1, ch2), "email": f"owner-{label}-{run}@example.test"})
     return out
