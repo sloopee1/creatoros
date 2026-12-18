@@ -93,3 +93,18 @@ Deviation from the blueprint: v2 says "a managed service with passkeys". Cloudfl
 3. First jobs: rerun the crash kit against the managed database, run the storage tests against a real R2 bucket, then rehearse a restore (a Phase 1 exit test).
 
 Sources: [DigitalOcean managed databases pricing](https://www.digitalocean.com/pricing/managed-databases), [DigitalOcean PostgreSQL features (backups)](https://docs.digitalocean.com/products/databases/postgresql/details/features/), [DigitalOcean App Platform pricing](https://docs.digitalocean.com/products/app-platform/details/pricing/), [Neon pricing](https://neon.com/pricing), [Supabase pricing](https://supabase.com/pricing), [Supabase point-in-time recovery pricing](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), [Fly.io pricing update](https://fly.io/pricing-update/), [Railway plans](https://docs.railway.com/pricing/plans), [Clerk pricing](https://clerk.com/pricing), [Cloudflare Zero Trust plans](https://www.cloudflare.com/plans/sase-zero-trust.md), [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+
+## What the hosted setup must provide (from Phase 1, 18 Dec 2026)
+
+Hosting is parked until production is proven (Hamdan, 18 Dec, 15:05). When it starts, nothing in the code
+changes; the host must give it these:
+
+- **Postgres 16** with `pg_dump`/`pg_restore` 16 next to it (a newer client writes dumps 16 refuses; found on GitHub's runner). Two databases: `creatoros` and `creatoros_dbos`.
+- **A database owner role** that owns the schema and can bypass row-level security (superuser on a self-run server). The one sign-in lookup function runs as that owner. The app itself connects as that owner and drops to the restricted `creatoros_app` role inside every transaction.
+- **Settings** (names only; values set on the server, never in chat): `CREATOROS_DSN`, `CREATOROS_FILES_DIR` or the S3 settings, `CREATOROS_FILES_SECRET`, `CREATOROS_SESSION_SECRET`, `CREATOROS_OIDC_ISSUER`, `CREATOROS_OIDC_CLIENT_ID`, `CREATOROS_OIDC_CLIENT_SECRET`, `CREATOROS_OIDC_REDIRECT_URI`, `CREATOROS_UPLOAD_STAGING`, and one variable per notification destination (for example `CREATOROS_NTFY_TOPIC`).
+- **HTTPS** in front (Caddy), because sign-in cookies are secure-only and the PC upload tool refuses plain http.
+- **Scheduled jobs:** nightly `python -m creatoros.backup backup` to a second place, with a monthly restore rehearsal; `notifications.deliver_due` every minute; `workflows report` every 15 minutes; `importer.purge_stale_youtube` daily (30-day YouTube data rule).
+- **Disk:** database plus footage staging; uploads are staged in parts before storing, so free space of at least the largest file.
+- **Out of the box on day one:** rerun the workflow kill kit, the storage tests against the real bucket, a restore rehearsal, and a three-machine pipeline run (cloud container, home PC, one rented machine at about US$0.10 to 0.30 with approval).
+
+Estimated monthly cost at that point: about AU$7.50 to 15 for one small server (BinaryLane Sydney, 2 GB), plus nothing for the open-source software. Nothing has been bought.
