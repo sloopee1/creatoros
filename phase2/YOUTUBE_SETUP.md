@@ -30,7 +30,7 @@ Never paste a key, secret or token into chat. Each one goes into CreatorOS's set
 5. **Token key.** CreatorOS encrypts the access it is given. Generate the key on that machine (`python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`) into `CREATOROS_TOKEN_KEY`. Keep a copy in your password manager: without it, stored connections cannot be opened and must be made again.
 6. **Competitor figures (optional).** Your existing YouTube API key goes into `CREATOROS_YT_API_KEY` on that machine. It reads public data only.
 7. **Record your consent** in CreatorOS (once, after step 1 of "Before you start"). Until then the connect button answers "needs approval".
-8. **Connect each channel.** On each channel's page, choose Connect YouTube (read-only). Sign in with the Google account that owns that channel. If the channel is a Brand Account, pick it when Google asks which channel. CreatorOS checks that the channel you approved is the one you were connecting and refuses a mismatch.
+8. **Connect each channel.** Each channel lives on its own Gmail (Hamdan's decision, 18 Dec 2026). On each channel's page, choose Connect YouTube (read-only). Google always asks which account to use: pick that channel's Gmail. The Cloud project itself belongs to a separate admin Gmail, not a channel account, so losing one channel account never takes the project down. CreatorOS checks that the channel you approved is the one you were connecting and refuses a mismatch.
 
 Each channel is a separate connection. You can disconnect any one at any time. CreatorOS revokes it at Google immediately and deletes that channel's analytics at the next daily clean-up (Google's rule: within 7 days).
 
