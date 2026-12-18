@@ -1,0 +1,38 @@
+{
+ "date": "2026-12-18",
+ "source": "postgresql://postgres@127.0.0.1:5433/creatoros_evidence_src",
+ "restored_to": "postgresql://postgres@127.0.0.1:5434/creatoros_evidence_restored",
+ "separate_server": "port 5434, fresh initdb, no CreatorOS before",
+ "backup_files": [
+  "app.dump",
+  "config.json",
+  "files/ws/a8812e02-6e64-4e6c-85d6-6f8eea2b352f/0e/0ec765b18b3c86e24194e3081a1ae208982af2d2bed6f9a6b87a4f691a06fa68"
+ ],
+ "tables": 32,
+ "rows": 124,
+ "checks": {
+  "row_counts_match": true,
+  "per_workspace_counts_match": true,
+  "audit_heads_match": true,
+  "audit_chains_intact": true,
+  "isolation_enforced": true,
+  "cross_workspace_read_refused": true,
+  "files_present_and_intact": true,
+  "schema_current": true
+ },
+ "ok": true,
+ "row_counts": {
+  "audit_log": 3,
+  "channel": 4,
+  "import_change": 47,
+  "import_run": 1,
+  "imported_record": 5,
+  "membership": 2,
+  "policy_rule": 12,
+  "schema_migration": 7,
+  "stored_file": 1,
+  "user_account": 2,
+  "video": 38,
+  "workspace": 2
+ }
+}
