@@ -23,6 +23,11 @@ FIRST CHANNEL CONNECTION
     then Advanced > Go to CreatorOS, approve the two read-only permissions.
 10. Click "Fetch now". Then tell Claude it is done.
 
+PHASE 3 TEST (production engine; nothing is uploaded or published)
+11. After START.cmd, double-click PHASE3-TEST.cmd. It makes a short test episode and starts two test
+    productions that render on this PC (a few minutes). Open http://localhost:8000/productions
+    and click each one to review it. The voice is a robotic placeholder on purpose.
+
 EVERY DAY USE
  START.cmd starts it, STOP.cmd stops it (data is kept). It measures only while it runs.
  In Testing mode Google ends each channel connection after 7 days: click Connect again.
