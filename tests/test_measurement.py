@@ -587,3 +587,15 @@ def test_measurement_data_stays_inside_its_workspace_and_channel(conn, dsn, ws, 
         assert c.get(f"/api/v1/competitors/{comp}").status_code == 404
         assert c.post(f"/api/v1/youtube/grants/{grant['id']}/revoke", headers={"X-Requested-With": "CreatorOS"}).status_code == 404
         assert "Quinn" not in c.get("/measure").text
+
+
+def test_the_scheduled_retention_job_covers_every_workspace(conn, dsn, ws, comp):
+    from creatoros import jobs
+    _plant_old(conn, ws, comp)
+    out = jobs.run_retention(dsn)
+    assert out[str(ws["ws"])] is True and all(out.values())
+    with db.tenant(conn, ws["ws"]):
+        assert conn.execute("select count(*) n from competitor_stat where expires_at <= now()").fetchone()["n"] == 0
+    import pathlib
+    src = pathlib.Path(jobs.__file__).read_text()
+    assert ("creatoros-daily-retention", jobs.daily_retention, "0 5 * * *", True) in jobs.SCHEDULES and "install_schedules" in src

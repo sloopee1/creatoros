@@ -50,10 +50,15 @@ def start(dsn: str, executor_id: str) -> None:
     if lock is None:
         raise ExecutorBusy(f"another orchestrator is already running as executor {executor_id}")
     _lock_conn, _dsn = lock, dsn
+    if os.environ.get("CREATOROS_SCHEDULES") == "1":
+        from . import jobs  # noqa: F401  registers the scheduled measurement jobs (hourly snapshots, daily ingest,
+        #                    retention and health) with the engine; off unless asked, so tests and tools stay quiet
     config: DBOSConfig = {"name": APP_NAME, "system_database_url": system_dsn(dsn),
                           "application_version": APP_VERSION, "executor_id": executor_id, "log_level": "WARNING"}
     DBOS(config=config)
     DBOS.launch()
+    if os.environ.get("CREATOROS_SCHEDULES") == "1":
+        jobs.install_schedules()
 
 
 def stop() -> None:
