@@ -692,7 +692,7 @@ def render_dashboard(conn, me) -> str:
         fr = analytics.freshness(conn, ch["id"])["videos"]
         if g is not None and g["status"] == "active":
             last = conn.execute("select status, unavailable, error, created_at from ingest_run where channel_id = %s"
-                                " order by created_at desc limit 1", (ch["id"],)).fetchone()
+                                " and kind = 'analytics' order by created_at desc limit 1", (ch["id"],)).fetchone()
             if last:
                 out.append(f"<p class=muted>Last fetch {e(when(last['created_at']))}: {e(last['status'])}"
                            f"{' — not available from YouTube: ' + e(', '.join(last['unavailable'])) if last['unavailable'] else ''}"
