@@ -77,6 +77,6 @@ Whether that is within the policy for a personal tool is a judgement for you (it
   are skipped. Switching off, or disconnecting the channel, deletes the job at Google.
 - This is the first non-GET call to Google. It is limited in code to creating or deleting that one report
   type's job. No new OAuth scope: `yt-analytics.readonly` covers it. Approved by Hamdan, 18 Dec 2026 23:58.
-- Tested against the stand-in Google only (mocked). NOT yet verified against the real Reporting API.
+- Job creation verified against the real Reporting API, 19 Dec 2026 00:06 Sydney (after enabling the API in the Cloud project). File import NOT yet verified: first files due about 21 Dec.
 - Also: a settled-days check now asks YouTube for each video's views total, so days missing from the daily
   report are confirmed as no-view days or flagged as missing. Verified live 18 Dec: EP01 5 of 5, 4 no-view days.
