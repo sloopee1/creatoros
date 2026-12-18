@@ -139,4 +139,4 @@ Limits of slice 3:
 ## Order of the next slices
 
 4. Import from the control room and the vault (read-only), flagged with their source.
-5. Priced provider comparison for database, host, sign-in and storage, for Hamdan's decision. Then staging, backup and the restore rehearsal.
+5. Priced provider comparison: done 18 Dec 2026, `phase1/hosting-options.md`. Recommendation about US$33 to $35 a month (DigitalOcean database and host, Cloudflare Access sign-in, R2 storage). Waiting on Hamdan. Then staging, backup and the restore rehearsal.
