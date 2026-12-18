@@ -37,6 +37,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 DATA_API = "https://www.googleapis.com/youtube/v3/"
 ANALYTICS_API = "https://youtubeanalytics.googleapis.com/v2/"
+REPORTING_API = "https://youtubereporting.googleapis.com/v1/"
 READ_SCOPES = policy.READ_SCOPES
 DATA_UNITS = {"channels": 1, "videos": 1, "playlistItems": 1}
 DAILY_DATA_LIMIT = int(os.environ.get("CREATOROS_YT_DAILY_UNITS", "9000"))   # of 10,000: leave room for Studio tools
@@ -119,8 +120,9 @@ class GoogleAPI:
     def __init__(self, conn, http: httpx.Client | None = None, retries: int = 3, pause: float = 1.0):
         self.conn, self.http, self.retries, self.pause = conn, http or httpx.Client(timeout=30), retries, pause
 
-    def get(self, url: str, params: dict, *, token: str | None = None, api_key: str | None = None) -> dict:
-        api = "analytics" if url.startswith(ANALYTICS_API) else "data"
+    def get(self, url: str, params: dict, *, token: str | None = None, api_key: str | None = None,
+            raw: bool = False) -> dict:
+        api = "analytics" if url.startswith(ANALYTICS_API) else "reporting" if url.startswith(REPORTING_API) else "data"
         endpoint = url.rstrip("/").rsplit("/", 1)[-1]
         units = DATA_UNITS.get(endpoint, 1) if api == "data" else 0
         q = _quota(self.conn, api)
@@ -140,7 +142,7 @@ class GoogleAPI:
                 continue
             _charge(self.conn, api, units)
             if r.status_code == 200:
-                return r.json()
+                return r.json() if not raw else {"text": r.text}
             reason = _reason(r)
             if r.status_code == 401:
                 raise NeedsReauth("Google refused the access token", 401, reason)
@@ -153,6 +155,25 @@ class GoogleAPI:
             last = YouTubeError(f"YouTube answered {r.status_code} ({reason})", r.status_code, reason)
             time.sleep(self.pause * (2 ** attempt))
         raise last
+
+
+    def reporting_job(self, method: str, *, token: str, job_id: str | None = None, body: dict | None = None) -> dict:
+        """The only calls CreatorOS makes to Google that are not GETs: creating or deleting the
+        reach reporting job on a channel. Nothing else can be sent this way."""
+        _quota(self.conn, "reporting")
+        if method == "POST" and job_id is None and isinstance(body, dict) and set(body) == {"reportTypeId", "name"} \
+                and body["reportTypeId"] == "channel_reach_basic_a1":
+            r = self.http.post(REPORTING_API + "jobs", json=body, headers={"Authorization": f"Bearer {token}"})
+        elif method == "DELETE" and job_id and "/" not in job_id:
+            r = self.http.delete(REPORTING_API + "jobs/" + job_id, headers={"Authorization": f"Bearer {token}"})
+        else:
+            raise ValueError("only creating or deleting the reach reporting job is allowed")
+        _charge(self.conn, "reporting", 0)
+        if r.status_code == 401:
+            raise NeedsReauth("Google refused the access token", 401, _reason(r))
+        if r.status_code not in (200, 204):
+            raise Unavailable(f"YouTube refused: {_reason(r)}", r.status_code, _reason(r))
+        return r.json() if r.content else {}
 
 
 def _reason(r: httpx.Response) -> str:

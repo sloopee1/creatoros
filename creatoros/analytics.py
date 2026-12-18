@@ -74,7 +74,7 @@ class Run:
 
 
 def store(run: Run, *, channel_id, yt_video_id: str, grain: str, start: dt.date, end: dt.date, metric: str,
-          value: float, dimension: str = "", dim_value: str = "") -> None:
+          value: float, dimension: str = "", dim_value: str = "", source: str = SOURCE) -> None:
     """Insert, or update with a revision if YouTube's figure changed. Idempotent."""
     conn = run.conn
     prov = provisional(end)
@@ -84,7 +84,7 @@ def store(run: Run, *, channel_id, yt_video_id: str, grain: str, start: dt.date,
         " (app_workspace(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'step', 'analytics')"
         " on conflict (workspace_id, channel_id, yt_video_id, grain, period_start, metric, dimension, dim_value)"
         " do nothing returning id",
-        (channel_id, yt_video_id, grain, start, end, metric, dimension, dim_value, value, prov, SOURCE, run.id)
+        (channel_id, yt_video_id, grain, start, end, metric, dimension, dim_value, value, prov, source, run.id)
     ).fetchone()
     if row:
         run.counts["inserted"] += 1
@@ -225,6 +225,12 @@ def ingest_channel(conn, app: OAuthApp, api: GoogleAPI, channel_id, *, start: dt
                     for m, v in mets.items():
                         store(run, channel_id=channel_id, yt_video_id=p["yt_video_id"], grain="window", start=d0,
                               end=end, metric=m, value=v, dimension=dim, dim_value=str(dims[dim]))
+        from . import reach   # impressions and CTR, if the reach report is switched on
+        try:
+            reach.import_new(run, api, token, channel_id, grant["youtube_channel_id"])
+        except Unavailable as e:
+            run.unavailable.update(REACH_NOT_HERE)
+            run.error("reach report", e)
     except NeedsReauth as e:
         run.error("token", e)
         return run.finish(f"connection needs to be made again: {e}")

@@ -66,3 +66,17 @@ Whether that is within the policy for a personal tool is a judgement for you (it
 - Test E (footage description, FAIL): not used anywhere in measurement (`test_nothing_in_measurement_uses_the_failed_description_model`).
 - Tests G and H (BLOCKED): now also block real Phase 2 integration. H must be done before any channel permission is stored, enforced by the consent gate.
 - Publishing locked, YouTube write access locked, budget enforced with no budget set. Phase 2 spent nothing.
+
+## Deviation D-P2-R1 — impressions and CTR via the Reporting API (18–19 Dec 2026)
+
+- Finding: on the first real fetch (Character Trial, 18 Dec 2026) the Analytics API refused
+  `videoThumbnailImpressions` and `videoThumbnailImpressionsClickRate`. YouTube serves them only in the
+  Reporting API's `channel_reach_basic_a1` daily files.
+- Change: CreatorOS no longer asks the Analytics API for them. An owner can switch on a reach reporting job
+  per channel (button on the Measurement page). Each fetch imports new files once; rows for any other channel
+  are skipped. Switching off, or disconnecting the channel, deletes the job at Google.
+- This is the first non-GET call to Google. It is limited in code to creating or deleting that one report
+  type's job. No new OAuth scope: `yt-analytics.readonly` covers it. Approved by Hamdan, 18 Dec 2026 23:58.
+- Tested against the stand-in Google only (mocked). NOT yet verified against the real Reporting API.
+- Also: a settled-days check now asks YouTube for each video's views total, so days missing from the daily
+  report are confirmed as no-view days or flagged as missing. Verified live 18 Dec: EP01 5 of 5, 4 no-view days.

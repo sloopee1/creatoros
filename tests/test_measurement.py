@@ -235,6 +235,60 @@ def test_absent_days_are_told_apart_from_days_with_no_views(conn, ws, g, app_g, 
                             " period_start = any(%s)", (EP02, gone)).fetchone()["n"] == 0
 
 
+def test_reach_report_switch_on_import_and_off(conn, ws, g, app_g):
+    """Impressions and CTR come from the Reporting API's daily files once a reach job is on the channel."""
+    from creatoros import reach
+    grant = connect(conn, ws, g, app_g)
+    _seed(g, youtube.today_pt())
+    d1, d2 = youtube.today_pt() - dt.timedelta(days=5), youtube.today_pt() - dt.timedelta(days=4)
+    yd = lambda d: d.strftime("%Y%m%d")
+    g.add_reach_file(d1, [(yd(d1), g.channel, EP02, 400, 0.031), (yd(d1), "UC" + "z" * 22, "otherVid", 9, 0.5)])
+    g.add_reach_file(d2, [(yd(d2), g.channel, EP02, 120, 0.02)])
+    with db.tenant(conn, ws["ws"]):
+        with pytest.raises(reach.ReachError):
+            reach.switch_on(conn, app_g, _api(conn, g), ws["ct"], user={**ws["user"], "role": "editor"})
+        on = reach.switch_on(conn, app_g, _api(conn, g), ws["ct"], user=ws["user"])
+        assert on["created_at_google"] is True and len(g.reach_jobs) == 1
+        assert reach.switch_on(conn, app_g, _api(conn, g), ws["ct"], user=ws["user"])["status"] == "already on"
+        assert len(g.reach_jobs) == 1
+        # Only the reach job can be created or deleted; nothing else goes out as a non-GET.
+        with pytest.raises(ValueError):
+            _api(conn, g).reporting_job("POST", token="t", body={"reportTypeId": "channel_basic_a2", "name": "x"})
+        res = analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        assert res["status"] == "done", res
+        vals = {(r["period_start"], r["metric"]): (r["value"], r["source"]) for r in conn.execute(
+            "select period_start, metric, value, source from metric_value where yt_video_id = %s and metric like"
+            " 'videoThumbnail%%'", (EP02,))}
+        assert vals[(d1, "videoThumbnailImpressions")] == (400, reach.SOURCE)
+        assert vals[(d2, "videoThumbnailImpressionsClickRate")][0] == 0.02
+        assert conn.execute("select count(*) n from metric_value where yt_video_id = 'otherVid'").fetchone()["n"] == 0
+        assert conn.execute("select rows_skipped from reach_report where google_report_id = 'r1'").fetchone()["rows_skipped"] == 1
+        # Each file is imported once; a regenerated file for the same day updates the figure with a revision.
+        n = conn.execute("select count(*) n from reach_report").fetchone()["n"]
+        g.add_reach_file(d2, [(yd(d2), g.channel, EP02, 150, 0.02)], created=dt.datetime.now(dt.timezone.utc))
+        analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        assert conn.execute("select count(*) n from reach_report").fetchone()["n"] == n + 1
+        assert conn.execute("select value from metric_value where yt_video_id = %s and metric = 'videoThumbnailImpressions'"
+                            " and period_start = %s", (EP02, d2)).fetchone()["value"] == 150
+        st = reach.status(conn, ws["ct"])
+        assert st["on"] and st["files"] == 3
+        off = reach.switch_off(conn, app_g, _api(conn, g), ws["ct"], user=ws["user"])
+        assert off == {"status": "off", "deleted_at_google": True} and g.reach_jobs == {}
+        acts = [r["action"] for r in conn.execute("select action from audit_log where action like 'youtube.reach.%%'"
+                                                  " order by id")]
+        assert acts == ["youtube.reach.on", "youtube.reach.off"]
+
+
+def test_switching_on_reuses_a_reach_job_already_on_the_channel(conn, ws, g, app_g):
+    from creatoros import reach
+    connect(conn, ws, g, app_g)
+    g.reach_jobs["jobOld"] = {"reportTypeId": "channel_reach_basic_a1", "name": "made elsewhere"}
+    with db.tenant(conn, ws["ws"]):
+        on = reach.switch_on(conn, app_g, _api(conn, g), ws["ct"], user=ws["user"])
+        assert on["created_at_google"] is False and list(g.reach_jobs) == ["jobOld"]
+        assert not any(c[0] == "POST" and c[1] == "youtubereporting.googleapis.com" for c in g.calls)
+
+
 def test_repeat_ingestion_creates_no_duplicates_and_keeps_corrections(conn, ws, g, app_g):
     connect(conn, ws, g, app_g)
     _seed(g, youtube.today_pt())

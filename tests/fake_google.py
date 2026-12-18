@@ -27,6 +27,13 @@ class FakeGoogle:
         self.competitors = {}  # channel id -> {"title", "subs", "videos": [(id, title, views, published)]}
         self.api_key = "fake-api-key"
         self.owner_of = {}    # video id -> owning channel, for videos the stand-in should vouch for
+        self.reach_jobs = {}  # Reporting API job id -> {"reportTypeId", "name"}
+        self.reach_files = []  # {"id", "start", "end", "created", "rows": [(yyyymmdd, channel, video, impr, ctr)]}
+
+    def add_reach_file(self, day: dt.date, rows, created: dt.datetime | None = None):
+        start = dt.datetime.combine(day, dt.time(8), dt.timezone.utc)
+        self.reach_files.append({"id": f"r{len(self.reach_files) + 1}", "start": start, "end": start + dt.timedelta(days=1),
+                                 "created": created or start + dt.timedelta(days=2), "rows": rows})
 
     def client(self):
         return httpx.Client(transport=httpx.MockTransport(self.handle))
@@ -83,6 +90,8 @@ class FakeGoogle:
             return httpx.Response(503, json={"error": {"errors": [{"reason": "backendError"}]}})
         if url.host == "www.googleapis.com":
             return self.data_api(url.path.rsplit("/", 1)[1], p, key)
+        if url.host == "youtubereporting.googleapis.com":
+            return self.reporting(req)
         if url.host == "youtubeanalytics.googleapis.com":
             return self.analytics(p)
         return httpx.Response(404)
@@ -113,6 +122,34 @@ class FakeGoogle:
                                                         "snippet": {"channelId": self.owner_of.get(i, self.channel)}}
                                                        for i in ids if i in self.videos or i in self.owner_of]})
         return httpx.Response(404)
+
+    def reporting(self, req):
+        path, iso = req.url.path, lambda t: t.isoformat().replace("+00:00", "Z")
+        if path == "/v1/jobs" and req.method == "GET":
+            return httpx.Response(200, json={"jobs": [{"id": k, **v} for k, v in self.reach_jobs.items()]})
+        if path == "/v1/jobs" and req.method == "POST":
+            import json
+            body = json.loads(req.content)
+            jid = "job" + secrets.token_hex(4)
+            self.reach_jobs[jid] = body
+            return httpx.Response(200, json={"id": jid, **body})
+        if path.startswith("/v1/jobs/") and req.method == "DELETE":
+            jid = path.rsplit("/", 1)[1]
+            return httpx.Response(200, json={}) if self.reach_jobs.pop(jid, None) else httpx.Response(404)
+        if path.endswith("/reports") and req.method == "GET":
+            jid = path.split("/")[3]
+            if jid not in self.reach_jobs:
+                return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
+            return httpx.Response(200, json={"reports": [
+                {"id": f["id"], "jobId": jid, "startTime": iso(f["start"]), "endTime": iso(f["end"]),
+                 "createTime": iso(f["created"]), "downloadUrl": f"https://youtubereporting.googleapis.com/v1/media/{f['id']}"}
+                for f in self.reach_files]})
+        if path.startswith("/v1/media/") and req.method == "GET":
+            f = next(x for x in self.reach_files if x["id"] == path.rsplit("/", 1)[1])
+            lines = ["date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr"]
+            lines += [",".join(str(c) for c in r) for r in f["rows"]]
+            return httpx.Response(200, text="\n".join(lines) + "\n")
+        return httpx.Response(405)
 
     def analytics(self, p):
         metrics = p["metrics"].split(",")

@@ -17,7 +17,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import analytics, audit, auth, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
+from . import reach, analytics, audit, auth, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
 from .identity import ROLE_RANK
 
 log = logging.getLogger("creatoros.api")
@@ -441,10 +441,32 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         conn, me = p
         _need(me, "owner")
         try:
-            return youtube.revoke(conn, google or youtube.OAuthApp("", "", "", b"", google_http), str(uuid.UUID(grant_id)),
+            gid = str(uuid.UUID(grant_id))
+            row = conn.execute("select channel_id, status from youtube_grant where id = %s", (gid,)).fetchone()
+            if row is not None and row["status"] == "active" and google is not None and reach.job(conn, row["channel_id"]):
+                reach.switch_off(conn, google, _gapi(conn), row["channel_id"], user=me)   # while access still works
+            return youtube.revoke(conn, google or youtube.OAuthApp("", "", "", b"", google_http), gid,
                                   actor=str(me["user_id"]))
         except (ValueError, youtube.YouTubeError):
             raise HTTPException(404, "no such connection")
+
+    @app.post("/api/v1/channels/{channel_id}/youtube/reach/{state}", dependencies=[Depends(same_site_post)])
+    def yt_reach(channel_id: str, state: str, p=Depends(person, scope="function")):
+        """Switch YouTube's daily impressions report (Reporting API job) on or off for one channel."""
+        conn, me = p
+        _need(me, "owner")
+        _channel(conn, me, channel_id)
+        if google is None:
+            raise HTTPException(503, "Google sign-in is not configured")
+        if state not in ("on", "off"):
+            raise HTTPException(404, "no such action")
+        try:
+            fn = reach.switch_on if state == "on" else reach.switch_off
+            return fn(conn, google, _gapi(conn), channel_id, user=me)
+        except reach.ReachError as e:
+            raise HTTPException(409, str(e))
+        except youtube.YouTubeError as e:
+            raise HTTPException(502, f"YouTube: {e}")
 
     @app.get("/api/v1/measure/channels/{channel_id}")
     def measure_channel(channel_id: str, p=Depends(person, scope="function")):
@@ -668,8 +690,7 @@ def render_dashboard(conn, me) -> str:
            "if(r.ok)location.reload()}</script>",
            "<h1>Measurement</h1>",
            f"<p class=muted>{e(ledger.DISCLOSURE)} Days are Pacific time; the last 3 days are provisional."
-           " Impressions and click-through rate are not available yet: YouTube only gives them through a"
-           " separate daily report that has to be switched on for each channel.</p>"]
+           " Impressions and click-through rate come from a separate daily YouTube report, switched on per channel.</p>"]
     if me["role"] == "owner":
         c = conn.execute("select kind from consent_record where action_class = 'youtube.connect.read'"
                          " order by created_at desc limit 1").fetchone()
@@ -689,6 +710,20 @@ def render_dashboard(conn, me) -> str:
         if g is not None and g["status"] == "active":
             btns += f" <button onclick=\"act('/api/v1/measure/channels/{cid}/refresh')\">Fetch now</button>"
         out.append(f"<h2>{e(ch['name'])}</h2><p>YouTube read connection: <b>{e(str(conn_txt))}</b>{btns}</p>")
+        if g is not None and g["status"] == "active":
+            rs = reach.status(conn, ch["id"])
+            if not rs["on"]:
+                rb = (f" <button onclick=\"if(confirm('Switch on YouTube\\'s daily impressions report for this channel?"
+                      f" It needs no new permission and can be switched off.'))act('/api/v1/channels/{cid}/youtube/reach/on')\">"
+                      f"Switch on impressions report</button>") if me["role"] == "owner" else ""
+                out.append(f"<p>Impressions and CTR: <b>off</b>{rb}</p>")
+            else:
+                upto = f"figures up to {when(rs['data_up_to'])}" if rs["data_up_to"] else \
+                    "no files yet: YouTube takes up to 2 days for the first ones, then adds the previous 30 days"
+                ob = (f" <button onclick=\"if(confirm('Switch the impressions report off?'))act("
+                      f"'/api/v1/channels/{cid}/youtube/reach/off')\">Switch off</button>") if me["role"] == "owner" else ""
+                out.append(f"<p>Impressions and CTR: <b>on since {e(when(rs['since']))}</b>, {rs['files']} file(s) imported,"
+                           f" {e(upto)}. Fetch now picks up new files.{ob}</p>")
         fr = analytics.freshness(conn, ch["id"])["videos"]
         if g is not None and g["status"] == "active":
             last = conn.execute("select status, unavailable, error, created_at from ingest_run where channel_id = %s"
