@@ -25,7 +25,7 @@ C[title_card label="TEST"]: THE KEEPER
 N[footage from=film shots=1 motion=push]: Everyone trusts the keeper.
 B[bite from=film at=11.7-15.4]: Nobody has climbed these stairs in forty years.
 N[footage from=film shots=3]: Yet the lamp is lit.
-N[footage from=film shots=4,5]: Someone trimmed the wick tonight.
+N[footage from=film shots=5,6]: Someone trimmed the wick tonight.
 """
 DOC = """TITLE: Lens
 C[title_card]: THE LENS
