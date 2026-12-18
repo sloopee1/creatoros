@@ -1,0 +1,8 @@
+{'model': 'large-v3', 'cfg': 'plain', 'audio_s': 962.6, 'wall_s': 56.6, 'speed_x': 17.0, 'load_s': 3.3}
+{'model': 'large-v3', 'cfg': 'vad', 'audio_s': 962.6, 'wall_s': 97.7, 'speed_x': 9.9, 'load_s': 3.3}
+{'model': 'large-v3', 'cfg': 'glossary', 'audio_s': 962.6, 'wall_s': 167.4, 'speed_x': 5.7, 'load_s': 3.3}
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+{'model': 'large-v3-turbo', 'cfg': 'plain', 'audio_s': 962.6, 'wall_s': 28.0, 'speed_x': 34.4, 'load_s': 7.3}
+{'model': 'large-v3-turbo', 'cfg': 'vad', 'audio_s': 962.6, 'wall_s': 31.7, 'speed_x': 30.4, 'load_s': 7.3}
+{'model': 'large-v3-turbo', 'cfg': 'glossary', 'audio_s': 962.6, 'wall_s': 26.6, 'speed_x': 36.2, 'load_s': 7.3}
+STT_DONE

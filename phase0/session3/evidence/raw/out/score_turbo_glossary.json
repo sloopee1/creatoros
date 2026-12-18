@@ -1,0 +1,33 @@
+{
+ "reference_words": 2429,
+ "errors": 41,
+ "word_error_rate": 0.0169,
+ "by_kind": {
+  "del": 8,
+  "sub": 31,
+  "ins": 2
+ },
+ "top_substitutions": [
+  "four->4 x3",
+  "five->5 x3",
+  "fifteen->15 x3",
+  "slides->bloodslides x2",
+  "one->1 x2",
+  "two->2 x2",
+  "seven->7 x2",
+  "favour->favor x2",
+  "mistakes->steaks x1",
+  "analyst->analysts x1",
+  "three->3 x1",
+  "six->6 x1",
+  "bloodwork->work x1",
+  "eight->8 x1",
+  "charley->charlie x1"
+ ],
+ "errors_on_capitalised_words": [
+  "and->(dropped) x3",
+  "charley->charlie x1",
+  "now->(dropped) x1",
+  "second->(dropped) x1"
+ ]
+}

@@ -17,3 +17,6 @@ Approved by Hamdan, 18 Dec 2026 14:24 Sydney ("yes and i did click it"): one Run
 | 14:35 | Description scoring done and copied; judge sample checked by hand (see 2026-12-18_desc_judge_sample_check.md) |
 | 14:38 | Narration speech test, large-v3 plain and with speech detector: scored and copied. Word error rate 1.93% and 1.98% |
 | 14:40 | Narration with a name glossary: 1.48% word errors, no name errors. Description model one request at a time: identical answers on both repeats, 3,970 frames an hour. Both copied |
+| 14:41:44 | All speech runs done (turbo: 1.69% to 1.81% word errors at 30 to 36 times real time) |
+| 14:42:02 | Results bundle (41 KB, 39 files, checksum 06b6d8b5…) downloaded to the PC by fetch_results.cmd; checksum on the PC matches the machine |
+| about 14:42:30 | Machine deleted. list-pods: none |

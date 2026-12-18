@@ -1,0 +1,32 @@
+{
+ "reference_words": 2429,
+ "errors": 36,
+ "word_error_rate": 0.0148,
+ "by_kind": {
+  "sub": 29,
+  "ins": 2,
+  "del": 5
+ },
+ "top_substitutions": [
+  "five->5 x4",
+  "three->3 x3",
+  "fifteen->15 x3",
+  "one->1 x2",
+  "four->4 x2",
+  "seven->7 x2",
+  "favour->favor x2",
+  "mistakes->steaks x1",
+  "six->6 x1",
+  "bloodwork->work x1",
+  "eight->8 x1",
+  "two->2 x1",
+  "nine->9 x1",
+  "slides->bloodslides x1",
+  "defence->defense x1"
+ ],
+ "errors_on_capitalised_words": [
+  "and->(dropped) x1",
+  "now->(dropped) x1",
+  "second->(dropped) x1"
+ ]
+}

@@ -1,0 +1,11 @@
+audio tos ok
+audio bbb ok
+-rw-r--r-- 1 root root 4764 Dec 18 03:31 /w/tos_en.srt
+
+/w/audio:
+total 41592
+drwxr-xr-x  2 root root       48 Dec 18 03:31 .
+drwxr-xr-x 10 root root     4096 Dec 18 03:31 ..
+-rw-r--r--  1 root root 19087458 Dec 18 03:31 bbb.wav
+-rw-r--r--  1 root root 23491056 Dec 18 03:31 tos.wav
+PREP2_DONE

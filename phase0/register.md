@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 18 Dec 2026, 13:30 Sydney.
+Opened: 17 Dec 2026. Last updated: 18 Dec 2026, 14:50 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -14,7 +14,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | B | Home PC worker benchmark | s14 capacity, s17 phase 0 | NOT STARTED (full benchmark) | Decision recorded: the PC is not needed as a production worker. Not a prerequisite for Phase 1 |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | CONDITIONAL PASS | Real-footage transfer, a voice model on a rented card, a processor-only machine |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Hamdan's scores on the blind pack (in `phase0\voice_test`). OpenVoice needs a consenting male reference voice |
-| E | Description and speech models on a labelled set | s9 indexing, s19 agents | FAIL at current settings | Labelled sets and scorer are ready. The third rented session ran on 17 Dec but its results were lost (see below). A re-run needs Hamdan's approval |
+| E | Description and speech models on a labelled set | s9 indexing, s19 agents | FAIL (description accuracy). Speech on narration passes | Description: actions and invented detail well short of the bar. Speech: no verbatim dialogue reference yet. See "Session 3b" |
 | F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | CONDITIONAL PASS | One full run on channel footage on a rented machine, before Phase 3 |
 | G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project, then Hamdan's go. Script and steps are ready |
 | H | Google account security hardening | s15 | BLOCKED | Hamdan's five account actions and the Windows 10 decision. Checklist is written |
@@ -180,6 +180,47 @@ Rules for any further rented session, added because of this:
 
 Proposal for a re-run (not approved, nothing spent): one RunPod RTX 4090 at US$0.89 an hour, or an RTX 3090 at US$0.50 an hour if the 4090 is out of stock; automatic stop after 60 minutes; hard cap US$1. Same tests as the third session was meant to run. It needs the same double-click on `send_to_rented.cmd`.
 
+## Session 3b, 18 Dec 2026: re-run of the third session, results kept
+
+Approved by Hamdan at 14:24 ("yes and i did click it"): one RunPod RTX 4090, US$0.89 an hour, automatic stop after 60 minutes, cap US$1. The RTX 3090 alternative was out of stock. Machine `4eqm5toop9dlja` ran 14:25:51 to about 14:42:30 (about 17 minutes) and was deleted. Small files only (frames and narration); no source clips left the PC. Every result was copied into the repository as it finished, and the full bundle (39 files) reached the PC with a matching checksum. Journal and evidence: `phase0/session3/evidence/`.
+
+### Footage description (Qwen3-VL-8B, 8-bit, on 120 labelled EP02 frames)
+
+| Measure | Result | Bar | Verdict |
+|---|---|---|---|
+| Speed, 32 at a time | 27,300 to 29,400 frames an hour | 1,200 | Pass |
+| Valid output | 120 of 120, all repeats | | Pass |
+| Same answer on repeat, 32 at a time | setting 84%, action 75%, flags 100% | 90% | Fail |
+| Same answer on repeat, one at a time | 100% on every field, 3,970 frames an hour | 90% and 1,200 an hour | Pass. The variation came from batching, not the model |
+| Setting right, judged by the same model | 72% | 85% | Fail |
+| Action right, judged by the same model | 47.5% (about 67% on the assistant's own check of 24) | 85% | Fail |
+| Invented or wrong detail | judge 20%; own check about 21% | 5% or less | Fail |
+| Logo flag | 5 of 5 found, 2 false alarms | 95% agreement | Pass at 98.3%, but false alarms |
+| Black-frame flag | 1 of 1 found, 3 false alarms | 95% agreement | Pass at 97.5%, but false alarms. Measure from pixels instead |
+| On-screen text | read on 8 of 8 frames that have it, two thirds of the words; text reported on 10 frames that have none | | Weak |
+
+Limits: labels were drafted by the assistant and are not yet confirmed by Hamdan; two use a shot type ("close-up") as the setting. The judge is the model marking its own work and was too harsh on actions on the hand-checked sample. Neither changes the verdict: even on the kindest reading, actions are about 67% right and about one frame in five has an invented detail.
+
+### Speech-to-text
+
+| Test | Best setting | Result | Bar | Verdict |
+|---|---|---|---|---|
+| EP02 narration, 111 lines, 2,429 words | large-v3 with a glossary of the episode's names | 1.48% word errors, no name errors | 5% or less; names 95% right | Pass |
+| Same, faster model | large-v3-turbo with glossary | 1.69% word errors, 1 name error, 36 times real time | | Pass |
+| Invented text on a film with no speech (Big Buck Bunny, 10 minutes) | speech detector on (default or loose) | 0 words | 1 word a minute or less | Pass |
+| Dialogue under music (Tears of Steel, against its subtitles) | speech detector, very loose | 25.7% word errors, 3 invented words on the no-speech film | 15% or less against a verbatim reference | Not measurable: the subtitles are not verbatim, so these figures overstate the error. Needs a verbatim reference |
+
+Settings with the speech detector off invented 40 to 46 words on the no-speech film ("Thank you for watching", "This is a work of fiction…"), so the detector must stay on.
+
+### What this changes
+
+1. Description: run one request at a time (or in fixed small batches) so answers repeat; at 3,970 frames an hour it is still three times faster than needed.
+2. Description accuracy is the blocker. The next step is to try the larger sibling model (Qwen3-VL at about 30 billion parameters) or a hosted model on the same 120 frames, after Hamdan confirms a sample of the labels. That is a Phase 3 prerequisite, not a Phase 1 one.
+3. Speech: keep the speech detector on, at the loose setting; pass a glossary of the episode's names, which the system already has because it writes the script.
+4. Flags: logos from the model are usable as a hint; black frames from pixel brightness.
+
+Cost: about 17 minutes at US$0.89 an hour, about US$0.25 by rate; the itemised bill was not yet posted at 14:50.
+
 ## Approvals log
 
 | Date | Approved by Hamdan | Limits |
@@ -192,6 +233,7 @@ Proposal for a re-run (not approved, nothing spent): one RunPod RTX 4090 at US$0
 | 17 Dec 2026, 22:14 | Start Phase 1 ("yes"): foundation build only, no channel connections | No spend comes with this approval. Hosted services (database, host, sign-in, storage) each need a priced proposal and their own approval. Plan and progress: `phase1/PLAN.md` |
 | 17 Dec 2026, 22:14 | Rent a third machine ("yes"): one RunPod RTX 4090 | US$0.89 an hour, up to 2 hours, hard cap US$3. Used in full: 17 Dec 22:32 to about 00:33, US$1.81. Results lost; see "Third rented session" above |
 | 18 Dec 2026, 13:18 | "Yeah" to an RTX 3090 at US$0.50 an hour if the RTX 4090 is out of stock | Given before Hamdan was told the third session had already run and been lost. Not treated as approval for a re-run; the re-run is put to him again with the facts |
+| 18 Dec 2026, 14:24 | Re-run approved ("yes and i did click it"): one RTX 4090 at US$0.89 an hour (or RTX 3090 at US$0.50), automatic stop after 60 minutes, cap US$1 | Used about 17 minutes on an RTX 4090, 14:25 to 14:42; deleted. See "Session 3b" |
 
 No other spend is authorised. The monthly cap is still undecided.
 
@@ -678,3 +720,4 @@ The three conditions on test A add requirements; they do not change the blueprin
 | 17 Dec 2026, about 22:05 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to US$0.96 from the itemised bill. Statuses moved to the five-word scale |
 | 17 Dec 2026, 22:27 | Hamdan approved Phase 1 and a third rented session at 22:14. Phase 1 slice 1 built and tested (see `phase1/PLAN.md`). Third session prepared, not started: upload receiver tested locally, sender script placed in the phase 0 folder; the approved card type was out of stock at 22:16. Clock times in the close-out corrected: it was written at about 22:05, not 22:20, and the bill was read at about 22:10, not 22:35 |
 | 18 Dec 2026, 13:30 | Found on returning to the chat: the third rented session had run for its full 2 hours on 17 Dec (US$1.81) and no results were kept. Incident section added with causes, the one surviving measurement (home upload speed), its consequences for the design, and four rules for further sessions. Stopped machine deleted at 13:24. Session scripts written during that run committed unverified. Phase 0 spend now US$2.77 |
+| 18 Dec 2026, 14:50 | Session 3b run and recorded: description accuracy fails (actions about 67%, invented detail about 20%); repeatability fixed by one request at a time; narration speech-to-text passes at 1.48% with a name glossary; speech detector must stay on. All results kept in the repository and on the PC. Machine deleted |

@@ -1,0 +1,39 @@
+{
+ "reference_words": 2429,
+ "errors": 44,
+ "word_error_rate": 0.0181,
+ "by_kind": {
+  "sub": 35,
+  "ins": 1,
+  "del": 8
+ },
+ "top_substitutions": [
+  "four->4 x3",
+  "five->5 x3",
+  "fifteen->15 x3",
+  "debra->deborah x2",
+  "one->1 x2",
+  "two->2 x2",
+  "seven->7 x2",
+  "charley->charlie x2",
+  "favour->favor x2",
+  "mistakes->steaks x1",
+  "analyst->analysts x1",
+  "three->3 x1",
+  "laguerta->laguerda x1",
+  "laguerta's->laguerda's x1",
+  "laguerta->laguardia x1"
+ ],
+ "errors_on_capitalised_words": [
+  "debra->deborah x2",
+  "and->(dropped) x2",
+  "charley->charlie x2",
+  "laguerta->laguerda x1",
+  "laguerta's->laguerda's x1",
+  "laguerta->laguardia x1",
+  "read->(dropped) x1",
+  "so->(dropped) x1",
+  "now->(dropped) x1",
+  "second->(dropped) x1"
+ ]
+}

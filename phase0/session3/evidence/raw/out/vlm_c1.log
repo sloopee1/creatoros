@@ -1,0 +1,5 @@
+frames 120 with brightness 0
+{'rep': 1, 'wall_s': 108.8, 'shots_per_hour': 3970, 'errors': 0, 'json_ok': 120, 'lat_p50_s': 0.89, 'lat_p95_s': 1.02, 'prompt_tokens': 56280, 'completion_tokens': 6984, 'peak_gpu_mib': 18119}
+{'rep': 2, 'wall_s': 110.0, 'shots_per_hour': 3927, 'errors': 0, 'json_ok': 120, 'lat_p50_s': 0.91, 'lat_p95_s': 1.05, 'prompt_tokens': 56280, 'completion_tokens': 6984, 'peak_gpu_mib': 18087}
+{"frames": 120, "concurrency": 1, "reps": [{"rep": 1, "wall_s": 108.8, "shots_per_hour": 3970, "errors": 0, "json_ok": 120, "lat_p50_s": 0.89, "lat_p95_s": 1.02, "prompt_tokens": 56280, "completion_tokens": 6984, "peak_gpu_mib": 18119}, {"rep": 2, "wall_s": 110.0, "shots_per_hour": 3927, "errors": 0, "json_ok": 120, "lat_p50_s": 0.91, "lat_p95_s": 1.05, "prompt_tokens": 56280, "completion_tokens": 6984, "peak_gpu_mib": 18087}], "gpu_mem_idle_mib": 17927, "same_text_all_reps": 1.0, "same_setting": 1.0, "same_action": 1.0, "same_on_screen_text": 1.0, "same_logo": 1.0, "same_black_frame": 1.0, "same_credits": 1.0, "flag_counts": {"logo": 7, "black_frame": 4, "credits": 0}, "with_text": 18}
+VLM_DONE

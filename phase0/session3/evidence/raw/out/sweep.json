@@ -1,0 +1,53 @@
+{
+ "reference_words": 335,
+ "rows": [
+  {
+   "cfg": "vad_default",
+   "tos_words": 258,
+   "tos_s": 7.0,
+   "tos_wer": 0.3642,
+   "bbb_words": 0,
+   "bbb_s": 1.4
+  },
+  {
+   "cfg": "vad_loose",
+   "tos_words": 282,
+   "tos_s": 7.0,
+   "tos_wer": 0.2985,
+   "bbb_words": 0,
+   "bbb_s": 1.4
+  },
+  {
+   "cfg": "vad_very_loose",
+   "tos_words": 316,
+   "tos_s": 7.7,
+   "tos_wer": 0.2567,
+   "bbb_words": 3,
+   "bbb_s": 1.6
+  },
+  {
+   "cfg": "novad_filters",
+   "tos_words": 348,
+   "tos_s": 18.6,
+   "tos_wer": 0.2955,
+   "bbb_words": 46,
+   "bbb_s": 6.0
+  },
+  {
+   "cfg": "novad_halluc_skip",
+   "tos_words": 333,
+   "tos_s": 40.6,
+   "tos_wer": 0.2448,
+   "bbb_words": 40,
+   "bbb_s": 10.7
+  },
+  {
+   "cfg": "vad_loose_halluc_skip",
+   "tos_words": 289,
+   "tos_s": 7.2,
+   "tos_wer": 0.3164,
+   "bbb_words": 0,
+   "bbb_s": 1.3
+  }
+ ]
+}

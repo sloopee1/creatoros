@@ -14,4 +14,10 @@ About a third of the substitutions are number formatting (five→5 x3, fifteen�
 
 Glossary: a list of the 22 character and place names used in the episode, passed to the model as context (`initial_prompt`). In production the script is written by the system, so this list is free. It removed every name error. Its slower speed here is because the second description run was on the card at the same time. Remaining errors are number formatting, British vs US spelling (favour→favor x2) and a few real mishearings (mistakes→steaks, bloodwork→work).
 
-Turbo rows are added below if they finish before the machine stops.
+| Model | Setting | Word errors | Word error rate | Speed (times real time) | Name errors |
+|---|---|---|---|---|---|
+| large-v3-turbo | plain | 43 | 1.77% | 34.4 | Debra→Deborah x2, Charley→Charlie x2, LaGuerta x3 |
+| large-v3-turbo | speech detector on | 44 | 1.81% | 30.4 | same as plain |
+| large-v3-turbo | plain plus glossary | 41 | 1.69% | 36.2 | Charley→Charlie x1 |
+
+Full outputs and per-setting score files: `raw/out/` (checksum of the downloaded bundle 06b6d8b5…).
