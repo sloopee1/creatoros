@@ -202,7 +202,7 @@ def begin_connect(conn, app: OAuthApp, *, user: dict, channel_id) -> str:
                                                 "e": int(time.time()) + 900}).encode()).decode()
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     q = {"client_id": app.client_id, "redirect_uri": app.redirect_uri, "response_type": "code",
-         "scope": " ".join(sorted(READ_SCOPES)), "access_type": "offline", "prompt": "consent",
+         "scope": " ".join(sorted(READ_SCOPES)), "access_type": "offline", "prompt": "select_account consent",
          "include_granted_scopes": "false", "state": f"{body}.{app._sign(body)}",
          "code_challenge": challenge, "code_challenge_method": "S256"}
     audit.append(conn, actor_kind="person", actor_ref=str(user["user_id"]), action="youtube.connect.begin",

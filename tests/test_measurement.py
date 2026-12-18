@@ -80,6 +80,7 @@ def test_a_read_connection_needs_consent_and_asks_for_read_scopes_only(conn, ws,
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
         assert set(q["scope"].split()) == set(READ.split())
         assert q["access_type"] == "offline" and q["code_challenge_method"] == "S256" and q["include_granted_scopes"] == "false"
+        assert q["prompt"] == "select_account consent"   # one Gmail per channel: always ask which account
         # Publishing stays shut, and a non-owner cannot connect even with consent.
         ask = dict(actor_kind="person", actor_ref="t")
         assert policy.decide(conn, action="youtube.connect.publish", **ask, context={}).outcome == policy.DENY
