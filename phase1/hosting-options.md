@@ -1,5 +1,41 @@
 # Hosted services for CreatorOS: priced options (18 Dec 2026)
 
+Update, 18 Dec 2026, 15:20: Hamdan declined the managed-services option ("No, look for opensource"). The open-source option is the first section below; the managed option is kept underneath for reference.
+
+## Open-source option (current proposal)
+
+Every piece of software is open source and free. What is not free is a machine that stays on all day, because the control plane and its database must always run.
+
+| Need | Open-source software | Licence | Notes |
+|---|---|---|---|
+| Database | PostgreSQL 16 | PostgreSQL licence | Same database the tests already use |
+| Backups and restore to a point in time | pgBackRest (or WAL-G as the fallback) | MIT | Writes backups to any S3-compatible store. A mirror of its README carries a maintenance notice from its long-time maintainer; check its status before relying on it, WAL-G is the fallback |
+| File storage | Garage (or SeaweedFS) | AGPLv3 (SeaweedFS: Apache 2.0) | S3-compatible with pre-signed links, so `storage.py` works unchanged. Garage is light (about 50 MB of memory reported) but has no object versioning. MinIO is excluded: its free edition was put in maintenance mode in Dec 2025 and archived in Feb 2026 |
+| Sign-in with passkeys | Pocket ID, behind OAuth2-Proxy | BSD-2 (OAuth2-Proxy: MIT) | Passkey-only sign-in, OpenID Connect certified, one small program |
+| HTTPS | Caddy | Apache 2.0 | Automatic certificates |
+
+AGPL (Garage) only asks for source code if the software is modified and offered as a service to others; running it unmodified for own use asks nothing.
+
+### Where it runs
+
+| Where | Monthly | Problems |
+|---|---|---|
+| Home PC | $0 | Must stay on all the time; Windows 10 is out of support (security item 14); the home connection uploads at about 6 Mbit/s, so rented workers would download footage from the PC at that speed, which Phase 0 showed wastes rented time. Workable for the database and control plane, not for footage |
+| Oracle Cloud Always Free (Arm, 2 OCPU, 12 GB) | $0 | Limits were halved in 2026 without notice; idle instances can be reclaimed; many reports of instances disabled and no capacity to create new ones. Not safe as the one place that holds the truth |
+| Small rented server (2 vCPU, 4 GB) | about $6 to $12 | Hetzner's cheapest Arm server is $5.99 to $6.99 a month in its US and Singapore regions after its June 2026 increase, but its cheap lines have repeatedly shown as unavailable to order. Other providers cost more for the same size |
+
+### Proposal
+
+One small rented server (about $6 to $12 a month) runs PostgreSQL, pgBackRest, Garage, Pocket ID, Caddy and the control plane, all open source. Backups go to a second place: the home PC (free) or Cloudflare R2's free 10 GB. Footage lives on the server's disk or an added volume. The home PC stays a worker and the backup copy, not the server.
+
+Compared with the managed option: about $25 a month cheaper, but Claude and Hamdan run the database, backups and updates themselves. The restore rehearsal (a Phase 1 exit test) matters more, not less.
+
+Not checked yet: exact server prices and stock on the day of ordering; Garage's handling of the upload content type found in slice 3; pgBackRest's maintenance status.
+
+---
+
+## Managed option (declined 18 Dec 2026, kept for reference)
+
 For Hamdan's decision. Nothing has been opened or paid. All prices are US dollars from the providers' own pages on 17 and 18 Dec 2026 (some read from the providers' stored copies), before tax. Blueprint v2 section 9 asked for the database to be priced and the sign-in provider confirmed in Phase 0; that was missed and is done here.
 
 What has to run all the time: the control plane (one program: web interface, worker protocol, workflow engine) and its database. The workflow engine keeps a connection to the database, so a database that "sleeps when idle" never sleeps and is billed as always on.

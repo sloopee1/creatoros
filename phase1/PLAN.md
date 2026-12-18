@@ -139,4 +139,4 @@ Limits of slice 3:
 ## Order of the next slices
 
 4. Import from the control room and the vault (read-only), flagged with their source.
-5. Priced provider comparison: done 18 Dec 2026, `phase1/hosting-options.md`. Recommendation about US$33 to $35 a month (DigitalOcean database and host, Cloudflare Access sign-in, R2 storage). Waiting on Hamdan. Then staging, backup and the restore rehearsal.
+5. Hosting: managed option (about US$33 to $35 a month) declined by Hamdan on 18 Dec 2026. Open-source option written up in `phase1/hosting-options.md`: PostgreSQL, pgBackRest, Garage, Pocket ID and Caddy on one small rented server, about US$6 to $12 a month. Waiting on Hamdan's choice of where it runs. Then staging, backup and the restore rehearsal.
