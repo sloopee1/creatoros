@@ -1,0 +1,19 @@
+route http://213.173.109.212:10687... Thu 12/17/2026 22:36:22.86
+frames.tar start 22:36:22.93
+frames.tar 200 3295744 bytes 9.855017 s 334422 B/s
+vo.tar start 22:36:33.84
+vo.tar 200 94208000 bytes 114.622124 s 821900 B/s
+small_done Thu 12/17/2026 22:38:28.51
+Jz8qNqaXaB0.mp4 start 22:38:28.51
+Jz8qNqaXaB0.mp4 200 47426385 bytes 66.733908 s 710678 B/s
+icIeSIeBU_c.mp4 start 22:39:35.27
+icIeSIeBU_c.mp4 200 69473975 bytes 96.392852 s 720737 B/s
+cXuxz9gMpuQ.mp4 start 22:41:11.70
+cXuxz9gMpuQ.mp4 200 234503376 bytes 301.847538 s 776893 B/s
+-iXhCOpxops.mp4 start 22:46:13.58
+-iXhCOpxops.mp4 200 347979308 bytes 467.334398 s 744604 B/s
+Yg6C8FM8cS0.mp4 start 22:54:00.95
+Yg6C8FM8cS0.mp4 200 394835782 bytes 536.549904 s 735878 B/s
+v6Z-a47DkD4.mp4 start 23:02:57.56
+v6Z-a47DkD4.mp4 200 447536676 bytes 620.907479 s 720778 B/s
+all_done Thu 12/17/2026 23:13:18.51

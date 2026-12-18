@@ -47,6 +47,7 @@ Blueprint section 9 says the managed database provider would be priced in Phase 
 8. Rented machines are created with an automatic stop and never receive an account permission.
 9. Retention: other channels' API statistics expire within 30 days; no stored scores built on them; written observations hold no API figures; current figures fetched on demand. (Tables arrive in Phase 2; the deletion job is a Phase 2 exit test.)
 10. Budget ledger with a hard monthly cap. Built in slice 1.
+11. Footage goes from the PC to object storage once, in the background, before any machine is rented; machines fetch from storage. Measured 17 Dec: the home connection uploads at about 6 megabits a second, 23 minutes per GB, so sending footage to a machine per job wastes rented time. This makes object storage (package 8) a prerequisite for rented-first production.
 
 ## Slice 1, built 17 Dec 2026
 
