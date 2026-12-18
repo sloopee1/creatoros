@@ -3,10 +3,10 @@ name = "creatoros"
 version = "0.1.0"
 description = "CreatorOS control plane"
 requires-python = ">=3.12"
-dependencies = ["psycopg[binary]>=3.2,<4", "fastapi>=0.115", "uvicorn>=0.30", "dbos>=3.8,<4"]
+dependencies = ["psycopg[binary]>=3.2,<4", "fastapi>=0.115", "uvicorn>=0.30", "dbos>=3.8,<4", "boto3>=1.35"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "moto[server]>=5"]
 
 [build-system]
 requires = ["setuptools>=68"]

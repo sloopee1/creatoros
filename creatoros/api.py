@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import os
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import broker, db
+from . import broker, db, storage
 
 
 class Probe(BaseModel):
@@ -42,8 +43,10 @@ class Failed(BaseModel):
     error: str
 
 
-def create_app(dsn: str | None = None) -> FastAPI:
+def create_app(dsn: str | None = None, store=None) -> FastAPI:
     dsn = dsn or os.environ["CREATOROS_DSN"]
+    if store is None and os.environ.get("CREATOROS_FILES_DIR"):
+        store = storage.LocalStore(os.environ["CREATOROS_FILES_DIR"], os.environ["CREATOROS_FILES_SECRET"].encode())
     app = FastAPI(title="CreatorOS control plane", docs_url=None, redoc_url=None, openapi_url=None)
 
     def session(authorization: str = Header(default="")):
@@ -96,6 +99,36 @@ def create_app(dsn: str | None = None) -> FastAPI:
     def fail(body: Failed, s=Depends(session)):
         conn, _ = s
         return {"outcome": broker.fail(conn, task_id=body.task_id, lease_token=body.lease_token, error=body.error)}
+
+    # Signed, expiring links for the local file store. Only served when the local store is in use;
+    # with S3-compatible storage the links point at the storage service itself.
+    if isinstance(store, storage.LocalStore):
+        def _checked(method, workspace_id, sha, e, n, s):
+            try:
+                ok = store.check_link(method, workspace_id, sha, int(e), int(n), s)
+            except (ValueError, storage.StorageError):
+                ok = False
+            if not ok:
+                raise HTTPException(403, "link invalid or expired")
+
+        @app.get("/files/v1/{workspace_id}/{sha}")
+        def download(workspace_id: str, sha: str, e: str, n: str, s: str):
+            _checked("GET", workspace_id, sha, e, n, s)
+            if not store.exists(workspace_id, sha):
+                raise HTTPException(404, "no such file")
+            f = store.open(workspace_id, sha)
+            return StreamingResponse(iter(lambda: f.read(storage.CHUNK), b""), media_type="application/octet-stream")
+
+        @app.put("/files/v1/{workspace_id}/{sha}")
+        async def upload(workspace_id: str, sha: str, e: str, n: str, s: str, request: Request):
+            _checked("PUT", workspace_id, sha, e, n, s)
+            body = await request.body()
+            import io
+            try:
+                store.receive(workspace_id, sha, int(n), io.BytesIO(body))
+            except storage.StorageError as err:
+                raise HTTPException(400, str(err))
+            return {"stored": sha}
 
     return app
 

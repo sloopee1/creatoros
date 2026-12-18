@@ -13,7 +13,7 @@ from creatoros.db.migrate import MigrationError, migrate
 
 CONVENTION_COLUMNS = {"id", "workspace_id", "created_at", "author_kind", "author_ref", "is_sample"}
 NOT_WORKSPACE_DATA = {"schema_migration"}
-APPEND_ONLY = {"event", "channel_mode", "consent_record", "policy_rule", "policy_decision", "stop_switch",
+APPEND_ONLY = {"stored_file", "effect_record", "event", "channel_mode", "consent_record", "policy_rule", "policy_decision", "stop_switch",
                "cost_entry", "provider_price", "budget", "audit_log"}
 
 

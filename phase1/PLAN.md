@@ -25,7 +25,7 @@ Three exit tests, from the blueprint. Phase 1 is not done until all three are sh
 | 5 | Audit log, hash-chained | Built | Nothing |
 | 6 | Task broker and worker runtime: lease protocol over HTTP, workers hold no database access, worker start-up probe; workflow engine with the three safeguards from test A | Built (slices 2a and 2b) | Nothing |
 | 7 | Notifications, events | Tables and writes built (slice 2a). Delivery to a phone or inbox not built | Nothing |
-| 8 | Object storage adapter (content-addressed files) | Slice 3: local stand-in first | A Cloudflare account and an R2 bucket, before staging |
+| 8 | Object storage adapter (content-addressed files) | Built (slice 3): local store and S3-compatible store, signed links, hash checks. Tested against an S3 emulator, not yet against R2 | A Cloudflare account and an R2 bucket, after the priced comparison |
 | 9 | Sign-in through a managed service with passkeys | Not started | Choice of provider; an account |
 | 10 | Three environments: local, staging, production | Local exists | A host and a managed database, both priced and approved first |
 | 11 | Import of the control room's channels, video cards, runs and lessons, and the vault's findings | Slice 4 | Nothing (read-only) |
@@ -116,8 +116,27 @@ Limits of slice 2b:
 - Kill tests ran on a local database. Requirement 4 (rerun against the managed database) still stands.
 - Nothing runs `report_stuck()` on a schedule yet.
 
+## Slice 3, built 18 Dec 2026
+
+| Piece | What it does |
+|---|---|
+| `db/migrations/0004_files.sql` | `stored_file`: hash, size, type and backend per workspace. Append-only |
+| `storage.py` | A file's name is the SHA-256 of its bytes inside its workspace's prefix. `LocalStore` (a folder) and `S3Store` (any S3-compatible service; R2 is the blueprint's choice). Signed, expiring links for download and upload; an upload link is bound to one hash and size. `register()` reads the stored bytes back and refuses, and deletes, anything that does not match its name |
+| `api.py` | Serves the local store's signed links. With S3 the links point at the storage service, so workers never hold storage keys |
+| `worker/runtime.py` | `download()` refuses bytes that do not match the expected hash; `upload()` sends a file through a signed link |
+
+Test results: 38 passed in 29 seconds. Storage tests run against both backends; the S3 backend runs against moto, a local S3 emulator. Five deliberate faults (upload hash not checked, any link accepted, bad bytes kept, no workspace prefix, worker skips its hash check) were each caught.
+
+Found while testing: Python's built-in web client labels an upload as a web form unless told otherwise, and the S3 emulator then hung. The worker now sends an explicit binary type. Whether R2 would have rejected it is not known.
+
+Limits of slice 3:
+
+- Not tested against Cloudflare R2 itself. R2 is S3-compatible but differs in places (for example, which checksum headers it accepts). One test run against a real bucket is needed before staging.
+- Local uploads are read into memory before checking; fine for tests, not for 400 MB clips. The S3 path streams.
+- `register()` reads the whole file back from S3 to check it. For large footage that is one extra download per upload: free on R2 (no download fee) but it takes time.
+- No upload tool for the PC yet (requirement 11).
+
 ## Order of the next slices
 
-3. Object storage adapter with a local stand-in; content-hash addressing.
 4. Import from the control room and the vault (read-only), flagged with their source.
 5. Priced provider comparison for database, host, sign-in and storage, for Hamdan's decision. Then staging, backup and the restore rehearsal.

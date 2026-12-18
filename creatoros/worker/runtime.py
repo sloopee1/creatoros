@@ -46,6 +46,34 @@ def output_hash(result: dict) -> str:
     return hashlib.sha256(json.dumps(result, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+# -- files --------------------------------------------------------------------------------
+
+def download(url: str, dest: str, expected_sha: str) -> int:
+    """Fetch a file through a signed link and refuse it if its bytes do not match its hash."""
+    h, n, tmp = hashlib.sha256(), 0, dest + ".part"
+    with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+        while b := r.read(1 << 20):
+            f.write(b)
+            h.update(b)
+            n += len(b)
+    if h.hexdigest() != expected_sha:
+        os.unlink(tmp)
+        raise ValueError("downloaded file does not match its hash")
+    os.replace(tmp, dest)
+    return n
+
+
+def upload(url: str, path: str) -> None:
+    """Send a file through a signed upload link."""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        # An explicit type: urllib otherwise labels the body as a web form, which S3 services reject.
+        req = urllib.request.Request(url, data=f, method="PUT",
+                                     headers={"Content-Length": str(size), "Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=600) as r:
+            r.read()
+
+
 # -- start-up probe ---------------------------------------------------------------
 
 def _cpu_limit() -> float:
