@@ -275,7 +275,7 @@ def test_reach_report_switch_on_import_and_off(conn, ws, g, app_g):
         off = reach.switch_off(conn, app_g, _api(conn, g), ws["ct"], user=ws["user"])
         assert off == {"status": "off", "deleted_at_google": True} and g.reach_jobs == {}
         acts = [r["action"] for r in conn.execute("select action from audit_log where action like 'youtube.reach.%%'"
-                                                  " order by id")]
+                                                  " order by seq")]
         assert acts == ["youtube.reach.on", "youtube.reach.off"]
 
 
