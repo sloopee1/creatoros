@@ -10,8 +10,8 @@ Three exit tests, from the blueprint. Phase 1 is not done until all three are sh
 
 | Exit test | State | Evidence |
 |---|---|---|
-| Cross-workspace and cross-channel reads are refused | Passing on the local database | `tests/test_foundation.py`, 16 tests |
-| A trivial pipeline runs on all three worker types (cloud, home PC, rented) and survives a kill | Not started | Needs slice 2, a host and approvals |
+| Cross-workspace and cross-channel reads are refused | Passing on the local database | `tests/test_foundation.py` |
+| A trivial pipeline runs on all three worker types (cloud, home PC, rented) and survives a kill | Part done: on one machine, a task survives its worker being killed and finishes exactly once. Not done: the workflow engine around it, and the three real worker types | Needs a host and approvals for the real worker types |
 | A restore from backup works | Not started | Needs the managed database |
 
 ## Work packages
@@ -23,8 +23,8 @@ Three exit tests, from the blueprint. Phase 1 is not done until all three are sh
 | 3 | Policy engine skeleton: allow, deny or needs approval; denied by default; every decision stored | Built | Nothing |
 | 4 | Cost ledger and budget: whole micro-dollars, measured or estimated, monthly cap | Built. No budget on record means no paid action is allowed | A monthly budget, before anything paid runs |
 | 5 | Audit log, hash-chained | Built | Nothing |
-| 6 | Task broker and worker runtime: lease protocol over HTTPS, workers hold no database access, worker start-up probe, the three safeguards from test A | Next (slice 2) | Nothing to build and test locally |
-| 7 | Notifications, events | Slice 2 | Nothing |
+| 6 | Task broker and worker runtime: lease protocol over HTTP, workers hold no database access, worker start-up probe | Built (slice 2a). Still to do (slice 2b): the workflow engine with the three safeguards from test A | Nothing |
+| 7 | Notifications, events | Tables and writes built (slice 2a). Delivery to a phone or inbox not built | Nothing |
 | 8 | Object storage adapter (content-addressed files) | Slice 3: local stand-in first | A Cloudflare account and an R2 bucket, before staging |
 | 9 | Sign-in through a managed service with passkeys | Not started | Choice of provider; an account |
 | 10 | Three environments: local, staging, production | Local exists | A host and a managed database, both priced and approved first |
@@ -78,9 +78,29 @@ Limits of slice 1, stated plainly:
 
 Naming differences from the blueprint, with reasons: `user_account` for `user` (reserved word in SQL). `user_account` and `provider_price` carry a workspace key like every other table, so the isolation rule has no exceptions.
 
+## Slice 2a, built 18 Dec 2026
+
+| Piece | What it does |
+|---|---|
+| `db/migrations/0002_tasks.sql` | Four more tables: worker, task, notification, event. `event` is append-only and split by month (24 months created) |
+| `broker.py` | Queue a task once per idempotency key; lease it to one able worker; heartbeat; fenced completion (only the current lease holder can finish); retries up to a limit, then failed with a notification |
+| `api.py` | The worker protocol over HTTP (FastAPI): hello, lease, heartbeat, complete, fail. A worker token names its workspace and is checked inside it; only its hash is stored |
+| `worker/runtime.py` | The worker: standard library only, no database access. Start-up probe that tags card encoding only if a real test encode works. Two stand-in steps |
+
+Test results: 26 passed in 12 seconds locally. The process test starts the control plane and a worker as real programs, kills the worker with no warning while it holds a task, starts a second worker, and checks that all three tasks finish, each exactly once, with only the interrupted one run twice. Five deliberate faults in the broker (any token may finish, expired leases never retaken, capability filter dropped, revoked token accepted, duplicate queueing) were each caught.
+
+Limits of slice 2a:
+
+- The protocol runs over plain HTTP on one machine. HTTPS comes with the host.
+- One database connection per request; no pool, no rate limit yet.
+- A step that was interrupted runs again from the start. Steps with outside effects need the idempotency rule (requirement 1) before any exist.
+- The workflow engine (DBOS) is not wired in yet, so there is no multi-step pipeline, and the three test A safeguards are not built.
+- Notifications are rows in a table; nothing sends them anywhere.
+- Tested with two workers and three tasks. No load test.
+
 ## Order of the next slices
 
-2. Task broker, worker runtime and workflow engine: tables `task`, `worker`, `event`, `notification`; the lease protocol; DBOS wired in with the three safeguards; a trivial pipeline that survives a kill on a local worker. Adds FastAPI.
+2. (2b) Workflow engine: DBOS wired in with the three safeguards; a trivial multi-step pipeline that hands a step to a worker and survives a kill of the worker and of the control plane.
 3. Object storage adapter with a local stand-in; content-hash addressing.
 4. Import from the control room and the vault (read-only), flagged with their source.
 5. Priced provider comparison for database, host, sign-in and storage, for Hamdan's decision. Then staging, backup and the restore rehearsal.

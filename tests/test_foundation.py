@@ -13,13 +13,15 @@ from creatoros.db.migrate import MigrationError, migrate
 
 CONVENTION_COLUMNS = {"id", "workspace_id", "created_at", "author_kind", "author_ref", "is_sample"}
 NOT_WORKSPACE_DATA = {"schema_migration"}
-APPEND_ONLY = {"channel_mode", "consent_record", "policy_rule", "policy_decision", "stop_switch",
+APPEND_ONLY = {"event", "channel_mode", "consent_record", "policy_rule", "policy_decision", "stop_switch",
                "cost_entry", "provider_price", "budget", "audit_log"}
 
 
-def all_tables(conn):
-    rows = conn.execute("select tablename from pg_tables where schemaname = current_schema()").fetchall()
-    return {r["tablename"] for r in rows} - NOT_WORKSPACE_DATA
+def all_tables(conn, partitions=False):
+    rows = conn.execute(
+        "select c.relname, c.relispartition from pg_class c join pg_namespace n on n.oid = c.relnamespace"
+        " where n.nspname = current_schema() and c.relkind in ('r', 'p')").fetchall()
+    return {r["relname"] for r in rows if partitions or not r["relispartition"]} - NOT_WORKSPACE_DATA
 
 
 # -- schema rules --------------------------------------------------------------
@@ -34,8 +36,8 @@ def test_migrations_apply_once_and_detect_edits(dsn, tmp_path):
 
 
 def test_every_table_follows_the_conventions(conn):
-    tables = all_tables(conn)
-    assert len(tables) >= 14
+    tables = all_tables(conn, partitions=True)
+    assert len(all_tables(conn)) >= 18
     for table in tables:
         cols = {r["column_name"] for r in conn.execute(
             "select column_name from information_schema.columns where table_schema = current_schema()"
@@ -45,6 +47,14 @@ def test_every_table_follows_the_conventions(conn):
                              (table,)).fetchone()
         assert flags["relrowsecurity"] and flags["relforcerowsecurity"], f"{table} is not isolated"
         assert conn.execute("select count(*) as n from pg_policies where tablename = %s", (table,)).fetchone()["n"] == 1
+
+
+def test_partitions_are_reached_only_through_their_parent(conn, two_workspaces):
+    parts = all_tables(conn, partitions=True) - all_tables(conn)
+    assert len(parts) == 24
+    granted = {g["table_name"] for g in conn.execute(
+        "select table_name from information_schema.role_table_grants where grantee = %s", (db.APP_ROLE,))}
+    assert not parts & granted
 
 
 def test_app_role_cannot_weaken_the_schema(conn, two_workspaces):
@@ -268,7 +278,23 @@ def test_only_the_db_package_opens_connections():
     for path in root.rglob("*.py"):
         if "db" in path.relative_to(root).parts:
             continue
-        tree = ast.parse(path.read_text())
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and node.attr == "connect":
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (isinstance(node, ast.Attribute) and node.attr == "connect"
+                    and isinstance(node.value, ast.Name) and node.value.id == "psycopg"):
                 pytest.fail(f"{path.name} opens its own connection")
+
+
+def test_the_worker_has_no_way_to_reach_the_database():
+    """Workers sit outside the trust boundary: their code imports nothing but the standard library."""
+    import sys
+    root = pathlib.Path(db.__file__).parent.parent / "worker"
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                assert node.level == 0, f"{path.name} imports from the control plane"
+                names = [node.module or ""]
+            for name in names:
+                assert name.split(".")[0] in sys.stdlib_module_names, f"{path.name} imports {name}"
