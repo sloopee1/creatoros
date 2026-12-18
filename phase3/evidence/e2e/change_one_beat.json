@@ -1,0 +1,79 @@
+{
+ "changed": "beat b06 narration text (clip commentary)",
+ "first_render_seconds": 36.5,
+ "revision_seconds": 15.6,
+ "per_node": {
+  "assemble": {
+   "done": 1,
+   "reused": 0
+  },
+  "captions": {
+   "done": 1,
+   "reused": 0
+  },
+  "index": {
+   "done": 0,
+   "reused": 1
+  },
+  "mix": {
+   "done": 1,
+   "reused": 0
+  },
+  "parse": {
+   "done": 1,
+   "reused": 0
+  },
+  "qc": {
+   "done": 1,
+   "reused": 0
+  },
+  "render": {
+   "done": 1,
+   "reused": 18
+  },
+  "select": {
+   "done": 1,
+   "reused": 0
+  },
+  "timeline": {
+   "done": 1,
+   "reused": 0
+  },
+  "timing": {
+   "done": 1,
+   "reused": 0
+  },
+  "voice": {
+   "done": 1,
+   "reused": 6
+  }
+ },
+ "segments_rendered_again": [
+  "s010"
+ ],
+ "segments_reused": [
+  "s001",
+  "s002",
+  "s003",
+  "s004",
+  "s005",
+  "s006",
+  "s007",
+  "s008",
+  "s009",
+  "s011",
+  "s012",
+  "s013",
+  "s014",
+  "s015",
+  "s016",
+  "s017",
+  "s018",
+  "s019"
+ ],
+ "beats_of_rerendered_segments": [
+  "b06"
+ ],
+ "segments_before": 19,
+ "segments_after": 19
+}

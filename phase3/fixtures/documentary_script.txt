@@ -1,0 +1,11 @@
+TITLE: How One Lens Changed Every Lighthouse
+# Narrated-documentary test script. Every narrated line cites a source from documentary_research.json.
+C[title_card label="A CREATOROS TEST DOCUMENTARY"]: THE LENS THAT LIT THE COAST
+N[generated_image scene=lighthouse seed=2 motion=kenburns src=r1]: For centuries, lighthouses burned fires and candles, and most of that light was lost into the sky.
+N[generated_image scene=sea seed=4 src=r1]: A ship far out at sea could easily miss the warning.
+N[generated_image scene=lens seed=1 motion=push src=r2]: In 1822, the French engineer Augustin Fresnel proposed a lens built from rings of glass instead of one thick slab.
+N[text_on_screen text="THIN RINGS, NOT A THICK SLAB" src=r2]: Each ring bends light toward the same direction, so the lens stays thin and light.
+N[text_on_screen text="1822 IDEA  ·  1823 FIRST LIGHT" src=r2,r3]: The first one was installed the very next year, at the Cordouan lighthouse in France.
+N[generated_image scene=coast seed=7 motion=kenburns src=r3]: The design spread along coastlines around the world.
+C[title_card label="WHY IT MATTERS"]: ONE IDEA, EVERY COAST
+N[generated_image scene=lighthouse seed=9 motion=push src=r1,r2]: The same principle of thin stepped glass is still used in lighthouses today.

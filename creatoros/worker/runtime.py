@@ -42,6 +42,44 @@ def _sleep_then_hash(payload: dict) -> dict:
     return {"digest": hashlib.sha256(str(payload.get("text", "")).encode()).hexdigest()}
 
 
+CURRENT = threading.local()   # the client and lease of the task being run, for steps that move files
+
+
+@step("production")
+def _production(payload: dict) -> dict:
+    """Run one registered production step. Inputs arrive through signed links; outputs leave the same way."""
+    from creatoros.production.execute import run_step   # needs the production libraries in this image
+    client, ident = CURRENT.client, CURRENT.ident
+    cache = os.environ.get("CREATOROS_CACHE_DIR", os.path.join(os.path.expanduser("~"), ".creatoros-cache"))
+    os.makedirs(cache, exist_ok=True)
+    urls = payload.get("urls", {})
+
+    def fetch(sha):
+        dest = os.path.join(cache, sha)
+        if not os.path.exists(dest):
+            url = urls.get(sha)
+            if url is None:
+                raise RuntimeError(f"no link for file {sha[:12]}")
+            download(client.base + url if url.startswith("/") else url, dest, sha)
+        return dest
+
+    def put(path):
+        h, n = hashlib.sha256(), 0
+        with open(path, "rb") as f:
+            while b := f.read(1 << 20):
+                h.update(b)
+                n += len(b)
+        sha = h.hexdigest()
+        r = client.post("/worker/v1/upload-url", {**ident, "sha": sha, "size": n})
+        if not r.get("exists"):
+            url = r["url"]
+            upload(client.base + url if url.startswith("/") else url, path)
+        return sha, n
+    res = run_step(payload, fetch, put)
+    res["worker"] = os.environ.get("CREATOROS_WORKER_NAME", platform.node())
+    return res
+
+
 def output_hash(result: dict) -> str:
     return hashlib.sha256(json.dumps(result, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -152,6 +190,7 @@ def run_one(client: Client, lease_seconds: float) -> str | None:
         fn = STEPS.get(task["kind"])
         if fn is None:
             return client.post("/worker/v1/fail", {**ident, "error": f"step {task['kind']} is not registered"})["outcome"]
+        CURRENT.client, CURRENT.ident = client, ident
         try:
             result = fn(task["payload"])
         except Exception as e:  # noqa: BLE001 - any failure of the step is reported, not hidden

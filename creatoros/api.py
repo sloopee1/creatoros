@@ -638,6 +638,10 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         return {"analytics": {k: (str(v) if k == "run_id" else v) for k, v in a.items()},
                 "snapshot": {k: (str(v) if k == "run_id" else v) for k, v in s_.items()}}
 
+    from .production import web as production_web   # Phase 3: production routes and the review player
+    production_web.mount(app, store=store, person=person, same_site_post=same_site_post, need=_need,
+                         worker_session=session)
+
     @app.get("/measure", response_class=HTMLResponse)
     def dashboard(p=Depends(person, scope="function")):
         conn, me = p

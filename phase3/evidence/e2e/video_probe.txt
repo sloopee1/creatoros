@@ -1,0 +1,8 @@
+stream|codec_name=h264|codec_type=video|width=1280|height=720
+stream|codec_name=aac|codec_type=audio
+stream|codec_name=mov_text|codec_type=subtitle|width=N/A|height=N/A
+format|duration=47.250000|size=3423414
+stream|codec_name=h264|codec_type=video|width=1280|height=720
+stream|codec_name=aac|codec_type=audio
+stream|codec_name=mov_text|codec_type=subtitle|width=N/A|height=N/A
+format|duration=39.208333|size=2688871

@@ -21,7 +21,7 @@ jobs:
       CREATOROS_TEST_ADMIN_DSN: postgresql://postgres:postgres@postgres:5432/postgres
       CREATOROS_RESTORE_ADMIN_DSN: postgresql://postgres:postgres@postgres:5432/postgres
     steps:
-      - run: apt-get update -q && apt-get install -y -q --no-install-recommends python3 python3-venv python3-pip ffmpeg git ca-certificates
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends python3 python3-venv python3-pip ffmpeg git espeak-ng fonts-dejavu-core ca-certificates
       - uses: actions/checkout@v4
       - run: python3 -m venv /venv && /venv/bin/pip install -q -e ".[dev]"
       - run: pg_dump --version && /venv/bin/python --version

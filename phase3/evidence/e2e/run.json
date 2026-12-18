@@ -1,0 +1,38 @@
+{
+ "clip": {
+  "status": "done",
+  "seconds": 36.5,
+  "readiness": "engineering_complete",
+  "runs": {
+   "done": 35,
+   "reused": 0,
+   "failed": 0,
+   "refused": 0,
+   "queued": 0
+  }
+ },
+ "documentary": {
+  "status": "done",
+  "seconds": 21.5,
+  "readiness": "engineering_complete",
+  "runs": {
+   "done": 29,
+   "reused": 0,
+   "failed": 0,
+   "refused": 0,
+   "queued": 0
+  }
+ },
+ "clip_changed_beat": {
+  "status": "done",
+  "seconds": 15.6,
+  "readiness": "engineering_complete",
+  "runs": {
+   "done": 10,
+   "reused": 25,
+   "failed": 0,
+   "refused": 0,
+   "queued": 0
+  }
+ }
+}

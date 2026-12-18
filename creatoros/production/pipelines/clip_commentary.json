@@ -1,0 +1,167 @@
+{
+  "name": "clip_commentary",
+  "version": 1,
+  "description": "Narration over chosen source footage, with show lines (bites) played with their own sound. Ported from the Character Trial engine.",
+  "inputs": {
+    "script": "script",
+    "manifest": "asset_manifest"
+  },
+  "params": {
+    "fps": 24,
+    "width": 1280,
+    "height": 720,
+    "voice_provider": "placeholder_espeak",
+    "captions": true
+  },
+  "treatments": [
+    "footage",
+    "bite",
+    "title_card",
+    "text_on_screen",
+    "still_image"
+  ],
+  "nodes": [
+    {
+      "id": "parse",
+      "step": "script.parse",
+      "in": {
+        "script": "input.script"
+      },
+      "config": {
+        "default_narration": "footage"
+      }
+    },
+    {
+      "id": "voice",
+      "step": "narration.line",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "narration_items"
+      },
+      "config": {
+        "provider": {
+          "param": "voice_provider"
+        }
+      }
+    },
+    {
+      "id": "timing",
+      "step": "narration.collect",
+      "in": {
+        "beats": "parse.beats",
+        "lines": "voice.audio"
+      }
+    },
+    {
+      "id": "index",
+      "step": "footage.index",
+      "in": {
+        "manifest": "input.manifest"
+      },
+      "foreach": {
+        "from": "manifest",
+        "list": "assets",
+        "where": {
+          "kind": "video"
+        }
+      },
+      "config": {
+        "threshold": 0.12
+      }
+    },
+    {
+      "id": "select",
+      "step": "clip.select",
+      "in": {
+        "beats": "parse.beats",
+        "timing": "timing.timing",
+        "indexes": "index.index"
+      }
+    },
+    {
+      "id": "timeline",
+      "step": "timeline.build",
+      "in": {
+        "beats": "parse.beats",
+        "timing": "timing.timing",
+        "manifest": "input.manifest",
+        "picks": "select.picks"
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "captions": {
+          "param": "captions"
+        }
+      }
+    },
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "timeline.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "timeline.plan"
+      }
+    },
+    {
+      "id": "captions",
+      "step": "captions.make",
+      "in": {
+        "plan": "timeline.plan",
+        "timing": "timing.timing"
+      },
+      "when": {
+        "param": "captions",
+        "equals": true
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "timeline.plan",
+        "segments": "render.video",
+        "mix": "mix.mix",
+        "captions": "captions.captions"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "timeline.plan",
+        "captions": "captions.captions"
+      }
+    }
+  ],
+  "profile": {
+    "formats": [
+      "commentary",
+      "story"
+    ],
+    "needs_footage": true,
+    "rights_risk": "high",
+    "quality_note": "Depends on footage: show clips carry the highest strike and demonetisation risk; rights must be verified per asset"
+  }
+}

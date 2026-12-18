@@ -1,0 +1,16 @@
+{
+  "topic": "The Fresnel lens and lighthouses",
+  "sources": [
+    {"id": "r1", "title": "Encyclopaedia Britannica, 'Lighthouse'", "url": "https://www.britannica.com/technology/lighthouse",
+     "publisher": "Encyclopaedia Britannica", "note": "Early lights: fires and candles; light lost without optics."},
+    {"id": "r2", "title": "Encyclopaedia Britannica, 'Fresnel lens'", "url": "https://www.britannica.com/technology/Fresnel-lens",
+     "publisher": "Encyclopaedia Britannica", "note": "Augustin-Jean Fresnel, 1822; concentric rings of prisms."},
+    {"id": "r3", "title": "Phare de Cordouan, UNESCO World Heritage listing", "url": "https://whc.unesco.org/en/list/1625/",
+     "publisher": "UNESCO", "note": "First Fresnel lens installed at Cordouan in 1823."}
+  ],
+  "claims": [
+    {"id": "c1", "text": "Fresnel proposed the stepped lens in 1822", "sources": ["r2"]},
+    {"id": "c2", "text": "First installed at Cordouan in 1823", "sources": ["r3"]}
+  ],
+  "verified_by": "not yet checked by a person: test fixture"
+}

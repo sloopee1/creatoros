@@ -297,7 +297,24 @@ def test_the_worker_has_no_way_to_reach_the_database():
                 assert node.level == 0, f"{path.name} imports from the control plane"
                 names = [node.module or ""]
             for name in names:
+                # The one exception: the production step library, which must itself stay database-free (below).
+                if name.startswith("creatoros.production.execute"):
+                    continue
                 assert name.split(".")[0] in sys.stdlib_module_names, f"{path.name} imports {name}"
+
+
+def test_the_production_step_library_loads_no_database_code():
+    """Workers import the registered production steps. Loading all of them must pull in nothing that
+    can reach a database: no psycopg, no creatoros.db, no engine, policy, finance or audit module."""
+    import subprocess
+    import sys
+    code = ("import sys; from creatoros.production.execute import run_step; from creatoros.production.registry import load_all;"
+            "load_all(); import creatoros.worker.runtime;"
+            "bad=[m for m in sys.modules if m.split('.')[0] in ('psycopg','psycopg_pool','dbos','sqlalchemy') or m in"
+            " ('creatoros.db','creatoros.production.engine','creatoros.policy','creatoros.finance','creatoros.audit',"
+            "'creatoros.broker','creatoros.api')]; print(bad); sys.exit(1 if bad else 0)")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_every_policy_states_its_write_check_explicitly(conn):

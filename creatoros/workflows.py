@@ -189,9 +189,16 @@ def main(argv: list[str]) -> int:
         if argv[0] == "start":
             print(run_pipeline(argv[1], argv[2], argv[3], float(argv[4]) if len(argv) > 4 else 3.0,
                                argv[5] if len(argv) > 5 else None), flush=True)
-        elif argv[0] == "serve":     # long-running orchestrator: recovers work and runs the schedules
+        elif argv[0] == "serve":     # long-running orchestrator: recovers work, runs the schedules, moves productions
+            from .production import driver
+            store = driver.store_from_env()
             while True:
-                time.sleep(3600)
+                if store is not None:
+                    try:
+                        driver.tick(dsn, store)
+                    except Exception as e:  # noqa: BLE001 - one bad tick must not stop the orchestrator
+                        print(f"production tick failed: {type(e).__name__}: {e}", flush=True)
+                time.sleep(2)
         elif argv[0] == "recover":
             deadline = time.time() + float(argv[1] if len(argv) > 1 else 120)
             while time.time() < deadline and DBOS.list_workflows(status=["PENDING", "ENQUEUED"], executor_id=executor,

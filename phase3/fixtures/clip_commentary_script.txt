@@ -1,0 +1,14 @@
+TITLE: The Keeper Was Lying About the Lamp
+# Clip-commentary test script. Footage: 'The Keeper' (own work, phase3/fixtures/make_source_film.py).
+C[title_card label="CHARACTER TRIAL  ·  TEST EPISODE"]: THE KEEPER WAS LYING
+N[footage from=film shots=1,6 motion=push]: Everyone treats the keeper as the hero of this story. Watch the opening again.
+N[footage from=film shots=2,16]: The storm, the locked door, the long climb. Then he tells the visitor something very specific.
+B[bite from=film at=11.7-15.4]: Nobody has climbed these stairs in forty years.
+N[footage from=film shots=3,15 motion=push]: Forty years. Yet the lamp is already burning when we reach the top.
+N[footage from=film shots=4,5]: Someone trimmed that wick tonight, and the only person in the tower is him.
+B[bite from=film at=30.2-33.3]: Then who has been lighting the lamp every night?
+N[footage from=film shots=8,9]: She asks the right question, and he never answers it. He changes the subject.
+N[footage from=film shots=10,11 motion=push]: Look at the map on the table. The route is drawn in fresh ink.
+B[bite from=film at=48.2-52.2]: The light does not need a keeper. It needs a reason.
+C[title_card label="THE VERDICT"]: GUILTY OF A GOOD LIE
+N[footage from=film shots=13,14]: That is not a man who stopped climbing. That is a man who never left.

@@ -1,0 +1,372 @@
+{
+ "production": "5e424257-0bba-4050-b095-8ccb567a3a7d",
+ "status": "done",
+ "status_reason": "",
+ "readiness": "engineering_complete",
+ "readiness_reasons": [
+  "placeholder_content: Replace placeholder voice or visuals with approved production providers"
+ ],
+ "checks": [
+  {
+   "check_id": "asset_provenance",
+   "source": "provenance",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "artefacts": 33,
+    "without_provenance": 0
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "placeholder_content",
+   "source": "rights",
+   "result": "fail",
+   "severity": "major",
+   "location": [
+    {
+     "asset": "voice b09"
+    },
+    {
+     "asset": "voice b03"
+    },
+    {
+     "asset": "voice b04"
+    },
+    {
+     "asset": "voice b02"
+    },
+    {
+     "asset": "voice b07"
+    },
+    {
+     "asset": "voice b06"
+    },
+    {
+     "asset": "voice b05"
+    }
+   ],
+   "evidence": {
+    "placeholders": 7
+   },
+   "repair": "Replace placeholder voice or visuals with approved production providers"
+  },
+  {
+   "check_id": "rights_records",
+   "source": "rights",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "problems": [],
+    "assets_used": 12,
+    "unregistered_files": []
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "audio_clipping",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "peak_dbfs": -1.507234,
+    "clipped_samples": 0
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "audio_silence",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "silent_runs": []
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "black_frames",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "black_runs": []
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "captions",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "cues": 18,
+    "required": true,
+    "narrated_lines": 7,
+    "subtitle_streams": 1
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "duration",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "frames": 941,
+    "seconds": 39.208,
+    "planned_frames": 941
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "frozen_frames",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "allowed_static": 9,
+    "frozen_by_render": [],
+    "still_in_source_under_bites": []
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "lookalike_pictures",
+   "source": "signal",
+   "result": "pass",
+   "severity": "major",
+   "location": [],
+   "evidence": {
+    "pairs": 0
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "loudness",
+   "source": "signal",
+   "result": "pass",
+   "severity": "major",
+   "location": [],
+   "evidence": {
+    "target": -14.0,
+    "integrated_lufs": -14.4
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "output_format",
+   "source": "signal",
+   "result": "pass",
+   "severity": "major",
+   "location": [],
+   "evidence": {
+    "size": [
+     1280,
+     720
+    ],
+    "codec": "h264",
+    "planned": [
+     1280,
+     720
+    ]
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "output_valid",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "duration_s": 39.208,
+    "audio_streams": 1,
+    "video_streams": 1
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "repeated_shots",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "overlapping_uses": 0
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "segment_order",
+   "source": "signal",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "wrong_length": [],
+    "assembled_order_matches": true
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "static_shots",
+   "source": "signal",
+   "result": "pass",
+   "severity": "major",
+   "location": [],
+   "evidence": {
+    "still_source_under_narration": []
+   },
+   "repair": ""
+  },
+  {
+   "check_id": "timeline_references",
+   "source": "timeline",
+   "result": "pass",
+   "severity": "critical",
+   "location": [],
+   "evidence": {
+    "problems": []
+   },
+   "repair": ""
+  }
+ ],
+ "cost": {
+  "nodes": {
+   "assemble": {
+    "step": "video.assemble",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 3632,
+    "cpu_ms": 3602,
+    "output_bytes": 2688871,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "captions": {
+    "step": "captions.make",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 3,
+    "cpu_ms": 1,
+    "output_bytes": 1168,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "mix": {
+    "step": "audio.mix",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 3653,
+    "cpu_ms": 3563,
+    "output_bytes": 7510462,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "parse": {
+    "step": "script.parse",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 1,
+    "cpu_ms": 1,
+    "output_bytes": 2745,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "qc": {
+    "step": "qc.signal",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 3147,
+    "cpu_ms": 3990,
+    "output_bytes": 1897,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "render": {
+    "step": "segment.render",
+    "runs": 9,
+    "reused": 0,
+    "wall_ms": 9129,
+    "cpu_ms": 13617,
+    "output_bytes": 1868421,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "sources": {
+    "step": "research.check",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 0,
+    "cpu_ms": 0,
+    "output_bytes": 3406,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "timeline": {
+    "step": "timeline.build",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 5,
+    "cpu_ms": 5,
+    "output_bytes": 55473,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "timing": {
+    "step": "narration.collect",
+    "runs": 1,
+    "reused": 0,
+    "wall_ms": 1,
+    "cpu_ms": 1,
+    "output_bytes": 3173,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "visuals": {
+    "step": "visual.generate",
+    "runs": 5,
+    "reused": 0,
+    "wall_ms": 125,
+    "cpu_ms": 115,
+    "output_bytes": 207770,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   },
+   "voice": {
+    "step": "narration.line",
+    "runs": 7,
+    "reused": 0,
+    "wall_ms": 1259,
+    "cpu_ms": 1205,
+    "output_bytes": 3303304,
+    "estimate_micros": 0,
+    "actual_micros": 0
+   }
+  },
+  "total": {
+   "wall_ms": 20955,
+   "cpu_ms": 26100,
+   "output_bytes": 15646690,
+   "estimate_micros": 0,
+   "actual_micros": 0
+  },
+  "note": "actual = money charged (measured); estimate = what a paid provider would have charged (not spent)"
+ },
+ "runs": {
+  "done": 29,
+  "reused": 0,
+  "failed": 0,
+  "refused": 0,
+  "queued": 0
+ }
+}

@@ -1,4 +1,4 @@
-# CreatorOS on one PC: database, sign-in (Pocket ID, passkeys) and CreatorOS itself.
+# CreatorOS on one PC: database, sign-in (Pocket ID, passkeys), CreatorOS itself and one worker that renders.
 # Reachable only from this PC (127.0.0.1). Secrets live in .env, written by SETUP.cmd.
 name: creatoros
 services:
@@ -34,8 +34,20 @@ services:
       CREATOROS_GOOGLE_REDIRECT_URI: http://localhost:8000/youtube/callback
       CREATOROS_COOKIE_SECURE: "0"
       CREATOROS_SNAPSHOT: /app/phase1/import/control-room-2026-12-18.jsonl
+    volumes: [files:/data]
     depends_on:
       db: {condition: service_healthy}
       id: {condition: service_started}
     restart: unless-stopped
-volumes: {db: {}, id-data: {}, id-cache: {}}
+  worker:
+    build: .
+    command: ["sh", "/app/worker.sh"]
+    environment:
+      CREATOROS_URL: http://app:8000
+      CREATOROS_LEASE_SECONDS: "60"
+      CREATOROS_CACHE_DIR: /tmp/cache
+      CREATOROS_WORKER_NAME: this-pc
+    volumes: [files:/data:ro]
+    depends_on: [app]
+    restart: unless-stopped
+volumes: {db: {}, id-data: {}, id-cache: {}, files: {}}

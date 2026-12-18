@@ -1,0 +1,30 @@
+Phase 3 mutation round, 19 Dec 2026 (python phase3/mutate.py). First pass:
+CAUGHT Q1 cache key ignores settings  [tests/test_production.py::test_a_changed_setting_misses_the_cache - As...]
+CAUGHT Q2 cache key ignores the item  [tests/test_production.py::test_changing_one_beat_rerenders_only_its_segments]
+CAUGHT Q3 cache reuses files missing from storage  [tests/test_production.py::test_a_missing_or_stale_cache_entry_is_never_reused]
+CAUGHT Q4 cache key ignores code changes  [tests/test_production.py::test_a_missing_or_stale_cache_entry_is_never_reused]
+CAUGHT Q5 unverified rights accepted  [tests/test_production.py::test_own_work_still_needs_a_person_to_verify_it]
+CAUGHT Q6 rejected asset may start  [tests/test_production.py::test_rejected_rights_cannot_even_start - Fai...]
+CAUGHT Q7 paid step not refused at zero cap  [tests/test_production.py::test_costs_are_metered_and_paid_steps_are_refused_under_a]
+CAUGHT Q8 stop switch ignored  [tests/test_production.py::test_the_stop_switch_holds_a_production - As...]
+CAUGHT Q9 critical failure overruled  [tests/test_production.py::test_unverified_footage_renders_for_review_but_is_never_p]
+CAUGHT Q10 every still picture excused  [tests/test_production.py::test_a_still_picture_is_a_fault_only_when_the_source_move]
+CAUGHT Q11 compiler skips type check  [tests/test_production.py::test_the_compiler_refuses_broken_definitions[<lambda>-wan]
+CAUGHT Q12 compiler skips cycle detection  [tests/test_production.py::test_a_cycle_is_named - Failed: DID NOT RAIS...]
+CAUGHT Q13 assembly accepts stale segments  [tests/test_production.py::test_assembly_refuses_a_segment_rendered_for_other_conten]
+CAUGHT Q14 segment frame count not verified  [tests/test_production.py::test_a_segment_with_the_wrong_frame_count_is_refused]
+CAUGHT Q15 worker runs unregistered steps  [tests/test_production.py::test_a_worker_runs_only_registered_steps_with_the_same_co]
+CAUGHT Q16 unsourced claims allowed  [tests/test_production.py::test_unsourced_lines_block_a_documentary - A...]
+CAUGHT Q17 source ranges reused  [tests/test_production.py::test_two_beats_cannot_use_the_same_source_range]
+CAUGHT Q18 timeline accepts missing media  [tests/test_production.py::test_timeline_validation_finds_broken_references_and_rang]
+CAUGHT Q19 asset rights editable after use  [tests/test_production.py::test_rights_records_have_database_guards - F...]
+CAUGHT Q20 upload links for anyone  [tests/test_production.py::test_a_remote_worker_produces_a_video_through_signed_link]
+CAUGHT Q21 beats not snapped to frames  [tests/test_production.py::test_the_timeline_is_valid_opentimelineio_and_matches_the]
+CAUGHT Q22 generated asset recorded without a step run  [tests/test_production.py::test_narrated_documentary_end_to_end_without_any_footage]
+CAUGHT Q23 another workspace sees productions  [tests/test_production.py::test_review_player_shows_everything_and_takes_notes_but_c]
+MISSED Q24 clipping measured on a mixdown
+23/24 caught
+
+Q24 was missed: no test pinned per-channel clipping measurement. Added test_loud_but_unclipped_stereo_is_not_called_clipped (passes on the real code), re-ran Q24:
+CAUGHT Q24 clipping measured on a mixdown
+Result: 24/24 caught.

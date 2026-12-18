@@ -1,0 +1,71 @@
+1
+00:00:01,705 --> 00:00:04,123
+For centuries, lighthouses burned fires
+
+2
+00:00:04,123 --> 00:00:06,541
+and candles, and most of that light was
+
+3
+00:00:06,541 --> 00:00:07,690
+lost into the sky.
+
+4
+00:00:08,080 --> 00:00:10,072
+A ship far out at sea could easily miss
+
+5
+00:00:10,072 --> 00:00:10,720
+the warning.
+
+6
+00:00:11,080 --> 00:00:13,800
+In 1822, the French engineer Augustin
+
+7
+00:00:13,800 --> 00:00:16,735
+Fresnel proposed a lens built from rings
+
+8
+00:00:16,735 --> 00:00:19,312
+of glass instead of one thick slab.
+
+9
+00:00:19,705 --> 00:00:21,927
+Each ring bends light toward the same
+
+10
+00:00:21,927 --> 00:00:24,148
+direction, so the lens stays thin and
+
+11
+00:00:24,148 --> 00:00:24,558
+light.
+
+12
+00:00:24,955 --> 00:00:27,227
+The first one was installed the very next
+
+13
+00:00:27,227 --> 00:00:29,174
+year, at the Cordouan lighthouse in
+
+14
+00:00:29,174 --> 00:00:29,607
+France.
+
+15
+00:00:29,997 --> 00:00:32,141
+The design spread along coastlines around
+
+16
+00:00:32,141 --> 00:00:32,702
+the world.
+
+17
+00:00:34,705 --> 00:00:36,951
+The same principle of thin stepped glass
+
+18
+00:00:36,951 --> 00:00:38,922
+is still used in lighthouses today.

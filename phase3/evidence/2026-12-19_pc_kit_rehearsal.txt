@@ -1,0 +1,31 @@
+applied: ['0001_foundation.sql', '0002_tasks.sql', '0003_effects.sql', '0004_files.sql', '0005_signin.sql', '0006_import.sql', '0007_delivery.sql', '0008_uploads.sql', '0009_measurement.sql', '0010_reach.sql', '0011_production.sql']
+created workspace 8853ffb9-e7a8-4ff1-a96d-b59f59c549bf with owner hamdan@example.test
+registered the PC worker
+/tmp/kitsim/data/keeper.mp4 68.5 s
+started two test productions; they render on this PC now. Watch: http://localhost:8000/productions
+http://localhost:8000/review/80506e53-dd3c-4946-8869-efdfb2395d83
+http://localhost:8000/review/20753a7b-5643-4c69-b9f1-4d66433d50ee
+ticks done {'20753a7b-5643-4c69-b9f1-4d66433d50ee': 'done'} 95.9 s
+{'title': 'PC test: The Keeper Was Lying', 'status': 'done', 'readiness': 'engineering_complete', 'readiness_reasons': ['placeholder_content: Replace placeholder voice or visuals with approved production providers'], 'status_reason': ''}
+{'title': 'PC test: How One Lens Changed Every Lighthouse', 'status': 'done', 'readiness': 'engineering_complete', 'readiness_reasons': ['placeholder_content: Replace placeholder voice or visuals with approved production providers'], 'status_reason': ''}
+[{'worker_ref': 'sim-pc'}]
+worker this PC ready, tags ['cpu', 'ffmpeg']
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+task accepted
+tas
