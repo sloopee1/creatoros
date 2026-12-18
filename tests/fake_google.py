@@ -26,6 +26,7 @@ class FakeGoogle:
         self.traffic, self.retention, self.geo, self.counters = {}, {}, {}, {}
         self.competitors = {}  # channel id -> {"title", "subs", "videos": [(id, title, views, published)]}
         self.api_key = "fake-api-key"
+        self.owner_of = {}    # video id -> owning channel, for videos the stand-in should vouch for
 
     def client(self):
         return httpx.Client(transport=httpx.MockTransport(self.handle))
@@ -108,8 +109,9 @@ class FakeGoogle:
                 allv = {v[0]: v for c in self.competitors.values() for v in c["videos"]}
                 return httpx.Response(200, json={"items": [{"id": i, "snippet": {"title": allv[i][1],
                     "publishedAt": allv[i][3]}, "statistics": {"viewCount": str(allv[i][2])}} for i in ids if i in allv]})
-            return httpx.Response(200, json={"items": [{"id": i, "statistics": self.counters.get(i, {})} for i in ids
-                                                       if i in self.videos]})
+            return httpx.Response(200, json={"items": [{"id": i, "statistics": self.counters.get(i, {}),
+                                                        "snippet": {"channelId": self.owner_of.get(i, self.channel)}}
+                                                       for i in ids if i in self.videos or i in self.owner_of]})
         return httpx.Response(404)
 
     def analytics(self, p):

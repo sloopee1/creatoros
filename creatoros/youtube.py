@@ -256,6 +256,24 @@ def _finish(conn, app: OAuthApp, *, state: dict, code: str, api: GoogleAPI) -> d
         _fail(conn, grant, f"signed in to the wrong channel ({got}); revoked at Google")
         raise YouTubeError("that Google sign-in is for a different YouTube channel than this CreatorOS channel")
     if expected["youtube_channel_id"] is None:
+        # No channel id on record yet (a Brand Account, or the first connection): the chosen channel must own
+        # the videos CreatorOS already knows for this channel, so picking the wrong channel at Google's
+        # channel chooser cannot link the wrong channel.
+        known = [r["yt_video_id"] for r in conn.execute(
+            "select yt_video_id from publication where channel_id = %s and yt_video_id is not null limit 50",
+            (grant["channel_id"],))]
+        if known:
+            owners = {v.get("snippet", {}).get("channelId") for v in api.get(
+                DATA_API + "videos", {"part": "snippet", "id": ",".join(known)}, token=tok["access_token"]).get("items", [])}
+            owners.discard(None)
+            if not owners:   # none of them visible any more (deleted): nothing to check against; noted
+                audit.append(conn, actor_kind="step", actor_ref="youtube", action="youtube.connect.unverified_channel",
+                             subject=str(grant["channel_id"]), detail={"known_videos": len(known), "chosen": got})
+            elif got not in owners:
+                _revoke_remote(app, tok["refresh_token"])
+                _fail(conn, grant, f"the chosen channel ({got}) does not own this channel's known videos; revoked at Google")
+                raise YouTubeError("that is not this channel: the YouTube channel you picked does not own its videos. "
+                                   "Connect again and pick the right channel")
         taken = conn.execute("select 1 from channel where youtube_channel_id = %s and id <> %s",
                              (got, grant["channel_id"])).fetchone()
         if taken:

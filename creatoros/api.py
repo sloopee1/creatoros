@@ -628,9 +628,23 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
     return app
 
 
+SOURCE_LABEL = {"youtube_api": "time from YouTube", "control_room_slot": "time from the control room schedule",
+                "person": "time typed in by you", None: "publish time unknown"}
+
+
+def pub_last(v):
+    import datetime as _dt
+    return _dt.datetime.fromisoformat(v["last_retrieved"]) if v["last_retrieved"] else None
+
+
 def render_dashboard(conn, me) -> str:
     """The minimum measurement page: plain tables, stale and incomplete data called out."""
     from html import escape as e
+    from zoneinfo import ZoneInfo
+    syd = ZoneInfo("Australia/Sydney")
+
+    def when(t):
+        return t.astimezone(syd).strftime("%-d %b %Y, %-I:%M %p") + " Sydney" if t else "never"
     out = ["<!doctype html><meta charset=utf-8><title>CreatorOS measurement</title>",
            "<style>body{font:14px system-ui;margin:24px;max-width:1100px}table{border-collapse:collapse;margin:8px 0 24px}"
            "td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}.warn{color:#a40}.muted{color:#777}</style>",
@@ -651,7 +665,7 @@ def render_dashboard(conn, me) -> str:
     for ch in auth.channels_for(conn, me["user_id"]):
         g = conn.execute("select status, last_ok_at, last_authorized_at from youtube_grant where channel_id = %s and"
                          " access = 'read' order by created_at desc limit 1", (ch["id"],)).fetchone()
-        conn_txt = "not connected" if g is None else f"{g['status']}, last OK {g['last_ok_at'] or 'never'}"
+        conn_txt = "not connected" if g is None else f"{g['status']}, last OK {when(g['last_ok_at'])}"
         cid = e(str(ch["id"]))
         btns = ""
         if me["role"] == "owner" and (g is None or g["status"] != "active"):
@@ -664,7 +678,7 @@ def render_dashboard(conn, me) -> str:
             last = conn.execute("select status, unavailable, error, created_at from ingest_run where channel_id = %s"
                                 " order by created_at desc limit 1", (ch["id"],)).fetchone()
             if last:
-                out.append(f"<p class=muted>Last fetch {e(str(last['created_at']))}: {e(last['status'])}"
+                out.append(f"<p class=muted>Last fetch {e(when(last['created_at']))}: {e(last['status'])}"
                            f"{' — not available from YouTube: ' + e(', '.join(last['unavailable'])) if last['unavailable'] else ''}"
                            f"{' — ' + e(last['error']) if last['error'] else ''}</p>")
         if not fr:
@@ -682,9 +696,10 @@ def render_dashboard(conn, me) -> str:
             flag = "" if v["complete"] and not v["stale"] else " class=warn"
             out.append(
                 f"<tr><td>{e(v['title'])}<br><span class=muted>{e(v['yt_video_id'])} · {e(pub['method'])}</span></td>"
-                f"<td>{e(str(pub['published_at']))}<br><span class=muted>{e(str(pub['published_at_source']))}</span></td>"
-                f"<td{flag}>{v['days_settled']} of {v['days_expected_settled']}{'' if v['complete'] else ' (incomplete)'}</td>"
-                f"<td{flag}>{e(str(v['last_retrieved'] or 'never'))}{' (stale)' if v['stale'] else ''}</td>"
+                f"<td>{e(when(pub['published_at']))}<br><span class=muted>{e(SOURCE_LABEL.get(pub['published_at_source'], '?'))}</span></td>"
+                + (f"<td class=muted>too recent: YouTube runs 2–3 days behind</td>" if v['days_expected_settled'] == 0 else
+                   f"<td{flag}>{v['days_settled']} of {v['days_expected_settled']}{'' if v['complete'] else ' (incomplete)'}</td>")
+                + f"<td{flag}>{e(when(last_dt) if (last_dt := pub_last(v)) else 'never')}{' (stale)' if v['stale'] else ''}</td>"
                 f"<td>{len(preds)} made, {len(measured)} measured</td>"
                 f"<td>{e(str(auto['created_at'])) if auto else 'none'}</td></tr>")
         out.append("</table>")

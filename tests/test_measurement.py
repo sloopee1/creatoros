@@ -126,7 +126,7 @@ def test_the_token_lifecycle(conn, ws, g, app_g):
         assert audit.verify(conn)[0]
 
 
-@pytest.mark.parametrize("problem", ["extra_scope", "no_refresh_token", "wrong_channel", "bad_code"])
+@pytest.mark.parametrize("problem", ["extra_scope", "no_refresh_token", "wrong_channel", "bad_code", "wrong_brand_channel"])
 def test_bad_connections_are_refused_and_revoked_at_google(conn, ws, g, app_g, problem):
     consent(conn, ws)
     with db.tenant(conn, ws["ws"]):
@@ -138,6 +138,9 @@ def test_bad_connections_are_refused_and_revoked_at_google(conn, ws, g, app_g, p
         g.granted_scope = READ + " https://www.googleapis.com/auth/youtube.upload"
     elif problem == "no_refresh_token":
         g.give_refresh = False
+    elif problem == "wrong_brand_channel":
+        # No channel id on record; the person picks another channel at Google's chooser. EP02 belongs elsewhere.
+        g.owner_of = {EP02: "UC" + "r" * 22, "FrKhLFb9nUM": "UC" + "r" * 22}
     code = "not-a-code" if problem == "bad_code" else g.code()
     with db.tenant(conn, ws["ws"]):
         out = youtube.finish_connect(conn, app_g, state=st, code=code, api=youtube.GoogleAPI(conn, g.client(), pause=0))
@@ -145,7 +148,7 @@ def test_bad_connections_are_refused_and_revoked_at_google(conn, ws, g, app_g, p
     with db.tenant(conn, ws["ws"]):
         assert youtube.live_read_grant(conn, ws["ct"]) is None
         assert conn.execute("select status from youtube_grant").fetchone()["status"] == "error"
-    if problem in ("extra_scope", "wrong_channel"):
+    if problem in ("extra_scope", "wrong_channel", "wrong_brand_channel"):
         assert g.revoked  # the token Google issued was handed back at once
     with pytest.raises(youtube.YouTubeError):
         youtube.read_state(app_g, st and "x" + url[-20:])  # a forged state is refused
