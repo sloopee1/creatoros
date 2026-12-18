@@ -125,3 +125,14 @@ home PC and rented machine): the PC part is ready to run (`PHASE3-TEST.cmd`) but
 - Captions are a soft track, not burned in.
 - Registering an asset through the API needs the local file store (object storage registration is Phase 4 work).
 - Word timings are estimated from letter counts.
+
+## Decisions by Hamdan after the Phase 3 report (19 Dec 2026)
+
+- 09:48 — Production voice: the current ElevenLabs voice (replaces the placeholder). 09:53 — "ElevenLabs until I sort out
+  the open-source" voice. Billing not stated: CreatorOS will use the ElevenLabs plan's prepaid credits only, stopping when
+  they run out, with the monthly cap kept at US$0 for any new charge, until Hamdan sets a budget. ElevenLabs is not cancelled.
+- 09:50–09:53 — Show footage: rights basis "fair dealing: criticism or review" (option 1), modelled on a comparable lore
+  channel (Gemini read of youtube.com/watch?v=xXGJB5lmWC4, unverified). Dialogue clips with original sound are kept.
+  Rules to enforce per video (Phase 4): credit of show title and creator on screen and in the description; limits on
+  clip share of runtime and single-clip length; footage altered (zoom/framing); narration that analyses, not only retells.
+  Remaining accepted risks: Content ID claims, possible strikes, and downloading clips against YouTube's terms.
