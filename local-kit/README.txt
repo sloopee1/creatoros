@@ -1,0 +1,30 @@
+CreatorOS on this PC (Docker Desktop must be open)
+
+ONCE
+ 1. Put the Google client file (client_secret_....json, downloaded in Google Cloud) in this folder.
+ 2. Double-click SETUP.cmd. Type your email. It writes .env with new random secrets.
+    Copy the CREATOROS_TOKEN_KEY line from .env into your password manager.
+ 3. Double-click START.cmd. The first start builds CreatorOS (a few minutes). Two browser tabs open.
+ 4. Tab http://localhost:1411 (Pocket ID, the sign-in service):
+      - create your account with THE SAME email as in step 2, and add a passkey (Windows Hello is fine);
+      - open the OIDC Clients section, add a client named CreatorOS,
+        callback URL http://localhost:8000/auth/callback, save;
+      - keep that page open: it shows the client ID and secret.
+ 5. Double-click SIGNIN-CLIENT.cmd and paste the client ID and secret into that window
+    (into this PC only, never into a chat).
+ 6. Open http://localhost:8000 and sign in with your passkey. You should see Character Trial
+    with its two published episodes.
+
+FIRST CHANNEL CONNECTION
+ 7. Make sure Character Trial's Gmail has 2-step verification on and is a test user in Google Cloud
+    (Google Auth Platform > Audience > Test users).
+ 8. On the page, click "I have done the security checklist".
+ 9. Click "Connect YouTube (read-only)" under Character Trial, pick that channel's Gmail,
+    then Advanced > Go to CreatorOS, approve the two read-only permissions.
+10. Click "Fetch now". Then tell Claude it is done.
+
+EVERY DAY USE
+ START.cmd starts it, STOP.cmd stops it (data is kept). It measures only while it runs.
+ In Testing mode Google ends each channel connection after 7 days: click Connect again.
+
+Everything listens on this PC only (127.0.0.1). Nothing here can upload to or change YouTube.

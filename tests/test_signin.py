@@ -277,3 +277,32 @@ def test_a_revoked_member_cannot_sign_in(client, idp, conn, two_workspaces):
         conn.execute("update membership set revoked_at = now() where user_id = %s", (a["owner"],))
     client.cookies.clear()
     assert sign_in(client, idp).status_code == 401
+
+
+def test_the_server_can_reach_the_provider_by_an_internal_address(dsn, idp, conn, two_workspaces):
+    """In Docker the browser uses http://localhost:1411 but the server must use http://id:1411."""
+    a = two_workspaces[0]
+    seen = []
+
+    def internal_only(req):
+        seen.append(req.url.host)
+        if req.url.host != "id.internal":
+            return httpx.Response(502)
+        return idp.handler(req)
+    prov = auth.Provider(ISSUER, CLIENT, "client-secret", "http://testserver/auth/callback",
+                         http=httpx.Client(transport=httpx.MockTransport(internal_only)),
+                         internal_url="https://id.internal", trust_email=True)
+    idp.email, idp.email_verified = a["email"], False      # a self-hosted provider that does not mark emails verified
+    app = api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False)
+    with TestClient(app, follow_redirects=False) as c:
+        r = c.get("/auth/login")
+        assert r.headers["location"].startswith(ISSUER + "/authorize")   # the browser still goes to the public address
+        code, state = idp.approve(r.headers["location"])
+        assert c.get("/auth/callback", params={"code": code, "state": state}).status_code == 303
+        assert c.get("/api/v1/me").json()["user_id"] == str(a["owner"])
+    assert set(seen) == {"id.internal"}
+
+
+def test_unverified_emails_are_not_trusted_unless_the_provider_is_ours(client, idp, two_workspaces):
+    idp.email, idp.email_verified = two_workspaces[0]["email"], False
+    assert sign_in(client, idp).status_code == 401

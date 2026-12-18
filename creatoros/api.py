@@ -102,10 +102,12 @@ class Failed(BaseModel):
 
 
 def provider_from_env() -> auth.Provider | None:
-    if not os.environ.get("CREATOROS_OIDC_ISSUER"):
-        return None
+    if not (os.environ.get("CREATOROS_OIDC_ISSUER") and os.environ.get("CREATOROS_OIDC_CLIENT_ID")):
+        return None   # sign-in answers "not configured" until the provider's client exists
     return auth.Provider(os.environ["CREATOROS_OIDC_ISSUER"], os.environ["CREATOROS_OIDC_CLIENT_ID"],
-                         os.environ["CREATOROS_OIDC_CLIENT_SECRET"], os.environ["CREATOROS_OIDC_REDIRECT_URI"])
+                         os.environ["CREATOROS_OIDC_CLIENT_SECRET"], os.environ["CREATOROS_OIDC_REDIRECT_URI"],
+                         internal_url=os.environ.get("CREATOROS_OIDC_INTERNAL_URL") or None,
+                         trust_email=os.environ.get("CREATOROS_OIDC_TRUST_EMAIL") == "1")
 
 
 def create_app(dsn: str | None = None, store=None, provider: auth.Provider | None = None,
@@ -232,6 +234,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
                 raise auth.SignInError(f"the provider did not sign you in ({error or 'no code'})")
             st = auth.unpack_login(session_secret, cos_login, state)
             claims = provider.exchange(code, st["verifier"], st["nonce"])
+            if provider.trust_email and claims.get("email"):
+                claims = {**claims, "email_verified": True}
             with db.connect(dsn) as conn:
                 pick = auth.choose_workspace(conn, claims, st["ws"])
                 with db.tenant(conn, pick["workspace_id"]):
@@ -355,7 +359,7 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         return out
 
     # -- Phase 2: YouTube read connections and measurement ------------------------------
-    if google is None and os.environ.get("CREATOROS_GOOGLE_CLIENT_ID"):
+    if google is None and os.environ.get("CREATOROS_GOOGLE_CLIENT_ID") and os.environ.get("CREATOROS_GOOGLE_CLIENT_SECRET"):
         google = youtube.OAuthApp.from_env(google_http)
 
     def _need(me, role):
@@ -595,6 +599,23 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
                                                "derived": {s["derived_kind"]: s["derived_value"]} if s["derived_kind"] else {}}
                                               for s in stats]}
 
+    @app.get("/")
+    def home():
+        return RedirectResponse("/measure", status_code=303)
+
+    @app.post("/api/v1/measure/channels/{channel_id}/refresh", dependencies=[Depends(same_site_post)])
+    def refresh_now(channel_id: str, p=Depends(person, scope="function")):
+        """Fetch now instead of waiting for the schedule: analytics, then this hour's launch snapshot."""
+        conn, me = p
+        _need(me, "editor")
+        _channel(conn, me, channel_id)
+        if google is None:
+            raise HTTPException(503, "Google sign-in is not configured")
+        a = analytics.ingest_channel(conn, google, _gapi(conn), channel_id, actor=str(me["user_id"]))
+        s_ = launch.snapshot(conn, google, _gapi(conn), channel_id)
+        return {"analytics": {k: (str(v) if k == "run_id" else v) for k, v in a.items()},
+                "snapshot": {k: (str(v) if k == "run_id" else v) for k, v in s_.items()}}
+
     @app.get("/measure", response_class=HTMLResponse)
     def dashboard(p=Depends(person, scope="function")):
         conn, me = p
@@ -613,14 +634,39 @@ def render_dashboard(conn, me) -> str:
     out = ["<!doctype html><meta charset=utf-8><title>CreatorOS measurement</title>",
            "<style>body{font:14px system-ui;margin:24px;max-width:1100px}table{border-collapse:collapse;margin:8px 0 24px}"
            "td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}.warn{color:#a40}.muted{color:#777}</style>",
+           "<script>async function act(url, body, go){const r=await fetch(url,{method:'POST',headers:{'X-Requested-With':"
+           "'CreatorOS','Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));"
+           "if(go&&j.consent_url){location=j.consent_url;return}alert(r.ok?'Done':'Refused: '+(j.detail||r.status));"
+           "if(r.ok)location.reload()}</script>",
            "<h1>Measurement</h1>",
            f"<p class=muted>{e(ledger.DISCLOSURE)} Days are Pacific time; the last 3 days are provisional.</p>"]
+    if me["role"] == "owner":
+        c = conn.execute("select kind from consent_record where action_class = 'youtube.connect.read'"
+                         " order by created_at desc limit 1").fetchone()
+        if c is None or c["kind"] != "grant":
+            out.append("<p><b>Channel connections are locked</b> until you confirm the account security checklist is done"
+                       " for every channel's Gmail (2-step verification on each). <button onclick=\"if(confirm("
+                       "'Is the security checklist done for every channel Gmail?'))act('/api/v1/consents/youtube-read',"
+                       "{security_checklist_done:true})\">I have done the security checklist</button></p>")
     for ch in auth.channels_for(conn, me["user_id"]):
         g = conn.execute("select status, last_ok_at, last_authorized_at from youtube_grant where channel_id = %s and"
                          " access = 'read' order by created_at desc limit 1", (ch["id"],)).fetchone()
         conn_txt = "not connected" if g is None else f"{g['status']}, last OK {g['last_ok_at'] or 'never'}"
-        out.append(f"<h2>{e(ch['name'])}</h2><p>YouTube read connection: <b>{e(str(conn_txt))}</b></p>")
+        cid = e(str(ch["id"]))
+        btns = ""
+        if me["role"] == "owner" and (g is None or g["status"] != "active"):
+            btns += f" <button onclick=\"act('/api/v1/channels/{cid}/youtube/connect',{{}},true)\">Connect YouTube (read-only)</button>"
+        if g is not None and g["status"] == "active":
+            btns += f" <button onclick=\"act('/api/v1/measure/channels/{cid}/refresh')\">Fetch now</button>"
+        out.append(f"<h2>{e(ch['name'])}</h2><p>YouTube read connection: <b>{e(str(conn_txt))}</b>{btns}</p>")
         fr = analytics.freshness(conn, ch["id"])["videos"]
+        if g is not None and g["status"] == "active":
+            last = conn.execute("select status, unavailable, error, created_at from ingest_run where channel_id = %s"
+                                " order by created_at desc limit 1", (ch["id"],)).fetchone()
+            if last:
+                out.append(f"<p class=muted>Last fetch {e(str(last['created_at']))}: {e(last['status'])}"
+                           f"{' — not available from YouTube: ' + e(', '.join(last['unavailable'])) if last['unavailable'] else ''}"
+                           f"{' — ' + e(last['error']) if last['error'] else ''}</p>")
         if not fr:
             out.append("<p class=muted>No published videos recorded.</p>")
             continue
@@ -653,6 +699,7 @@ def render_dashboard(conn, me) -> str:
             out.append(f"<tr><td>{e(c['label'])}</td><td>{n_obs}</td><td>{len(stats)}"
                        f"{' (oldest ' + e(str(oldest)) + ')' if oldest else ''}</td></tr>")
         out.append("</table>")
+    out.append("<p><button onclick=\"act('/auth/logout').then(()=>location='/auth/login')\">Sign out</button></p>")
     return "".join(out)
 
 

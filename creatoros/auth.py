@@ -62,6 +62,8 @@ class Provider:
     client_secret: str
     redirect_uri: str
     http: httpx.Client | None = None
+    internal_url: str | None = None   # how the server reaches the provider when the browser's address won't do (Docker)
+    trust_email: bool = False         # a self-hosted provider whose accounts the owner creates: its emails count as verified
 
     def __post_init__(self):
         self.http = self.http or httpx.Client(timeout=10)
@@ -70,9 +72,14 @@ class Provider:
 
     def meta(self) -> dict:
         if self._meta is None:
-            m = self.http.get(self.issuer.rstrip("/") + "/.well-known/openid-configuration").raise_for_status().json()
+            base = (self.internal_url or self.issuer).rstrip("/")
+            m = self.http.get(base + "/.well-known/openid-configuration").raise_for_status().json()
             if m.get("issuer") != self.issuer:
                 raise SignInError("provider metadata names a different issuer")
+            if self.internal_url:   # server-to-server calls go the internal way; the browser keeps the public address
+                for k in ("token_endpoint", "jwks_uri"):
+                    if m.get(k, "").startswith(self.issuer.rstrip("/")):
+                        m[k] = base + m[k][len(self.issuer.rstrip("/")):]
             self._meta = m
         return self._meta
 

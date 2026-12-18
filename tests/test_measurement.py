@@ -690,3 +690,45 @@ def test_the_owner_records_and_withdraws_consent_through_the_api(conn, dsn, ws, 
         assert out.status_code == 200 and out.json()["youtube_channel_id"] == g.channel
         assert c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True, "grant": False}).status_code == 200
         assert c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).status_code == 403
+
+
+def test_first_start_on_a_pc_creates_the_workspace_once(dsn):
+    import psycopg as _pg
+    from creatoros import local
+    from creatoros.db.migrate import migrate
+    from tests.conftest import ADMIN_DSN
+    name = f"creatoros_local_{uuid.uuid4().hex[:6]}"
+    with _pg.connect(ADMIN_DSN, autocommit=True) as a:
+        a.execute(f'create database "{name}"')
+    d = ADMIN_DSN.rpartition("/")[0] + "/" + name
+    try:
+        migrate(d)
+        first = local.bootstrap(d, "owner@example.test", str(SNAPSHOT))
+        assert "created workspace" in first and "2 published videos" in first
+        assert "nothing to do" in local.bootstrap(d, "owner@example.test", str(SNAPSHOT))
+    finally:
+        with _pg.connect(ADMIN_DSN, autocommit=True) as a:
+            a.execute(f'drop database "{name}" with (force)')
+
+
+def test_the_dashboard_offers_consent_connect_and_fetch(conn, dsn, ws, g, app_g):
+    idp = FakeIdP()
+    idp.email = ws["email"]
+    prov = auth.Provider(ISSUER, CLIENT, "x", "http://testserver/auth/callback",
+                         http=httpx.Client(transport=httpx.MockTransport(idp.handler)))
+    h = {"X-Requested-With": "CreatorOS"}
+    with TestClient(api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False, google=app_g,
+                                   google_http=g.client()), follow_redirects=False) as c:
+        sign_in(c, idp)
+        assert c.get("/").headers["location"] == "/measure"
+        page = c.get("/measure").text
+        assert "I have done the security checklist" in page and "Connect YouTube (read-only)" in page
+        c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True})
+        url = c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).json()["consent_url"]
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+        c.get("/youtube/callback", params={"state": q["state"], "code": g.code()})
+        _seed(g, youtube.today_pt())
+        out = c.post(f"/api/v1/measure/channels/{ws['ct']}/refresh", headers=h).json()
+        assert out["analytics"]["status"] == "done" and out["snapshot"]["status"] == "done"
+        page = c.get("/measure").text
+        assert "Fetch now" in page and "Last fetch" in page and "security checklist" not in page
