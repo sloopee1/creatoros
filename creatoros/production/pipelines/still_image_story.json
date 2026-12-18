@@ -1,0 +1,141 @@
+{
+  "name": "still_image_story",
+  "version": 1,
+  "description": "Narration over registered still images (own, licensed or public domain) with slow camera moves, plus title cards and on-screen text.",
+  "inputs": {
+    "script": "script",
+    "manifest": "asset_manifest"
+  },
+  "params": {
+    "fps": 24,
+    "width": 1280,
+    "height": 720,
+    "voice_provider": "placeholder_espeak",
+    "captions": true
+  },
+  "treatments": [
+    "still_image",
+    "stock_image",
+    "title_card",
+    "text_on_screen",
+    "chart"
+  ],
+  "profile": {
+    "formats": [
+      "story",
+      "explainer"
+    ],
+    "needs_footage": false,
+    "needs_images": true,
+    "rights_risk": "low",
+    "quality_note": "Only as good as the registered images; each needs a verified rights record"
+  },
+  "nodes": [
+    {
+      "id": "parse",
+      "step": "script.parse",
+      "in": {
+        "script": "input.script"
+      },
+      "config": {
+        "default_narration": "still_image"
+      }
+    },
+    {
+      "id": "voice",
+      "step": "narration.line",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "narration_items"
+      },
+      "config": {
+        "provider": {
+          "param": "voice_provider"
+        }
+      }
+    },
+    {
+      "id": "timing",
+      "step": "narration.collect",
+      "in": {
+        "beats": "parse.beats",
+        "lines": "voice.audio"
+      }
+    },
+    {
+      "id": "timeline",
+      "step": "timeline.build",
+      "in": {
+        "beats": "parse.beats",
+        "timing": "timing.timing",
+        "manifest": "input.manifest"
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "captions": {
+          "param": "captions"
+        }
+      }
+    },
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "timeline.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "timeline.plan"
+      }
+    },
+    {
+      "id": "captions",
+      "step": "captions.make",
+      "in": {
+        "plan": "timeline.plan",
+        "timing": "timing.timing"
+      },
+      "when": {
+        "param": "captions",
+        "equals": true
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "timeline.plan",
+        "segments": "render.video",
+        "mix": "mix.mix",
+        "captions": "captions.captions"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "timeline.plan",
+        "captions": "captions.captions"
+      }
+    }
+  ]
+}

@@ -620,13 +620,17 @@ def test_the_recommender_explains_itself_and_labels_its_numbers(conn, env):
     with db.tenant(conn, env["ws"]):
         r = __import__("creatoros.production.recommend", fromlist=["x"]).recommend(conn, {"format": "explainer"})
         assert r["recommended"].startswith("narrated_documentary") and "rights risk low" in r["why"]
-        assert all(o["time"]["work_minutes_estimate"] is None and "not measured" in o["time"]["basis"] for o in r["options"])
+        assert all(o["time"]["kind"] == "estimate, not measured" and "no finished production yet" in o["time"]["basis"]
+                   for o in r["options"])
     produce(conn, env, "doc")
     with db.tenant(conn, env["ws"]):
         r = __import__("creatoros.production.recommend", fromlist=["x"]).recommend(conn, {"format": "commentary",
                                                                                          "rights_risk_tolerance": "high"})
         doc = next(o for o in r["options"] if o["pipeline"].startswith("narrated"))
-        assert doc["time"]["work_minutes_estimate"] > 0 and doc["time"]["basis"].startswith("estimate:")
+        assert doc["time"]["work_minutes"] > 0 and doc["time"]["kind"] == "estimate from measurements"
+        assert "measured over 1 production" in doc["time"]["basis"]
+        clip = next(o for o in r["options"] if o["pipeline"].startswith("clip"))
+        assert clip["time"]["kind"] == "estimate, not measured"
         assert r["recommended"].startswith("clip_commentary")
 
 

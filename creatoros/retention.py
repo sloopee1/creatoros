@@ -51,6 +51,10 @@ def run(conn, workspace_id, *, actor: str = "retention", _crash_after: int | Non
         _batches(conn, workspace_id, "competitor_stat",
                  "delete from competitor_stat where id in (select id from competitor_stat where expires_at <= now()"
                  " limit %s)", counts, crash_after=_crash_after)
+        # 2b. Planning evidence that quoted a competitor figure leaves with that figure.
+        _batches(conn, workspace_id, "evidence_competitor_stat",
+                 "delete from evidence where id in (select id from evidence where retention = 'competitor_stat_29d'"
+                 " and expires_at <= now() limit %s)", counts)
         # 3. Own-channel public data read with an API key in Phase 1's import.
         with db.tenant(conn, workspace_id):
             counts["imported_youtube_api"] = importer.purge_stale_youtube(conn, days=29)
@@ -99,6 +103,7 @@ def verify(conn, workspace_id) -> dict:
         r = conn.execute(
             "select (select count(*) from competitor_stat where expires_at <= now()) as stale_stats,"
             " (select count(*) from competitor_derived where expires_at <= now()) as stale_derived,"
+            " (select count(*) from evidence where retention = 'competitor_stat_29d' and expires_at <= now()) as stale_evidence,"
             " (select count(*) from competitor_derived d where not exists (select 1 from competitor_stat s where"
             "  s.id = d.competitor_stat_id)) as orphans,"
             " (select count(*) from video where source = 'youtube_api' and fetched_at < now() - interval '29 days')"

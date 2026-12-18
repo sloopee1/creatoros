@@ -1,0 +1,171 @@
+{
+  "name": "generated_hybrid",
+  "version": 1,
+  "description": "Narrated documentary whose pictures come from a paid image-generation service. Needs a budget: refused while the monthly cap is US$0.",
+  "inputs": {
+    "script": "script",
+    "research": "research",
+    "manifest": "asset_manifest"
+  },
+  "params": {
+    "fps": 24,
+    "width": 1280,
+    "height": 720,
+    "voice_provider": "placeholder_espeak",
+    "visual_provider": "paid_image_api",
+    "captions": true
+  },
+  "treatments": [
+    "generated_image",
+    "chart",
+    "title_card",
+    "text_on_screen",
+    "still_image",
+    "stock_image"
+  ],
+  "nodes": [
+    {
+      "id": "parse",
+      "step": "script.parse",
+      "in": {
+        "script": "input.script"
+      },
+      "config": {
+        "default_narration": "generated_image"
+      }
+    },
+    {
+      "id": "sources",
+      "step": "research.check",
+      "in": {
+        "beats": "parse.beats",
+        "research": "input.research"
+      }
+    },
+    {
+      "id": "voice",
+      "step": "narration.line",
+      "in": {
+        "beats": "sources.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "narration_items"
+      },
+      "config": {
+        "provider": {
+          "param": "voice_provider"
+        }
+      }
+    },
+    {
+      "id": "timing",
+      "step": "narration.collect",
+      "in": {
+        "beats": "sources.beats",
+        "lines": "voice.audio"
+      }
+    },
+    {
+      "id": "visuals",
+      "step": "visual.generate",
+      "in": {
+        "beats": "sources.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "generated_image"
+        }
+      },
+      "config": {
+        "provider": {
+          "param": "visual_provider"
+        }
+      }
+    },
+    {
+      "id": "timeline",
+      "step": "timeline.build",
+      "in": {
+        "beats": "sources.beats",
+        "timing": "timing.timing",
+        "manifest": "input.manifest",
+        "visuals": "visuals.image"
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "captions": {
+          "param": "captions"
+        }
+      }
+    },
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "timeline.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "timeline.plan"
+      }
+    },
+    {
+      "id": "captions",
+      "step": "captions.make",
+      "in": {
+        "plan": "timeline.plan",
+        "timing": "timing.timing"
+      },
+      "when": {
+        "param": "captions",
+        "equals": true
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "timeline.plan",
+        "segments": "render.video",
+        "mix": "mix.mix",
+        "captions": "captions.captions"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "timeline.plan",
+        "captions": "captions.captions"
+      }
+    }
+  ],
+  "profile": {
+    "formats": [
+      "explainer",
+      "story"
+    ],
+    "needs_footage": false,
+    "rights_risk": "low",
+    "quality_note": "Generated pictures; depends on a paid provider"
+  }
+}

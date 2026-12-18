@@ -302,7 +302,7 @@ const r=await fetch(location.pathname.replace('/review/','/api/v1/productions/')
 alert(r.ok?'Saved':'Refused: '+r.status);if(r.ok)location.reload()}}
 </script>{body}"""
 
-COLOURS = {"footage": "#486", "bite": "#a43", "title_card": "#444", "text_on_screen": "#666", "generated_image": "#358",
+COLOURS = {"footage": "#486", "bite": "#1f7fa6", "title_card": "#444", "text_on_screen": "#666", "generated_image": "#358",
            "still_image": "#538", "stock_image": "#835", "chart": "#a70"}
 
 
