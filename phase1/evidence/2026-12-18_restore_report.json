@@ -1,15 +1,15 @@
 {
  "date": "2026-12-18",
- "source": "postgresql://postgres@127.0.0.1:5433/creatoros_evidence_src",
- "restored_to": "postgresql://postgres@127.0.0.1:5434/creatoros_evidence_restored",
- "separate_server": "port 5434, fresh initdb, no CreatorOS before",
+ "schema": "migrations 0001-0008",
+ "source": "local server port 5433",
+ "restored_to": "separate server port 5434 (fresh initdb, never had CreatorOS)",
  "backup_files": [
   "app.dump",
   "config.json",
-  "files/ws/a8812e02-6e64-4e6c-85d6-6f8eea2b352f/0e/0ec765b18b3c86e24194e3081a1ae208982af2d2bed6f9a6b87a4f691a06fa68"
+  "files/ws/d344f028-6f1c-455b-bed9-4dba8617cb5d/66/663bd7d1eded6232d80dea4777a02c2f72d8425c39b0b3ec38963b5f9cab48ad"
  ],
- "tables": 32,
- "rows": 124,
+ "tables": 35,
+ "rows": 131,
  "checks": {
   "row_counts_match": true,
   "per_workspace_counts_match": true,
@@ -22,15 +22,20 @@
  },
  "ok": true,
  "row_counts": {
-  "audit_log": 3,
+  "api_token": 1,
+  "audit_log": 4,
+  "budget": 1,
   "channel": 4,
+  "event": 1,
   "import_change": 47,
   "import_run": 1,
   "imported_record": 5,
   "membership": 2,
+  "notification": 1,
   "policy_rule": 12,
-  "schema_migration": 7,
+  "schema_migration": 8,
   "stored_file": 1,
+  "task": 1,
   "user_account": 2,
   "video": 38,
   "workspace": 2
