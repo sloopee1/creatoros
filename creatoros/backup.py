@@ -78,6 +78,27 @@ def _facts(conn) -> dict:
     return {"tables": tables, "per_workspace": per_ws, "audit_heads": heads, "files": files, "migrations": migrations}
 
 
+def _pg_tool(name: str, dsn: str) -> str:
+    """pg_dump / pg_restore of the same major version as the server. A newer client writes settings an
+    older server rejects (for example transaction_timeout, new in 17), so the versions must match."""
+    with db.admin_connect(dsn) as c:
+        major = int(c.execute("show server_version_num").fetchone()["server_version_num"]) // 10000
+    for d in (f"/usr/lib/postgresql/{major}/bin", f"/usr/pgsql-{major}/bin", f"C:/Program Files/PostgreSQL/{major}/bin"):
+        p = pathlib.Path(d) / name
+        if p.exists() or p.with_suffix(".exe").exists():
+            return str(p)
+    out = subprocess.run([name, "--version"], capture_output=True, text=True).stdout
+    if f" {major}." not in out:
+        raise BackupError(f"{name} for Postgres {major} not found (found: {out.strip()}); install the matching client")
+    return name
+
+
+def _run(cmd: list[str]) -> None:
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise BackupError(f"{pathlib.Path(cmd[0]).name} failed: {r.stderr.strip()[-800:]}")
+
+
 def _dbos_dsn(dsn: str) -> str:
     base, _, name = dsn.rpartition("/")
     name, q, rest = name.partition("?")
@@ -102,12 +123,11 @@ def backup(dsn: str, files_dir: str | None, out_dir: str | os.PathLike) -> pathl
         snapshot = conn.execute("select pg_export_snapshot() as s").fetchone()["s"]
         facts = _facts(conn)
         # The dump reads the very snapshot the counts were taken from, while this transaction holds it.
-        subprocess.run(["pg_dump", "--format=custom", f"--snapshot={snapshot}", f"--file={dest / 'app.dump'}", dsn],
-                       check=True, capture_output=True)
+        _run([_pg_tool("pg_dump", dsn), "--format=custom", f"--snapshot={snapshot}", f"--file={dest / 'app.dump'}", dsn])
         conn.rollback()
     dbos = _dbos_dsn(dsn)
     if _db_exists(dbos):
-        subprocess.run(["pg_dump", "--format=custom", f"--file={dest / 'dbos.dump'}", dbos], check=True, capture_output=True)
+        _run([_pg_tool("pg_dump", dsn), "--format=custom", f"--file={dest / 'dbos.dump'}", dbos])
     missing = []
     for f in facts["files"]:
         if f["backend"] != "local":
@@ -146,7 +166,9 @@ def verify_backup(path) -> dict:
         raise BackupError(f"backup damaged: changed or missing {bad[:5]}, unexpected {extra[:5]}")
     for dump in ("app.dump", "dbos.dump"):
         if (path / dump).exists():
-            subprocess.run(["pg_restore", "--list", str(path / dump)], check=True, capture_output=True)
+            r = subprocess.run(["pg_restore", "--list", str(path / dump)], capture_output=True)
+            if r.returncode != 0:
+                raise BackupError(f"{dump} is not a readable dump")
     return manifest
 
 
@@ -165,11 +187,10 @@ def restore(path, admin_dsn: str, new_db: str, files_dir: str | None) -> dict:
         admin.execute(f'create database "{new_db}"')
         if (path / "dbos.dump").exists():
             admin.execute(f'create database "{new_db}_dbos"')
-    subprocess.run(["pg_restore", "--exit-on-error", "--no-owner", f"--dbname={target}", str(path / "app.dump")],
-                   check=True, capture_output=True)
+    restore_tool = _pg_tool("pg_restore", admin_dsn)
+    _run([restore_tool, "--exit-on-error", "--no-owner", f"--dbname={target}", str(path / "app.dump")])
     if (path / "dbos.dump").exists():
-        subprocess.run(["pg_restore", "--exit-on-error", "--no-owner", f"--dbname={target}_dbos",
-                        str(path / "dbos.dump")], check=True, capture_output=True)
+        _run([restore_tool, "--exit-on-error", "--no-owner", f"--dbname={target}_dbos", str(path / "dbos.dump")])
     if files_dir:
         for f in (path / "files").rglob("*"):
             if f.is_file():
