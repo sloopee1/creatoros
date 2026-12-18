@@ -1,0 +1,37 @@
+MISSED P1 publish connection allowed
+CAUGHT P2 read grant without consent
+CAUGHT P3 extra scopes accepted
+CAUGHT P4 wrong channel accepted
+CAUGHT P5 tokens not bound to their row
+CAUGHT P6 lost grant not flagged
+CAUGHT P7 repeat ingest duplicates (no conflict key)
+CAUGHT P8 corrections not kept
+CAUGHT P9 missing metric stored as zero
+CAUGHT P10 provisional days treated as settled
+CAUGHT P11 quota exhaustion ignored
+CAUGHT P12 missed hours interpolated into comparisons
+CAUGHT P13 predictions allowed after publication
+MISSED P14 prediction clock trusted from caller
+CAUGHT P15 autopsy claims without evidence
+CAUGHT C1 expired competitor stats still readable
+CAUGHT C2 retention skips competitor stats
+MISSED C3 derived figures outlive their source
+CAUGHT C4 figures allowed in observations
+MISSED C5 retention deletes own-channel analytics
+CAUGHT C6 revoked channel data kept
+MISSED C7 retention verification always passes
+MISSED X1 other workspaces' publications visible
+17/23 caught
+CAUGHT P1 publish connection allowed
+CAUGHT P10 provisional days treated as settled
+CAUGHT P11 quota exhaustion ignored
+CAUGHT P12 missed hours interpolated into comparisons
+CAUGHT P13 predictions allowed after publication
+CAUGHT P14 prediction clock trusted from caller
+CAUGHT P15 autopsy claims without evidence
+CAUGHT C3 derived figures outlive their source
+MISSED C5 retention deletes own-channel analytics
+CAUGHT C7 retention verification always passes
+CAUGHT X1 other workspaces' publications visible
+10/11 caught
+Summary after follow-up tests: 22 of 23 caught. C5 is an equivalent mutant: only revoke() wipes the tokens of a once-active grant, so 'status = revoked' and 'tokens wiped + was authorized' select the same rows; removing either leaves the other in force.

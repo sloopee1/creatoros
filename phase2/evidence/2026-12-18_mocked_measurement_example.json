@@ -1,0 +1,337 @@
+{
+ "label": "MOCKED: run against the stand-in Google in tests/fake_google.py, not the real YouTube APIs",
+ "ep02_publication_record": {
+  "method": "manual",
+  "source": "control_room",
+  "published_at": "2026-12-16 02:00:00+11:00",
+  "published_at_source": "control_room_slot",
+  "title": "Joey Quinn Was Right About Dexter All Along"
+ },
+ "prediction_vs_actual": [
+  {
+   "prediction_id": "6378f867-0f1b-4154-92c5-94a2fc02c689",
+   "metric": "averageViewDuration",
+   "horizon_hours": 168,
+   "kind": "rule",
+   "predicted": 167.53246753246754,
+   "low": 156.52173913043478,
+   "high": 180.0,
+   "range_basis": "lowest and highest of 4 earlier videos; not a probability interval",
+   "made_at": "2026-12-18T16:55:54.555423+11:00",
+   "made_after_publication": false,
+   "actual": 720.0,
+   "status": "measured",
+   "error": 552.4675324675325,
+   "ratio": 4.297674418604651,
+   "within_range": false
+  },
+  {
+   "prediction_id": "30f73ef3-f2cf-41c2-ae0e-c9e910d17f4f",
+   "metric": "estimatedMinutesWatched",
+   "horizon_hours": 168,
+   "kind": "rule",
+   "predicted": 420.0,
+   "low": 420.0,
+   "high": 420.0,
+   "range_basis": "lowest and highest of 4 earlier videos; not a probability interval",
+   "made_at": "2026-12-18T16:55:54.555423+11:00",
+   "made_after_publication": false,
+   "actual": 420.0,
+   "status": "measured",
+   "error": 0.0,
+   "ratio": 1.0,
+   "within_range": true
+  },
+  {
+   "prediction_id": "1a6465ef-a71d-43c9-9a75-b29efc432dca",
+   "metric": "videoThumbnailImpressions",
+   "horizon_hours": 168,
+   "kind": "rule",
+   "predicted": 2800.0,
+   "low": 2800.0,
+   "high": 2800.0,
+   "range_basis": "lowest and highest of 4 earlier videos; not a probability interval",
+   "made_at": "2026-12-18T16:55:54.555423+11:00",
+   "made_after_publication": false,
+   "actual": 2800.0,
+   "status": "measured",
+   "error": 0.0,
+   "ratio": 1.0,
+   "within_range": true
+  },
+  {
+   "prediction_id": "6cd7665f-09fa-45f1-b5c5-7ac92d96210d",
+   "metric": "videoThumbnailImpressionsClickRate",
+   "horizon_hours": 168,
+   "kind": "rule",
+   "predicted": 0.051500000000000004,
+   "low": 0.05,
+   "high": 0.05300000000000001,
+   "range_basis": "lowest and highest of 4 earlier videos; not a probability interval",
+   "made_at": "2026-12-18T16:55:54.555423+11:00",
+   "made_after_publication": false,
+   "actual": 0.02,
+   "status": "measured",
+   "error": -0.0315,
+   "ratio": 0.3883495145631068,
+   "within_range": false
+  },
+  {
+   "prediction_id": "a19f6b2b-31cf-4047-bfae-2d55889e618a",
+   "metric": "views",
+   "horizon_hours": 48,
+   "kind": "rule",
+   "predicted": 104.5,
+   "low": 100.0,
+   "high": 106.0,
+   "range_basis": "lowest and highest of 4 earlier videos; not a probability interval",
+   "made_at": "2026-12-18T16:55:54.555423+11:00",
+   "made_after_publication": false,
+   "actual": 12.0,
+   "status": "measured",
+   "error": -92.5,
+   "ratio": 0.11483253588516747,
+   "within_range": false
+  },
+  {
+   "prediction_id": "e422abe5-1d1d-48aa-9cb0-6a147f477c4e",
+   "metric": "views",
+   "horizon_hours": 168,
+   "kind": "rule",
+   "predicted": null,
+   "low": null,
+   "high": null,
+   "range_basis": null,
+   "made_at": "2026-12-18T16:55:54.555423+11:00",
+   "made_after_publication": false,
+   "actual": null,
+   "status": "no prediction (unknown)"
+  }
+ ],
+ "autopsy": {
+  "autopsy_id": "15a7b363-adc4-4a5d-8f12-c1f929bba542",
+  "publication_id": "9e5cf24f-91bf-4c74-b16a-b10da45db8be",
+  "title": "history 4",
+  "rule_version": "autopsy-rules@1",
+  "findings": [
+   {
+    "topic": "prediction",
+    "strength": "measured",
+    "claim": "averageViewDuration at 168 h: predicted 167.5, actual 720 (outside the predicted range).",
+    "evidence": [
+     {
+      "metric": "averageViewDuration",
+      "value": 720.0,
+      "period": "first 168 h",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "prediction_id": "6378f867-0f1b-4154-92c5-94a2fc02c689",
+      "made_at": "2026-12-18T16:55:54.555423+11:00",
+      "kind": "rule"
+     }
+    ]
+   },
+   {
+    "topic": "prediction",
+    "strength": "measured",
+    "claim": "estimatedMinutesWatched at 168 h: predicted 420, actual 420 (inside the predicted range).",
+    "evidence": [
+     {
+      "metric": "estimatedMinutesWatched",
+      "value": 420.0,
+      "period": "first 168 h",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "prediction_id": "30f73ef3-f2cf-41c2-ae0e-c9e910d17f4f",
+      "made_at": "2026-12-18T16:55:54.555423+11:00",
+      "kind": "rule"
+     }
+    ]
+   },
+   {
+    "topic": "prediction",
+    "strength": "measured",
+    "claim": "videoThumbnailImpressions at 168 h: predicted 2800, actual 2800 (inside the predicted range).",
+    "evidence": [
+     {
+      "metric": "videoThumbnailImpressions",
+      "value": 2800.0,
+      "period": "first 168 h",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "prediction_id": "1a6465ef-a71d-43c9-9a75-b29efc432dca",
+      "made_at": "2026-12-18T16:55:54.555423+11:00",
+      "kind": "rule"
+     }
+    ]
+   },
+   {
+    "topic": "prediction",
+    "strength": "measured",
+    "claim": "videoThumbnailImpressionsClickRate at 168 h: predicted 0.0515, actual 0.02 (outside the predicted range).",
+    "evidence": [
+     {
+      "metric": "videoThumbnailImpressionsClickRate",
+      "value": 0.02,
+      "period": "first 168 h",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "prediction_id": "6cd7665f-09fa-45f1-b5c5-7ac92d96210d",
+      "made_at": "2026-12-18T16:55:54.555423+11:00",
+      "kind": "rule"
+     }
+    ]
+   },
+   {
+    "topic": "prediction",
+    "strength": "measured",
+    "claim": "views at 48 h: predicted 104.5, actual 12 (outside the predicted range).",
+    "evidence": [
+     {
+      "metric": "views",
+      "value": 12.0,
+      "period": "first 48 h",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "prediction_id": "a19f6b2b-31cf-4047-bfae-2d55889e618a",
+      "made_at": "2026-12-18T16:55:54.555423+11:00",
+      "kind": "rule"
+     }
+    ]
+   },
+   {
+    "topic": "launch",
+    "strength": "comparison",
+    "claim": "Launch was weak for this channel: 12 views at 48 h against a median of 104 over 4 earlier videos.",
+    "evidence": [
+     {
+      "metric": "views",
+      "value": 12.0,
+      "period": "first 48 h",
+      "source": "hourly snapshot"
+     },
+     {
+      "channel_median": 104.5,
+      "videos": 4,
+      "calculated_by": "CreatorOS"
+     }
+    ]
+   },
+   {
+    "topic": "ctr",
+    "strength": "likely (correlation)",
+    "claim": "Click-through rate 2.00% was well below this channel's usual 5.15%: a likely limit on views. This is a correlation; the packaging is the usual suspect, but not proven.",
+    "evidence": [
+     {
+      "metric": "videoThumbnailImpressionsClickRate",
+      "value": 0.02,
+      "period": "first 7 days",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "metric": "videoThumbnailImpressions",
+      "value": 2800.0,
+      "period": "first 7 days",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "channel_median_ctr": 0.051500000000000004,
+      "channel_median_impressions": 2800.0,
+      "calculated_by": "CreatorOS"
+     }
+    ]
+   },
+   {
+    "topic": "retention",
+    "strength": "comparison",
+    "claim": "Average view duration 720 s against this channel's usual 168 s: above usual. Only 33% of viewers were still watching a tenth of the way in: the opening lost most people.",
+    "evidence": [
+     {
+      "metric": "averageViewDuration",
+      "value": 720.0,
+      "period": "first 7 days",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "metric": "audienceWatchRatio",
+      "value": 0.33249999999999996,
+      "period": "lifetime, at 10% of the video",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "channel_median_avd": 167.53246753246754,
+      "calculated_by": "CreatorOS"
+     }
+    ]
+   },
+   {
+    "topic": "traffic",
+    "strength": "measured",
+    "claim": "Views came mostly from SUGGESTED (70%), YT_SEARCH (30%). Where views came from describes the launch; it does not explain it.",
+    "evidence": [
+     {
+      "metric": "views by insightTrafficSourceType=SUGGESTED",
+      "value": 70.0,
+      "period": "2026-11-27 to 2026-12-17 (Pacific)",
+      "source": "YouTube Analytics API v2"
+     },
+     {
+      "metric": "views by insightTrafficSourceType=YT_SEARCH",
+      "value": 30.0,
+      "period": "2026-11-27 to 2026-12-17 (Pacific)",
+      "source": "YouTube Analytics API v2"
+     }
+    ]
+   }
+  ],
+  "uncertainties": [
+   "views at 168 h: no prediction (unknown).",
+   "Traffic-source figures include provisional days.",
+   "Autopsies describe what happened and what it coincided with. They do not prove causes."
+  ],
+  "disclosure": "Medians, ratios and weighted averages are CreatorOS calculations from your own YouTube figures, not YouTube metrics."
+ },
+ "retention": {
+  "before_run_check": {
+   "stale_stats": 1,
+   "stale_derived": 1,
+   "orphans": 0,
+   "stale_imports": 0,
+   "revoked_left": 0,
+   "ok": false
+  },
+  "run": {
+   "run_id": "e1128e88-625c-447d-afdb-9deacc9f5dbf",
+   "counts": {
+    "competitor_derived": 1,
+    "competitor_stat": 1,
+    "imported_youtube_api": 0
+   },
+   "verified": {
+    "stale_stats": 0,
+    "stale_derived": 0,
+    "orphans": 0,
+    "stale_imports": 0,
+    "revoked_left": 0,
+    "ok": true
+   }
+  },
+  "after": {
+   "planted_31_day_record_present": 0,
+   "fresh_competitor_stats": 2,
+   "observations_kept": 1,
+   "own_analytics_rows_before": 1340,
+   "own_analytics_rows_after": 1340,
+   "audit_entries": [
+    "retention.delete.competitor_derived",
+    "retention.delete.competitor_stat",
+    "retention.run"
+   ]
+  }
+ }
+}

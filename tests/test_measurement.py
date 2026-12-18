@@ -402,6 +402,7 @@ def test_baseline_predictions_compare_and_autopsy_with_evidence(conn, ws, g, app
         assert "weak" in topics["launch"]["claim"]
         assert "below" in topics["ctr"]["claim"] and topics["ctr"]["strength"] == "likely (correlation)"
         assert "opening lost most people" in topics["retention"]["claim"]
+        assert "above usual" in topics["retention"]["claim"]   # 720 s against about 170 s is not "usual"
         assert all(f["evidence"] for f in rep["findings"])                 # every conclusion names its figures
         assert any("do not prove causes" in u for u in rep["uncertainties"]) and "not YouTube metrics" in rep["disclosure"]
         stored = conn.execute("select findings from autopsy where publication_id = %s", (pid,)).fetchone()["findings"]
@@ -599,3 +600,92 @@ def test_the_scheduled_retention_job_covers_every_workspace(conn, dsn, ws, comp)
     import pathlib
     src = pathlib.Path(jobs.__file__).read_text()
     assert ("creatoros-daily-retention", jobs.daily_retention, "0 5 * * *", True) in jobs.SCHEDULES and "install_schedules" in src
+
+
+# -- tests added after the Phase 2 mutation round (each pins one safeguard directly) ----------------
+
+def test_publish_connections_are_refused_by_their_own_rule_not_only_by_default(conn, ws):
+    with db.tenant(conn, ws["ws"]):
+        d = policy.decide(conn, action="youtube.connect.publish", actor_kind="person", actor_ref="t", context={})
+    assert d.outcome == policy.DENY and any(k.startswith("youtube.connect.closed") for k in d.rule_keys)
+
+
+def test_the_ledger_uses_the_database_clock(conn, ws):
+    with db.tenant(conn, ws["ws"]):
+        pid = ledger.plan(conn, channel_id=ws["ct"], title="Clock check", actor="t")
+        row = conn.execute("insert into prediction (workspace_id, publication_id, metric, horizon_hours, kind, value,"
+                           " evidence, rule_version, author_kind, author_ref, created_at) values (app_workspace(), %s,"
+                           " 'views', 48, 'person', 5, '{}', 'person', 'person', 't', '2020-01-01') returning created_at,"
+                           " now() as db_now", (pid,)).fetchone()
+    assert row["created_at"] == row["db_now"]     # a backdated prediction is stamped with the real time
+
+
+def test_derived_competitor_figures_die_with_their_source_even_outside_the_job(conn, ws, comp):
+    sid = _plant_old(conn, ws, comp, days=1)       # still inside its window
+    with db.tenant(conn, ws["ws"]):
+        conn.execute("delete from competitor_stat where id = %s", (sid,))
+        assert conn.execute("select count(*) n from competitor_derived").fetchone()["n"] == 0
+
+
+def test_the_retention_check_finds_leftovers(conn, ws, comp):
+    _plant_old(conn, ws, comp)
+    v = retention.verify(conn, ws["ws"])
+    assert v["ok"] is False and v["stale_stats"] == 1 and v["stale_derived"] == 1
+
+
+def test_own_data_under_a_paused_grant_is_kept(conn, ws, g, app_g):
+    """Only a revocation triggers deletion. A grant that merely needs reconnecting keeps its data."""
+    grant = connect(conn, ws, g, app_g)
+    _seed(g, youtube.today_pt())
+    with db.tenant(conn, ws["ws"]):
+        analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        n = conn.execute("select count(*) n from metric_value").fetchone()["n"]
+        conn.execute("update youtube_grant set status = 'reauth_needed' where id = %s", (grant["id"],))
+    retention.run(conn, ws["ws"])
+    with db.tenant(conn, ws["ws"]):
+        assert conn.execute("select count(*) n from metric_value").fetchone()["n"] == n
+
+
+def test_a_teammate_without_channel_access_cannot_see_its_measurement(conn, dsn, ws, g, app_g):
+    connect(conn, ws, g, app_g)
+    _seed(g, youtube.today_pt())
+    vmail = f"viewer-{uuid.uuid4().hex[:6]}@example.test"
+    with db.tenant(conn, ws["ws"]):
+        analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        pid = conn.execute("select id from publication where yt_video_id = %s", (EP02,)).fetchone()["id"]
+        vid = conn.execute("insert into user_account (workspace_id, email, display_name, author_kind, author_ref) values"
+                           " (app_workspace(), %s, 'v', 'step', 't') returning id", (vmail,)).fetchone()["id"]
+        conn.execute("insert into membership (workspace_id, user_id, role, author_kind, author_ref) values"
+                     " (app_workspace(), %s, 'viewer', 'step', 't')", (vid,))
+    idp = FakeIdP()
+    idp.email = vmail
+    prov = auth.Provider(ISSUER, CLIENT, "x", "http://testserver/auth/callback",
+                         http=httpx.Client(transport=httpx.MockTransport(idp.handler)))
+    with TestClient(api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False, google=app_g,
+                                   google_http=g.client()), follow_redirects=False) as c:
+        sign_in(c, idp)
+        assert c.get(f"/api/v1/publications/{pid}").status_code == 404
+        assert c.get(f"/api/v1/measure/videos/{EP02}").status_code == 404
+        assert c.get(f"/api/v1/measure/channels/{ws['ct']}").status_code == 404
+        assert "Quinn" not in c.get("/measure").text
+        assert c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers={"X-Requested-With": "CreatorOS"}).status_code == 404
+
+
+def test_the_owner_records_and_withdraws_consent_through_the_api(conn, dsn, ws, g, app_g):
+    idp = FakeIdP()
+    idp.email = ws["email"]
+    prov = auth.Provider(ISSUER, CLIENT, "x", "http://testserver/auth/callback",
+                         http=httpx.Client(transport=httpx.MockTransport(idp.handler)))
+    h = {"X-Requested-With": "CreatorOS"}
+    with TestClient(api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False, google=app_g,
+                                   google_http=g.client()), follow_redirects=False) as c:
+        sign_in(c, idp)
+        assert c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).json()["outcome"] == "needs_approval"
+        assert c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": False}).status_code == 400
+        assert c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True}).status_code == 200
+        url = c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).json()["consent_url"]
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+        out = c.get("/youtube/callback", params={"state": q["state"], "code": g.code()})
+        assert out.status_code == 200 and out.json()["youtube_channel_id"] == g.channel
+        assert c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True, "grant": False}).status_code == 200
+        assert c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).status_code == 403

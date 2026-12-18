@@ -17,7 +17,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import analytics, auth, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
+from . import analytics, audit, auth, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
 from .identity import ROLE_RANK
 
 log = logging.getLogger("creatoros.api")
@@ -77,6 +77,11 @@ class PersonEstimate(BaseModel):
     note: str = Field(default="", max_length=1000)
     supersedes: str | None = None
     correction_reason: str | None = Field(default=None, max_length=500)
+
+
+class ReadConsent(BaseModel):
+    security_checklist_done: bool
+    grant: bool = True
 
 
 class TrackCompetitor(BaseModel):
@@ -380,6 +385,22 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         except policy.PolicyDenied as e:
             # Answer without raising, so the stored refusal is committed with this request.
             return JSONResponse({"detail": str(e), "outcome": e.decision.outcome}, status_code=403)
+
+    @app.post("/api/v1/consents/youtube-read", dependencies=[Depends(same_site_post)])
+    def youtube_read_consent(body: ReadConsent, p=Depends(person, scope="function")):
+        """The owner's consent to read-only channel connections (or its withdrawal). A Phase 0 condition:
+        given only once the account security checklist is done."""
+        conn, me = p
+        _need(me, "owner")
+        if body.grant and not body.security_checklist_done:
+            raise HTTPException(400, "finish the account security checklist first (phase0/test-h-security/CHECKLIST.md)")
+        kind = "grant" if body.grant else "revoke"
+        conn.execute("insert into consent_record (workspace_id, kind, action_class, user_id, author_kind, author_ref)"
+                     " values (app_workspace(), %s, 'youtube.connect.read', %s, 'person', %s)",
+                     (kind, me["user_id"], str(me["user_id"])))
+        audit.append(conn, actor_kind="person", actor_ref=str(me["user_id"]), action=f"consent.{kind}",
+                     subject="youtube.connect.read", detail={"security_checklist_done": body.security_checklist_done})
+        return {"consent": kind}
 
     @app.get("/youtube/callback")
     def yt_callback(state: str = "", code: str = "", error: str = "", p=Depends(person, scope="function")):

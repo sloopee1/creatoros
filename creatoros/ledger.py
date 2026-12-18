@@ -322,9 +322,10 @@ def autopsy(conn, publication_id, *, actor: str = "autopsy") -> dict:
             claim = f"Average view duration was {avd['value']:.0f} s; too few earlier videos ({n_avd}) to say if that is usual."
             strength = "measured"
         else:
-            low = avd["value"] < 0.8 * avd_med
+            low, high = avd["value"] < 0.8 * avd_med, avd["value"] > 1.25 * avd_med
             claim = (f"Average view duration {avd['value']:.0f} s against this channel's usual {avd_med:.0f} s"
-                     + (": retention was a likely limit (correlation)." if low else ": in the usual range."))
+                     + (": below usual, so retention was a likely limit (correlation)." if low else
+                        ": above usual." if high else ": in the usual range."))
             strength = "likely (correlation)" if low else "comparison"
             e.append({"channel_median_avd": avd_med, "calculated_by": "CreatorOS"})
         if early is not None and early < 0.5:
