@@ -1,7 +1,7 @@
 # CreatorOS Phase 0 execution register
 
 Authority: CreatorOS technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkWYd4e). The v1 blueprint is superseded.
-Opened: 17 Dec 2026. Last updated: 17 Dec 2026, 22:27 Sydney.
+Opened: 17 Dec 2026. Last updated: 18 Dec 2026, 13:30 Sydney.
 Location: this file, `phase0/register.md`, in the private repository `sloopee1/creatoros`. The Claude Project holds a mirror at `claude/creatoros/phase0-register.md`.
 Rule: a test passes only on measured evidence. Estimates, demonstrations and unverified logs do not count.
 Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL.
@@ -14,7 +14,7 @@ Statuses: NOT STARTED, BLOCKED, READY, IN PROGRESS, PASS, CONDITIONAL PASS, FAIL
 | B | Home PC worker benchmark | s14 capacity, s17 phase 0 | NOT STARTED (full benchmark) | Decision recorded: the PC is not needed as a production worker. Not a prerequisite for Phase 1 |
 | C | Rented GPU worker | s13 RunPod, s17 phase 0 | CONDITIONAL PASS | Real-footage transfer, a voice model on a rented card, a processor-only machine |
 | D | Blind voice comparison, three options | s9 Voice, s18, s21 | BLOCKED | Hamdan's scores on the blind pack (in `phase0\voice_test`). OpenVoice needs a consenting male reference voice |
-| E | Description and speech models on a labelled set | s9 indexing, s19 agents | FAIL at current settings | Labelled sets and scorer are ready. Needs a third rented session (not approved) and the fixes listed in the close-out |
+| E | Description and speech models on a labelled set | s9 indexing, s19 agents | FAIL at current settings | Labelled sets and scorer are ready. The third rented session ran on 17 Dec but its results were lost (see below). A re-run needs Hamdan's approval |
 | F | Real-footage indexing and rendering | s14 capacity, s17 phase 0 | CONDITIONAL PASS | One full run on channel footage on a rented machine, before Phase 3 |
 | G | One private YouTube API upload | s13 platform, s20 | BLOCKED | Google Cloud project, then Hamdan's go. Script and steps are ready |
 | H | Google account security hardening | s15 | BLOCKED | Hamdan's five account actions and the Windows 10 decision. Checklist is written |
@@ -147,6 +147,39 @@ Acceptance thresholds proposed for test E: narration word error rate 5% or lower
 
 Phase 1 is the foundation: control plane, database, sign-in, policy engine, workflow engine and gateway shells. Nothing blocked or failed in Phase 0 changes that work. Conditions: test G and the security actions are done before any channel permission is stored; a monthly budget is set before recurring spend; tests D and E are settled before the voice and indexing steps are built in Phase 3. Phase 1 has not started and will not start without Hamdan's approval.
 
+## Third rented session, 17 Dec 2026: it ran, and its results were lost
+
+Written 18 Dec 2026, 13:30 Sydney, from the bill, the sender log on the PC and the files left in the workspace. The part of the chat in which the session was run is missing from the saved record, so nothing below comes from memory of it.
+
+| Item | Fact | Source |
+|---|---|---|
+| Machine | RunPod `vw9v3bxsnyre7u`, name `creatoros-p0-session3`, RTX 4090, secure tier, EU-RO-1, US$0.89 an hour, 80 GB disk | RunPod record |
+| Ran | Created 17 Dec 22:32:34 Sydney. Ran until its own 2-hour limit, about 00:33 on 18 Dec. 7,226 seconds billed | RunPod bill, hourly |
+| Cost | US$1.81, inside the approved US$3 cap. No charge after 00:33 | RunPod bill |
+| Files sent from the PC | All eight arrived (each answered 200): 120 frames, the narration lines, six EP02 source clips. 1.64 GB in 36 minutes 56 seconds, 22:36:22 to 23:13:18 | `send_log.txt` in the phase 0 folder |
+| Test results | None kept. Nothing was copied to the workspace or the PC, and the machine's disk is cleared when it stops | Workspace and PC folders checked; RunPod storage documentation |
+| What the machine actually computed | Unknown | No record |
+| Machine now | Found stopped on 18 Dec at 13:18. Deleted at 13:24. No machines exist | RunPod record |
+
+What went wrong: the assistant's working session ended partway through the run. No step had copied results off the machine, the machine was set to stop only at the 2-hour approval limit, and nothing came back to delete it. The scheduled check queued for 23:18 was delivered 14 hours late, so a scheduled check inside the same chat is not a safeguard. US$1.81 bought one measurement.
+
+The one measurement: the home connection uploads at 0.72 to 0.82 MB a second (about 6 megabits a second). The six source clips for one video (1.54 GB) took 34 minutes 50 seconds. That is about 23 minutes per GB.
+
+What that changes:
+
+1. Sending footage from the PC to a rented machine for each job wastes rented time: 37 minutes of last night's bill, about US$0.55, was the machine waiting for the upload.
+2. Footage must go from the PC to object storage once, in the background, before any machine is rented. Machines then fetch it from storage at data-centre speed. This makes object storage a prerequisite for rented-first production, not a convenience.
+3. Capacity model addition: at 12 videos a week and about 1.5 GB of source each, the PC uploads about 18 GB a week, about 7 hours of upload time. It can run in the background but it is not free time on the home connection.
+
+Rules for any further rented session, added because of this:
+
+1. Automatic stop at the expected length plus 10 minutes, not at the approval ceiling.
+2. After every test step, the results are read back through the command tool and committed to the repository before the next step starts.
+3. A run journal is committed as the session goes.
+4. Small files first; the large clips only if the session needs them.
+
+Proposal for a re-run (not approved, nothing spent): one RunPod RTX 4090 at US$0.89 an hour, or an RTX 3090 at US$0.50 an hour if the 4090 is out of stock; automatic stop after 60 minutes; hard cap US$1. Same tests as the third session was meant to run. It needs the same double-click on `send_to_rented.cmd`.
+
 ## Approvals log
 
 | Date | Approved by Hamdan | Limits |
@@ -157,7 +190,8 @@ Phase 1 is the foundation: control plane, database, sign-in, policy engine, work
 | 17 Dec 2026, 20:34 | Rent a second RunPod RTX 4090 to test the speech and footage-description models ("Go") | US$0.89 an hour, up to 3 hours, hard cap US$5. Used 27 minutes, 20:37 to 21:04 Sydney, then deleted |
 | 17 Dec 2026, 19:42 | Decision, not a spend: "First go the renting route". Rented machines become the first choice for production work; the home PC is parked as a fallback | Read as: so the PC is not constantly loaded. Confirmation of that reading requested. Production renting still needs a monthly budget, which is undecided |
 | 17 Dec 2026, 22:14 | Start Phase 1 ("yes"): foundation build only, no channel connections | No spend comes with this approval. Hosted services (database, host, sign-in, storage) each need a priced proposal and their own approval. Plan and progress: `phase1/PLAN.md` |
-| 17 Dec 2026, 22:14 | Rent a third machine ("yes"): one RunPod RTX 4090 | US$0.89 an hour, up to 2 hours, hard cap US$3. Not yet used: at 22:16 RunPod listed no RTX 4090 in stock in its secure tier, and sending the test files from the PC needs one double-click from Hamdan (`send_to_rented.cmd`). A different card type is a different price and needs its own approval |
+| 17 Dec 2026, 22:14 | Rent a third machine ("yes"): one RunPod RTX 4090 | US$0.89 an hour, up to 2 hours, hard cap US$3. Used in full: 17 Dec 22:32 to about 00:33, US$1.81. Results lost; see "Third rented session" above |
+| 18 Dec 2026, 13:18 | "Yeah" to an RTX 3090 at US$0.50 an hour if the RTX 4090 is out of stock | Given before Hamdan was told the third session had already run and been lost. Not treated as approval for a re-run; the re-run is put to him again with the facts |
 
 No other spend is authorised. The monthly cap is still undecided.
 
@@ -591,7 +625,7 @@ New with the rented-first decision: in production, source clips would be copied 
 | ElevenLabs characters for test D | None expected; existing audio is reused | Approved 17 Dec 2026 as a fallback only |
 | Everything else | US$0 | |
 
-Authorised spend: US$5 for test C only. Spent so far: US$0.96 (machine 1 US$0.569 and machine 2 US$0.392, both from the itemised bill at about 22:10; no machines exist). The account balance fell by US$1.32 over the same period because another workflow used US$0.73 of serverless card time on the account; that is not Phase 0 spend.
+Spent in Phase 0: US$2.77 from the itemised bill. Machine 1 US$0.569 and machine 2 US$0.392 (both 17 Dec, tests C and E, authorised cap US$5 each). Machine 3 US$1.809 (17 to 18 Dec, authorised cap US$3; results lost). RunPod balance US$7.44 on 18 Dec at 13:20; no machines exist. The balance also fell on 17 Dec by US$0.73 of serverless card use from another workflow on the same account, which is not Phase 0 spend.
 
 Not Phase 0 spend, noted for the record: RunPod's billing shows US$1.37 of serverless GPU use between 09:00 and 10:00 Sydney on 17 Dec. Nothing in Phase 0 created it.
 
@@ -643,3 +677,4 @@ The three conditions on test A add requirements; they do not change the blueprin
 | 17 Dec 2026, 21:15 | Second rented session approved and run: description model and speech-to-text measured on a rented RTX 4090. Speed and memory fine; repeatability, flags and speech accuracy not good enough yet; no labelled set, so accuracy unmeasured. Test E moved to IN PROGRESS. Cost table updated |
 | 17 Dec 2026, about 22:05 | Close-out review added. Test A reproduced on a second clean run (66 checks, 0 failed); `reset.sh` added after three failed attempts caused by unrecorded set-up steps. Blind voice pack built and delivered; OpenVoice base voices measured as female. Labelled sets for test E built from EP02 material (120 frames, 2,428 narration words) with a scorer. Real-footage decode measured on the PC sandbox. Test G script and steps, and the security checklist, written. Blueprint v2 decisions table: one sentence added on written observations and on-demand figures (revision 35). Spend corrected to US$0.96 from the itemised bill. Statuses moved to the five-word scale |
 | 17 Dec 2026, 22:27 | Hamdan approved Phase 1 and a third rented session at 22:14. Phase 1 slice 1 built and tested (see `phase1/PLAN.md`). Third session prepared, not started: upload receiver tested locally, sender script placed in the phase 0 folder; the approved card type was out of stock at 22:16. Clock times in the close-out corrected: it was written at about 22:05, not 22:20, and the bill was read at about 22:10, not 22:35 |
+| 18 Dec 2026, 13:30 | Found on returning to the chat: the third rented session had run for its full 2 hours on 17 Dec (US$1.81) and no results were kept. Incident section added with causes, the one surviving measurement (home upload speed), its consequences for the design, and four rules for further sessions. Stopped machine deleted at 13:24. Session scripts written during that run committed unverified. Phase 0 spend now US$2.77 |
