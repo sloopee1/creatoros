@@ -139,4 +139,4 @@ Limits of slice 3:
 ## Order of the next slices
 
 4. Import from the control room and the vault (read-only), flagged with their source.
-5. Hosting: managed option (about US$33 to $35 a month) declined by Hamdan on 18 Dec 2026. Open-source option written up in `phase1/hosting-options.md`: PostgreSQL, pgBackRest, Garage, Pocket ID and Caddy on one small rented server, about US$6 to $12 a month. Waiting on Hamdan's choice of where it runs. Then staging, backup and the restore rehearsal.
+5. Hosting: managed option (about US$33 to $35 a month) declined by Hamdan on 18 Dec 2026. Open-source option written up in `phase1/hosting-options.md`: PostgreSQL, pgBackRest, Garage, Pocket ID and Caddy on one small rented server, about US$6 to $12 a month. Decision 18 Dec 2026 15:05: no hosting until production is proven and running; revisit then (BinaryLane Sydney 2 GB, about AU$7.50 a month, was the cheapest fit). Until then CreatorOS runs locally and the exit tests that need a hosted copy (restore rehearsal on the real setup, storage on a real bucket) wait. Then staging, backup and the restore rehearsal.
