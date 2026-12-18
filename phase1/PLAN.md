@@ -4,32 +4,83 @@ Authority: technical blueprint v2 (https://claude.ai/artifact/SnBxUWjMmnUyBDwKkW
 
 Goal (blueprint, section 17): one place that holds the truth.
 
-## What "done" means
+## Phase 1 register (updated 18 Dec 2026, about 15:55 Sydney)
 
-Three exit tests, from the blueprint. Phase 1 is not done until all three are shown with evidence.
+Statuses: PASS, CONDITIONAL PASS, FAIL, BLOCKED, NOT STARTED. Every PASS below is backed by a test that
+runs on every push (97 tests, all passing locally and on GitHub) or by a file in
+`phase1/evidence/`. Hosting is parked by Hamdan's decision (18 Dec, 15:05): everything runs locally.
 
-| Exit test | State | Evidence |
-|---|---|---|
-| Cross-workspace and cross-channel reads are refused | Passing on the local database | `tests/test_foundation.py` |
-| A trivial pipeline runs on all three worker types (cloud, home PC, rented) and survives a kill | Done on one machine: a three-step pipeline survives its worker and its orchestrator both being killed mid-run and finishes exactly once. Not done: the three real worker types | Needs a host and approvals for the real worker types |
-| A restore from backup works | Not started | Needs the managed database |
+### Acceptance gate (the 15 criteria in the Phase 1 execution brief)
 
-## Work packages
+| # | Criterion | Status | Evidence | What it still depends on |
+|---|---|---|---|---|
+| 1 | Database backup and restore works | PASS | A real restore into a separate Postgres 16 server that had never seen CreatorOS (port 5434, fresh initdb): 32 tables (before the upload tables were added), 124 rows, 8 of 8 checks passed (`evidence/2026-12-18_restore_report.json`). `tests/test_backup.py` repeats it on every push, then runs normal work on the copy | Logical backups only: data since the last backup is lost. Point-in-time recovery (pgBackRest) and a rehearsal on the hosted database come with hosting |
+| 2 | Cross-workspace and cross-channel access refused | PASS | Database level (`test_foundation.py`: reads, writes, row moves, explicit write checks), API level (`test_signin.py`, `test_uploads.py`, `test_import.py`: other workspace's channels, ungranted channels, swapped tokens) | Nothing |
+| 3 | Authentication and authorisation work | CONDITIONAL PASS | 18 sign-in tests against a stand-in OpenID Connect provider that signs real RS256 tokens: success, 11 kinds of failed sign-in, idle and absolute expiry, sign-out, sign-out header, revoked membership, cookie flags, channel grants, tool-token scopes | The real provider (Pocket ID, passkeys) has not been run: it needs a reachable host. The passkey ceremony happens inside the provider and is not CreatorOS code |
+| 4 | Trivial pipeline runs on each worker type (cloud, home PC, rented) | BLOCKED on real machines (software CONDITIONAL PASS) | `test_workflows.py::test_the_trivial_pipeline_runs_on_each_worker_type...`: three pipelines, each step pinned to one type, run by real worker processes; the type is set by the server, a worker cannot claim another | All three "types" ran in this sandbox. Running the worker on the real PC and on a real rented machine needs the control plane reachable from outside (hosting, parked) and, for the rented machine, a spend approval (about US$0.10 to 0.30) |
+| 5 | The pipeline survives worker termination | PASS | Same test: each type's worker killed mid-step with SIGKILL, a spare of the same type finishes. `test_pipeline_survives_killing_the_worker_and_the_orchestrator` also kills the orchestrator | Real machines as in 4 |
+| 6 | No duplicated work after recovery | PASS | Each run: one task, attempts = 2, one `pipeline.done` event, one completion notice. `test_a_response_is_only_sent_after_its_writes_are_committed` (150 rounds) | Nothing |
+| 7 | Object storage works | CONDITIONAL PASS | Local store and S3-compatible store (tested against an S3 emulator): content-hash names, signed links, bad bytes refused and deleted | Not yet run against a real bucket (R2 or Garage), which comes with hosting |
+| 8 | Notifications work or have a documented dependency | CONDITIONAL PASS | 14 tests against stand-in ntfy and webhook servers: delivery, retries with back-off, permanent refusals, missing secrets, invalid destinations, dedupe, three dispatchers at once, recovery after a dispatcher dies | Reaching Hamdan's phone needs: the free ntfy app subscribed to a private topic, and a running CreatorOS that can reach ntfy.sh (blocked from this sandbox by the network allowlist; tried once, 18 Dec) |
+| 9 | Read-only channel data import works or has a documented dependency | CONDITIONAL PASS | The real control room imported: 4 channels, 38 video cards, 2 runs, 3 settings, 0 failures; a second import changes nothing (`test_import.py`). Vault importer and YouTube importer tested on fixtures | YouTube: one run of `tools/youtube_fetch.py` on Hamdan's PC with the existing API key (read-only, public data, no OAuth). Vault: the vault notes live in the Claude Project, not in a folder; they need exporting to a folder once |
+| 10 | PC footage transfer works | CONDITIONAL PASS | `test_uploads.py`: a real server process and real video files made with ffmpeg: small and 12-part files, a killed upload resumed sending only missing parts, dropped connections ridden out, damaged parts, wrong declared hash, fake and truncated videos, unsupported formats, duplicates, roles, channel and workspace boundaries | Not yet run from Hamdan's PC across the internet: needs a reachable host |
+| 11 | Cost tracking and budget restrictions work | PASS | `test_foundation.py` (no budget means no spend, cap holds under concurrency); budget warnings at 80% and 100% and on a refused spend (`test_notifications.py`) | A monthly budget from Hamdan before anything paid runs |
+| 12 | Audit logging works | PASS | Hash-chained per workspace; tampering found (`test_foundation.py`); chains verified after restore and after tampering with the copy (`test_backup.py`). Sign-in, sign-out, identity links, tokens, grants, imports and footage are logged | Nothing |
+| 13 | All existing and new regression tests pass | PASS | 97 passed locally and on GitHub (inside the Postgres 16 image so backup tools match the server) | Nothing |
+| 14 | The previously missed test case is addressed | PASS | See "The case the 17 Dec mutation round missed" below; caught in the 18 Dec round (`evidence/2026-12-18_mutation_round.txt`, 20 of 20 caught) | Nothing |
+| 15 | Publishing and YouTube write permissions stay locked | PASS | Policy rules `publish.closed` and `youtube.connect.closed` deny by default (tested); `test_publishing_and_youtube_writes_stay_locked` checks no code path can publish, ask for a YouTube OAuth scope, or call YouTube except the read-only fetch tool | Nothing |
 
-| # | Package | State | Needs from Hamdan |
-|---|---|---|---|
-| 1 | Repository, tests on every change | Built. Tests run on every push through GitHub's test runner (free allowance for private repositories) | Nothing |
-| 2 | Database core: migrations in code, shared columns, isolation by workspace in the database, channel scope in one query layer | Built for 14 tables | Nothing |
-| 3 | Policy engine skeleton: allow, deny or needs approval; denied by default; every decision stored | Built | Nothing |
-| 4 | Cost ledger and budget: whole micro-dollars, measured or estimated, monthly cap | Built. No budget on record means no paid action is allowed | A monthly budget, before anything paid runs |
-| 5 | Audit log, hash-chained | Built | Nothing |
-| 6 | Task broker and worker runtime: lease protocol over HTTP, workers hold no database access, worker start-up probe; workflow engine with the three safeguards from test A | Built (slices 2a and 2b) | Nothing |
-| 7 | Notifications, events | Tables and writes built (slice 2a). Delivery to a phone or inbox not built | Nothing |
-| 8 | Object storage adapter (content-addressed files) | Built (slice 3): local store and S3-compatible store, signed links, hash checks. Tested against an S3 emulator, not yet against R2 | A Cloudflare account and an R2 bucket, after the priced comparison |
-| 9 | Sign-in through a managed service with passkeys | Not started | Choice of provider; an account |
-| 10 | Three environments: local, staging, production | Local exists | A host and a managed database, both priced and approved first |
-| 11 | Import of the control room's channels, video cards, runs and lessons, and the vault's findings | Slice 4 | Nothing (read-only) |
-| 12 | Backup and a rehearsed restore | After package 10 | Nothing beyond package 10 |
+Summary: 9 PASS, 5 CONDITIONAL PASS, 1 BLOCKED (real machines for criterion 4), 0 FAIL.
+
+### Feature register
+
+| Feature | Status | Where | Tests | Known limits |
+|---|---|---|---|---|
+| Database core, isolation, roles | PASS | `db/`, migrations 0001 to 0008 (35 tables; all 34 that hold workspace data have forced row-level security and an explicit write check; the 35th records applied migrations) | `test_foundation.py` | The sign-in lookup function needs its owner to bypass row-level security; on a managed database that means an owner role with BYPASSRLS, checked at hosting time |
+| Policy engine, stop switch, budget | PASS | `policy.py`, `finance.py` | `test_foundation.py`, `test_notifications.py` | No budget is set, so nothing paid can run |
+| Audit log | PASS | `audit.py` | `test_foundation.py`, `test_backup.py` | One chain per workspace; appends take a lock |
+| Task broker, worker runtime, workflows | PASS (software); real machines BLOCKED | `broker.py`, `worker/runtime.py`, `workflows.py` | `test_broker.py`, `test_workflows.py` | Kill kit not re-run on a managed database (requirement 4) |
+| Sign-in and sessions | CONDITIONAL PASS | `auth.py`, `api.py`, migration 0005 | `test_signin.py` | Real provider untested; no rate limit on failed sign-ins yet (the provider rate-limits passkey attempts); failed sign-ins before a workspace is known go to the server log, not a workspace audit log |
+| Channel access | PASS | `auth.py` (`channel_access`) | `test_signin.py`, `test_uploads.py`, `test_import.py` | Owners reach every channel by design |
+| Read-only import | CONDITIONAL PASS | `importer.py`, `tools/youtube_fetch.py`, migration 0006, snapshot `phase1/import/` | `test_import.py` | Control room read from a dated snapshot, not live; YouTube and vault need the steps in criterion 9; YouTube data older than 30 days is deleted by `purge_stale_youtube()`, which needs a schedule once hosted |
+| Notifications | CONDITIONAL PASS | `notifications.py`, migration 0007 | `test_notifications.py` | At-least-once: if the process dies between sending and recording, a notice can arrive twice. Delivery needs a scheduled `deliver_due()` once hosted |
+| Backup and restore | PASS | `backup.py` | `test_backup.py`, `evidence/2026-12-18_restore_report.json` | Logical backup only; backups are not encrypted (they hold no secrets, but they are private data); no schedule until hosted |
+| File storage | CONDITIONAL PASS | `storage.py` | `test_storage.py` | Real bucket untested |
+| PC footage upload | CONDITIONAL PASS | `uploads.py`, `tools/pc_upload.py`, migration 0008 | `test_uploads.py` | Parts are staged on the control plane's disk before storing (fine for a single host; with object storage, direct multipart upload to the bucket would save a copy). Truncation check reads packet times; silent corruption inside an otherwise whole file is the source file's problem, not caught |
+| Environments (local, staging, production) | Local only, by decision | | | Hosting parked |
+
+### The case the 17 Dec mutation round missed
+
+- **What was changed:** the `with check` clause was removed from the row-level security policy that every table gets.
+- **Why no test failed:** it was an equivalent change. When a Postgres policy has no `WITH CHECK`, Postgres applies its `USING` rule to writes as well, so cross-workspace inserts and row moves were still refused. Confirmed by hand on 18 Dec: with the clause removed, both kinds of write are still refused, and `pg_policies.with_check` reads empty.
+- **Could it affect production:** not today. It would if anyone later loosened the read rule (for example to share some rows between workspaces): writes would quietly loosen with it.
+- **Fix:** `test_every_policy_states_its_write_check_explicitly` requires every policy to carry an explicit write check equal to its read rule, and `test_a_row_cannot_be_moved_into_another_workspace` covers row moves. The same change is now caught (mutant R1 in the 18 Dec round).
+
+### Mutation round, 18 Dec 2026 (`phase1/mutate.py`)
+
+20 deliberate breakages across the new safeguards, 20 caught: the 17 Dec miss; five in sign-in (nonce, idle expiry, channel reach, revoked members, state signature); three in import (duplicates, retention, failure logging); three in notifications (double send, endless retries, dedupe); three in backup (audit verification, integrity check, overwrite); four in uploads (part hashes, truncated video, channel access, role); and one in the API (answering before the data is saved).
+
+That last one was a real bug, found while building uploads: FastAPI by default finishes request dependencies after sending the response, so a worker or the PC tool could be told "done" a moment before the database committed. Under the real server the new stress test failed 3 times out of 3 without the fix. Every database-holding dependency now commits before the response leaves.
+
+### Phase 0 conditions carried forward (unchanged, still open)
+
+- **Test A, workflow engine, CONDITIONAL PASS:** the three safeguards are built and tested (effects claimed once, one orchestrator per executor, stuck-workflow alert). Still owed: re-run the kill kit on the managed database once chosen; a release procedure for workflows in flight.
+- **Test C, rented worker, CONDITIONAL PASS:** tested on open-licence footage only; real footage to a rented machine, a voice model on a rented card, processor-only machines and more than one data centre not tested. Rented machines get an automatic stop and never hold an account permission.
+- **Test F, indexing and rendering, CONDITIONAL PASS:** the whole pipeline has not run on channel footage on a rented machine; one full run on EP02 footage before Phase 3.
+- **Test E, footage description, FAIL:** the description model is not a trusted source. It invents details in about 1 in 5 frames. Nothing in Phase 1 uses it. It must pass before the indexing step is built (Phase 3). Speech-to-text on narration passes (under 2% word errors).
+- **Tests D, G, H BLOCKED** on Hamdan (voice scores, Google Cloud project, security actions). Not marked done.
+- **Locks:** publishing closed, YouTube connection closed, budget enforced, no budget set.
+
+### Outstanding actions that only Hamdan can take
+
+1. Listen to the blind voice pack and send scores (test D).
+2. Create the Google Cloud project, then say go for the private test upload (test G).
+3. The five account security actions and the Windows 10 decision (test H, `phase0/test-h-security/CHECKLIST.md`).
+4. Set a monthly budget.
+5. Confirm a sample of the frame labels.
+6. When production is near: approve hosting (about AU$7.50 a month, BinaryLane Sydney, open-source stack), which unblocks criteria 3, 4, 7, 8, 9 and 10 for real.
+7. For a real YouTube import before then: run `tools/youtube_fetch.py` once on the PC (read-only, existing key).
+8. For phone notifications: install the free ntfy app and subscribe to a private topic (the topic name goes into CreatorOS's settings, never into chat).
 
 ## Two blueprint items that Phase 0 did not do
 

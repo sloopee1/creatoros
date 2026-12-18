@@ -316,3 +316,19 @@ def test_a_row_cannot_be_moved_into_another_workspace(conn, two_workspaces):
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         with db.tenant(conn, a["ws"]):
             conn.execute("update channel set workspace_id = %s where id = %s", (b["ws"], a["channels"][0]))
+
+
+def test_publishing_and_youtube_writes_stay_locked():
+    """Gate 15. The rules deny publishing and any YouTube connection (see the policy test above), and no
+    code path exists to do either: only the read-only fetch tool names the YouTube API, it only sends GET to
+    three list endpoints, and nothing anywhere asks for a YouTube OAuth scope or uploads to YouTube."""
+    root = pathlib.Path(db.__file__).parent.parent.parent
+    for path in [*root.joinpath("creatoros").rglob("*.py"), *root.joinpath("tools").rglob("*.py")]:
+        src = path.read_text()
+        assert "auth/youtube" not in src and "upload/youtube" not in src, path
+        if "googleapis.com/youtube" in src:
+            assert path.name == "youtube_fetch.py", path
+    from tools import youtube_fetch
+    assert youtube_fetch.ALLOWED == {"channels", "playlistItems", "videos"}
+    assert 'method="GET"' in pathlib.Path(youtube_fetch.__file__).read_text()
+    assert {r.key for r in policy.RULES} >= {"publish.closed", "youtube.connect.closed"}
