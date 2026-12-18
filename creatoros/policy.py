@@ -99,7 +99,26 @@ def _judge_publish(conn, action, ctx):
 
 
 def _judge_youtube_connect(conn, action, ctx):
-    return DENY, "no channel is connected before the private upload test and the account security actions are done"
+    return DENY, "no publishing connection exists before phase 6; read access uses youtube.connect.read"
+
+
+READ_SCOPES = frozenset({"https://www.googleapis.com/auth/youtube.readonly",
+                         "https://www.googleapis.com/auth/yt-analytics.readonly"})
+
+
+def _judge_youtube_read(conn, action, ctx):
+    scopes = set(ctx.get("scopes") or [])
+    if not scopes or not scopes <= READ_SCOPES:
+        return DENY, f"a read connection may ask only for {sorted(READ_SCOPES)}"
+    if ctx.get("role") != "owner":
+        return DENY, "only the workspace owner connects a channel"
+    consent = conn.execute(
+        "select kind from consent_record where action_class = 'youtube.connect.read'"
+        " and (expires_at is null or expires_at > now()) order by created_at desc limit 1").fetchone()
+    if consent is None or consent["kind"] != "grant":
+        return NEEDS_APPROVAL, ("the owner records consent for read connections once the account security"
+                                " checklist (Phase 0 test H) is done")
+    return ALLOW, "read-only scopes, owner, consent on record"
 
 
 def _judge_read(conn, action, ctx):
@@ -114,8 +133,10 @@ RULES: tuple[Rule, ...] = (
          lambda a: a == "spend.commit", _judge_spend),
     Rule("publish.closed", 1, "No publishing action is allowed in this phase.",
          lambda a: a.startswith("publish."), _judge_publish),
-    Rule("youtube.connect.closed", 1, "No YouTube connection is allowed in this phase.",
-         lambda a: a == "youtube.connect", _judge_youtube_connect),
+    Rule("youtube.connect.closed", 2, "No publishing connection, and no connection of unspecified kind.",
+         lambda a: a in ("youtube.connect", "youtube.connect.publish"), _judge_youtube_connect),
+    Rule("youtube.connect.read", 1, "Read-only connections: read scopes only, by the owner, after recorded consent.",
+         lambda a: a == "youtube.connect.read", _judge_youtube_read),
     Rule("read.own_workspace", 1, "Reading inside the caller's workspace is allowed.",
          lambda a: a.startswith("read."), _judge_read),
 )

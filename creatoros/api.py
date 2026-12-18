@@ -9,12 +9,16 @@ from __future__ import annotations
 import os
 
 import logging
+import uuid
+
+import psycopg
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import auth, broker, db, storage, uploads as uploads_mod
+from . import analytics, auth, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
+from .identity import ROLE_RANK
 
 log = logging.getLogger("creatoros.api")
 
@@ -53,6 +57,39 @@ class UploadFinish(BaseModel):
     rights_statement: str = Field(max_length=500)
 
 
+class ManualPublication(BaseModel):
+    channel_id: str
+    title: str = Field(min_length=1, max_length=200)
+    yt_video_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{11}$")
+    published_at: str | None = None          # ISO 8601 with a time zone
+    description: str | None = Field(default=None, max_length=5000)
+    thumbnail_ref: str | None = Field(default=None, max_length=500)
+    production: dict = Field(default_factory=dict)
+
+
+class PersonEstimate(BaseModel):
+    metric: str = Field(pattern=r"^[A-Za-z]{3,40}$")
+    horizon_hours: int = Field(gt=0, le=24 * 90)
+    value: float | None
+    low: float | None = None
+    high: float | None = None
+    range_basis: str | None = Field(default=None, max_length=300)
+    note: str = Field(default="", max_length=1000)
+    supersedes: str | None = None
+    correction_reason: str | None = Field(default=None, max_length=500)
+
+
+class TrackCompetitor(BaseModel):
+    yt_channel_id: str = Field(pattern=r"^UC[A-Za-z0-9_-]{22}$")
+    label: str = Field(min_length=1, max_length=100)
+
+
+class Observation(BaseModel):
+    aspect: str
+    body: str = Field(min_length=3, max_length=4000)
+    yt_video_id: str | None = None
+
+
 class Failed(BaseModel):
     task_id: str
     lease_token: str
@@ -67,7 +104,8 @@ def provider_from_env() -> auth.Provider | None:
 
 
 def create_app(dsn: str | None = None, store=None, provider: auth.Provider | None = None,
-               session_secret: bytes | None = None, cookie_secure: bool | None = None) -> FastAPI:
+               session_secret: bytes | None = None, cookie_secure: bool | None = None,
+               google: "youtube.OAuthApp | None" = None, google_http=None) -> FastAPI:
     dsn = dsn or os.environ["CREATOROS_DSN"]
     provider = provider or provider_from_env()
     if session_secret is None and os.environ.get("CREATOROS_SESSION_SECRET"):
@@ -311,11 +349,290 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
             return JSONResponse({"detail": out["error"]}, status_code=out["status"])
         return out
 
+    # -- Phase 2: YouTube read connections and measurement ------------------------------
+    if google is None and os.environ.get("CREATOROS_GOOGLE_CLIENT_ID"):
+        google = youtube.OAuthApp.from_env(google_http)
+
+    def _need(me, role):
+        if ROLE_RANK.get(me["role"], 0) < ROLE_RANK[role]:
+            raise HTTPException(403, f"needs the {role} role")
+
+    def _gapi(conn):
+        return youtube.GoogleAPI(conn, google_http)
+
+    def _publication(conn, me, pid):
+        try:
+            row = conn.execute("select * from publication where id = %s", (str(uuid.UUID(pid)),)).fetchone()
+        except ValueError:
+            row = None
+        if row is None or not auth.may_reach_channel(conn, me["user_id"], row["channel_id"]):
+            raise HTTPException(404, "no such publication")
+        return row
+
+    @app.post("/api/v1/channels/{channel_id}/youtube/connect", dependencies=[Depends(same_site_post)])
+    def yt_connect(channel_id: str, p=Depends(person, scope="function")):
+        conn, me = p
+        _channel(conn, me, channel_id)
+        if google is None:
+            raise HTTPException(503, "Google sign-in is not configured (see phase2/YOUTUBE_SETUP.md)")
+        try:
+            return {"consent_url": youtube.begin_connect(conn, google, user=me, channel_id=channel_id)}
+        except policy.PolicyDenied as e:
+            # Answer without raising, so the stored refusal is committed with this request.
+            return JSONResponse({"detail": str(e), "outcome": e.decision.outcome}, status_code=403)
+
+    @app.get("/youtube/callback")
+    def yt_callback(state: str = "", code: str = "", error: str = "", p=Depends(person, scope="function")):
+        conn, me = p
+        if google is None:
+            raise HTTPException(503, "Google sign-in is not configured")
+        try:
+            st = youtube.read_state(google, state)
+        except youtube.YouTubeError as e:
+            raise HTTPException(400, str(e))
+        if st["w"] != str(me["workspace_id"]) or me["role"] != "owner":
+            raise HTTPException(403, "this connection was started in another workspace or by someone else")
+        if error or not code:
+            conn.execute("update youtube_grant set status = 'error', last_error = %s where id = %s and status = 'pending'",
+                         (f"Google: {error or 'no code'}", st["g"]))
+            return JSONResponse({"detail": f"Google did not grant access ({error or 'no code'})"}, status_code=400)
+        out = youtube.finish_connect(conn, google, state=st, code=code, api=_gapi(conn))
+        if "error" in out:
+            return JSONResponse({"detail": out["error"]}, status_code=400)
+        return out
+
+    @app.get("/api/v1/youtube/grants")
+    def yt_grants(p=Depends(person, scope="function")):
+        conn, me = p
+        rows = conn.execute("select id, channel_id, access, scopes, status, youtube_channel_id, last_ok_at,"
+                            " last_authorized_at, last_error, revoked_at, created_at from youtube_grant"
+                            " order by created_at").fetchall()   # the sealed token columns are never selected
+        return {"grants": [{k: (str(v) if k in ("id", "channel_id") else v.isoformat() if hasattr(v, "isoformat") else v)
+                            for k, v in r.items()} for r in rows
+                           if auth.may_reach_channel(conn, me["user_id"], r["channel_id"])]}
+
+    @app.post("/api/v1/youtube/grants/{grant_id}/revoke", dependencies=[Depends(same_site_post)])
+    def yt_revoke(grant_id: str, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "owner")
+        try:
+            return youtube.revoke(conn, google or youtube.OAuthApp("", "", "", b"", google_http), str(uuid.UUID(grant_id)),
+                                  actor=str(me["user_id"]))
+        except (ValueError, youtube.YouTubeError):
+            raise HTTPException(404, "no such connection")
+
+    @app.get("/api/v1/measure/channels/{channel_id}")
+    def measure_channel(channel_id: str, p=Depends(person, scope="function")):
+        conn, me = p
+        _channel(conn, me, channel_id)
+        recent = conn.execute("select period_start, metric, value, provisional from metric_value where channel_id = %s"
+                              " and yt_video_id = '' and grain = 'day' and period_start > current_date - 35"
+                              " order by period_start", (channel_id,)).fetchall()
+        runs = conn.execute("select kind, status, created_at, unavailable, error from ingest_run where channel_id = %s"
+                            " order by created_at desc limit 5", (channel_id,)).fetchall()
+        return {"freshness": analytics.freshness(conn, channel_id),
+                "channel_daily": [{**r, "period_start": r["period_start"].isoformat()} for r in recent],
+                "last_runs": [{**r, "created_at": r["created_at"].isoformat()} for r in runs]}
+
+    @app.get("/api/v1/measure/videos/{yt_video_id}")
+    def measure_video(yt_video_id: str, p=Depends(person, scope="function")):
+        conn, me = p
+        pub = conn.execute("select id from publication where yt_video_id = %s", (yt_video_id,)).fetchone()
+        if pub is None:
+            raise HTTPException(404, "no such video")
+        _publication(conn, me, str(pub["id"]))
+        return {"hourly": launch.hourly_curve(conn, yt_video_id), "daily": launch.daily_curve(conn, yt_video_id)}
+
+    @app.get("/api/v1/measure/compare")
+    def measure_compare(ids: str, metric: str = "views", p=Depends(person, scope="function")):
+        conn, me = p
+        vids = [v for v in ids.split(",") if v][:10]
+        for v in vids:
+            pub = conn.execute("select id from publication where yt_video_id = %s", (v,)).fetchone()
+            if pub is None:
+                raise HTTPException(404, f"no such video {v}")
+            _publication(conn, me, str(pub["id"]))
+        if metric not in ("views", "likes", "comments"):
+            raise HTTPException(400, "hourly comparison covers views, likes and comments")
+        return launch.compare(conn, vids, metric)
+
+    @app.post("/api/v1/publications", dependencies=[Depends(same_site_post)])
+    def add_publication(body: ManualPublication, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        _channel(conn, me, body.channel_id)
+        import datetime as _dt
+        when = None
+        if body.published_at:
+            try:
+                when = _dt.datetime.fromisoformat(body.published_at.replace("Z", "+00:00"))
+            except ValueError:
+                raise HTTPException(400, "published_at must be ISO 8601")
+        try:
+            pid = ledger.register_manual(conn, channel_id=body.channel_id, title=body.title, actor=str(me["user_id"]),
+                                         yt_video_id=body.yt_video_id, published_at=when, description=body.description,
+                                         thumbnail_ref=body.thumbnail_ref, production=body.production)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"publication_id": str(pid)}
+
+    @app.get("/api/v1/publications/{pid}")
+    def get_publication(pid: str, p=Depends(person, scope="function")):
+        conn, me = p
+        row = _publication(conn, me, pid)
+        last = conn.execute("select id, created_at, findings, uncertainties, rule_version from autopsy where"
+                            " publication_id = %s order by created_at desc limit 1", (row["id"],)).fetchone()
+        return {"publication": {k: (str(v) if k.endswith("id") and v is not None else v.isoformat() if hasattr(v, "isoformat") else v)
+                                for k, v in row.items()},
+                "predictions_vs_actual": ledger.compare(conn, row["id"]),
+                "latest_autopsy": last and {**last, "id": str(last["id"]), "created_at": last["created_at"].isoformat()}}
+
+    @app.post("/api/v1/publications/{pid}/predictions", dependencies=[Depends(same_site_post)])
+    def add_estimate(pid: str, body: PersonEstimate, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        row = _publication(conn, me, pid)
+        try:
+            r = ledger.predict(conn, row["id"], kind="person", metric=body.metric, horizon_hours=body.horizon_hours,
+                               value=body.value, low=body.low, high=body.high, range_basis=body.range_basis,
+                               evidence={"note": body.note}, actor=str(me["user_id"]), supersedes=body.supersedes,
+                               correction_reason=body.correction_reason)
+        except psycopg.Error as e:
+            raise HTTPException(409, getattr(e.diag, "message_primary", None) or "refused")
+        return {"prediction_id": str(r["id"]), "made_after_publication": r["made_after_publication"]}
+
+    @app.post("/api/v1/publications/{pid}/predictions/baseline", dependencies=[Depends(same_site_post)])
+    def add_baseline(pid: str, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        row = _publication(conn, me, pid)
+        try:
+            made = ledger.baseline_predictions(conn, row["id"], actor=str(me["user_id"]))
+        except psycopg.Error as e:
+            raise HTTPException(409, getattr(e.diag, "message_primary", None) or "refused")
+        return {"made": len(made)}
+
+    @app.post("/api/v1/publications/{pid}/autopsy", dependencies=[Depends(same_site_post)])
+    def run_autopsy(pid: str, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        return ledger.autopsy(conn, _publication(conn, me, pid)["id"], actor=str(me["user_id"]))
+
+    @app.post("/api/v1/competitors", dependencies=[Depends(same_site_post)])
+    def add_competitor(body: TrackCompetitor, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        return {"competitor_id": str(competitors.track(conn, yt_channel_id=body.yt_channel_id, label=body.label,
+                                                        actor=str(me["user_id"])))}
+
+    def _competitor(conn, cid):
+        try:
+            row = conn.execute("select * from competitor where id = %s", (str(uuid.UUID(cid)),)).fetchone()
+        except ValueError:
+            row = None
+        if row is None:
+            raise HTTPException(404, "no such competitor")
+        return row
+
+    @app.post("/api/v1/competitors/{cid}/fetch", dependencies=[Depends(same_site_post)])
+    def fetch_competitor(cid: str, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        c = _competitor(conn, cid)
+        if not os.environ.get("CREATOROS_YT_API_KEY"):
+            raise HTTPException(503, "no YouTube API key configured on the server")
+        try:
+            return competitors.fetch_now(conn, c["id"], _gapi(conn))
+        except youtube.YouTubeError as e:
+            raise HTTPException(502, str(e))
+
+    @app.post("/api/v1/competitors/{cid}/observations", dependencies=[Depends(same_site_post)])
+    def add_observation(cid: str, body: Observation, p=Depends(person, scope="function")):
+        conn, me = p
+        _need(me, "editor")
+        c = _competitor(conn, cid)
+        try:
+            oid = competitors.observe(conn, c["id"], aspect=body.aspect, body=body.body, actor=str(me["user_id"]),
+                                      yt_video_id=body.yt_video_id)
+        except competitors.ObservationRefused as e:
+            raise HTTPException(422, str(e))
+        except psycopg.errors.CheckViolation:
+            raise HTTPException(422, "observation refused")
+        return {"observation_id": str(oid)}
+
+    @app.get("/api/v1/competitors/{cid}")
+    def get_competitor(cid: str, p=Depends(person, scope="function")):
+        conn, me = p
+        c = _competitor(conn, cid)
+        obs = conn.execute("select aspect, body, yt_video_id, created_at from competitor_observation where competitor_id"
+                           " = %s order by created_at desc", (c["id"],)).fetchall()
+        stats = competitors.readable_stats(conn, c["id"])
+        return {"label": c["label"], "yt_channel_id": c["yt_channel_id"],
+                "observations": [{**o, "created_at": o["created_at"].isoformat()} for o in obs],
+                "statistics_within_30_days": [{"fetched_at": s["fetched_at"].isoformat(), "expires_at": s["expires_at"].isoformat(),
+                                               "yt_video_id": s["yt_video_id"], "payload": s["payload"],
+                                               "derived": {s["derived_kind"]: s["derived_value"]} if s["derived_kind"] else {}}
+                                              for s in stats]}
+
+    @app.get("/measure", response_class=HTMLResponse)
+    def dashboard(p=Depends(person, scope="function")):
+        conn, me = p
+        return HTMLResponse(render_dashboard(conn, me))
+
     app.state.person = person
     app.state.same_site_post = same_site_post
     app.state.channel_guard = _channel
 
     return app
+
+
+def render_dashboard(conn, me) -> str:
+    """The minimum measurement page: plain tables, stale and incomplete data called out."""
+    from html import escape as e
+    out = ["<!doctype html><meta charset=utf-8><title>CreatorOS measurement</title>",
+           "<style>body{font:14px system-ui;margin:24px;max-width:1100px}table{border-collapse:collapse;margin:8px 0 24px}"
+           "td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}.warn{color:#a40}.muted{color:#777}</style>",
+           "<h1>Measurement</h1>",
+           f"<p class=muted>{e(ledger.DISCLOSURE)} Days are Pacific time; the last 3 days are provisional.</p>"]
+    for ch in auth.channels_for(conn, me["user_id"]):
+        g = conn.execute("select status, last_ok_at, last_authorized_at from youtube_grant where channel_id = %s and"
+                         " access = 'read' order by created_at desc limit 1", (ch["id"],)).fetchone()
+        conn_txt = "not connected" if g is None else f"{g['status']}, last OK {g['last_ok_at'] or 'never'}"
+        out.append(f"<h2>{e(ch['name'])}</h2><p>YouTube read connection: <b>{e(str(conn_txt))}</b></p>")
+        fr = analytics.freshness(conn, ch["id"])["videos"]
+        if not fr:
+            out.append("<p class=muted>No published videos recorded.</p>")
+            continue
+        out.append("<table><tr><th>Video</th><th>Published (source)</th><th>Days settled</th><th>Last data</th>"
+                   "<th>Predictions</th><th>Autopsy</th></tr>")
+        for v in fr:
+            pub = conn.execute("select id, published_at, published_at_source, method from publication where id = %s",
+                               (v["publication_id"],)).fetchone()
+            preds = ledger.compare(conn, pub["id"])
+            measured = [x for x in preds if x["status"] == "measured"]
+            auto = conn.execute("select created_at from autopsy where publication_id = %s order by created_at desc limit 1",
+                                (pub["id"],)).fetchone()
+            flag = "" if v["complete"] and not v["stale"] else " class=warn"
+            out.append(
+                f"<tr><td>{e(v['title'])}<br><span class=muted>{e(v['yt_video_id'])} · {e(pub['method'])}</span></td>"
+                f"<td>{e(str(pub['published_at']))}<br><span class=muted>{e(str(pub['published_at_source']))}</span></td>"
+                f"<td{flag}>{v['days_settled']} of {v['days_expected_settled']}{'' if v['complete'] else ' (incomplete)'}</td>"
+                f"<td{flag}>{e(str(v['last_retrieved'] or 'never'))}{' (stale)' if v['stale'] else ''}</td>"
+                f"<td>{len(preds)} made, {len(measured)} measured</td>"
+                f"<td>{e(str(auto['created_at'])) if auto else 'none'}</td></tr>")
+        out.append("</table>")
+    comps = conn.execute("select id, label, yt_channel_id from competitor order by label").fetchall()
+    if comps:
+        out.append("<h2>Competitors</h2><table><tr><th>Competitor</th><th>Observations kept</th>"
+                   "<th>API figures held (each kept 29 days at most)</th></tr>")
+        for c in comps:
+            n_obs = conn.execute("select count(*) n from competitor_observation where competitor_id = %s", (c["id"],)).fetchone()["n"]
+            stats = competitors.readable_stats(conn, c["id"])
+            oldest = min((s["fetched_at"] for s in stats), default=None)
+            out.append(f"<tr><td>{e(c['label'])}</td><td>{n_obs}</td><td>{len(stats)}"
+                       f"{' (oldest ' + e(str(oldest)) + ')' if oldest else ''}</td></tr>")
+        out.append("</table>")
+    return "".join(out)
 
 
 def app_from_env() -> FastAPI:  # uvicorn --factory creatoros.api:app_from_env

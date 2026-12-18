@@ -319,16 +319,23 @@ def test_a_row_cannot_be_moved_into_another_workspace(conn, two_workspaces):
 
 
 def test_publishing_and_youtube_writes_stay_locked():
-    """Gate 15. The rules deny publishing and any YouTube connection (see the policy test above), and no
-    code path exists to do either: only the read-only fetch tool names the YouTube API, it only sends GET to
-    three list endpoints, and nothing anywhere asks for a YouTube OAuth scope or uploads to YouTube."""
+    """Gate 15 (Phase 1) and Phase 2's read/publish separation. Publishing and publish connections are denied by
+    the rules (tested above); no code path can publish; the only OAuth scopes named anywhere in the code are the
+    two read-only ones; every call to YouTube's data APIs is a GET; nothing uploads to YouTube."""
+    import re
     root = pathlib.Path(db.__file__).parent.parent.parent
+    allowed = set(policy.READ_SCOPES)
     for path in [*root.joinpath("creatoros").rglob("*.py"), *root.joinpath("tools").rglob("*.py")]:
         src = path.read_text()
-        assert "auth/youtube" not in src and "upload/youtube" not in src, path
-        if "googleapis.com/youtube" in src:
-            assert path.name == "youtube_fetch.py", path
+        assert "upload/youtube" not in src, path
+        for scope in re.findall(r"https://www\.googleapis\.com/auth/[\w.-]+", src):
+            assert scope in allowed, f"{path.name} names the scope {scope}"
+        for verb in re.findall(r"\.(post|put|patch|delete)\((?:DATA_API|ANALYTICS_API|\"https://www\.googleapis\.com/youtube)", src):
+            pytest.fail(f"{path.name} writes to a YouTube data API ({verb})")
+    from creatoros import youtube
+    assert youtube.READ_SCOPES == allowed == {"https://www.googleapis.com/auth/youtube.readonly",
+                                              "https://www.googleapis.com/auth/yt-analytics.readonly"}
+    assert "def get(" in pathlib.Path(youtube.__file__).read_text() and "def post(" not in pathlib.Path(youtube.__file__).read_text()
     from tools import youtube_fetch
     assert youtube_fetch.ALLOWED == {"channels", "playlistItems", "videos"}
-    assert 'method="GET"' in pathlib.Path(youtube_fetch.__file__).read_text()
     assert {r.key for r in policy.RULES} >= {"publish.closed", "youtube.connect.closed"}
