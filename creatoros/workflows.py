@@ -108,6 +108,8 @@ def record_result(workspace_id: str, run_id: str, result: dict) -> bool:
         conn.execute("insert into event (workspace_id, kind, subject, detail, author_kind, author_ref)"
                      " values (app_workspace(), 'pipeline.done', %s, %s, 'step', 'workflow')",
                      (run_id, Jsonb(result)))
+        broker.notify(conn, severity="info", kind="job.done", title=f"Pipeline {run_id} finished",
+                      body=str(result)[:500], dedupe_key=f"pipeline.done:{run_id}")
         return True
 
 
@@ -160,7 +162,8 @@ def report_stuck(conn: psycopg.Connection, max_age_s: float) -> int:
     raised = 0
     for w in stuck_workflows(max_age_s):
         if once(conn, f"stuck:{w['workflow_id']}", w):
-            broker.notify(conn, severity="problem", title=f"Workflow {w['name']} is stuck",
+            broker.notify(conn, severity="problem", kind="system.warning", dedupe_key=f"stuck:{w['workflow_id']}",
+                          title=f"Workflow {w['name']} is stuck",
                           body=f"{w['workflow_id']}: {w['reason']}, started under version {w['app_version']}, {w['age_s']} s old.")
             raised += 1
     return raised

@@ -29,7 +29,7 @@ class FakeIdP:
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.kid = "k1"
         self.codes = {}
-        self.sub = "user-sub-1"
+        self.sub = uuid.uuid4().hex  # unique per test: identities link for good
         self.email = "owner-a@example.test"
         self.email_verified = True
         self.overrides = {}

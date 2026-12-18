@@ -35,6 +35,11 @@ class PolicyDenied(Refused):
         except psycopg.errors.ForeignKeyViolation:
             # The channel was created inside the action that was just undone.
             _store(conn, self.decision, inputs, actor, None)
+        if self.decision.action == "spend.commit" and any(k.startswith("spend.budget") for k in self.decision.rule_keys):
+            from . import notifications
+            month = conn.execute("select to_char(now(), 'YYYY-MM') as m").fetchone()["m"]
+            notifications.emit(conn, kind="budget.warning", severity="action", title="A spend was refused: over budget",
+                               body="; ".join(self.decision.reasons), dedupe_key=f"budget:{month}:refused")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -180,4 +185,15 @@ def commit_spend(conn: psycopg.Connection, *, provider: str, item: str, amount_m
     finance.record_cost(conn, provider=provider, item=item, amount_micros=amount_micros, currency=currency,
                         basis=basis, author_kind=actor_kind, author_ref=actor_ref, channel_id=channel_id,
                         run_ref=run_ref)
+    cap = finance.current_cap(conn, currency)
+    if cap:
+        used = finance.month_spend(conn, currency)
+        for pct in (80, 100):
+            if used * 100 >= cap * pct:
+                from . import notifications
+                month = conn.execute("select to_char(now(), 'YYYY-MM') as m").fetchone()["m"]
+                notifications.emit(conn, kind="budget.warning", severity="action" if pct == 80 else "problem",
+                                   title=f"{pct}% of this month's {currency} budget is used",
+                                   body=f"{used / 1e6:.2f} of {cap / 1e6:.2f} {currency}",
+                                   dedupe_key=f"budget:{month}:{currency}:{pct}")
     return decision

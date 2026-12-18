@@ -26,7 +26,7 @@ import httpx
 import jwt
 import psycopg
 
-from . import audit, db
+from . import audit, db, notifications
 from .identity import NotAllowed
 
 SESSION_HOURS = 12
@@ -172,6 +172,9 @@ def start_session(conn: psycopg.Connection, *, user_id, claims: dict, link: bool
                      (user_id, claims["iss"], claims["sub"]))
         audit.append(conn, actor_kind="person", actor_ref=str(user_id), action="identity.link",
                      subject=str(user_id), detail={"issuer": claims["iss"]})
+        notifications.emit(conn, kind="security", severity="action", title="A new sign-in identity was linked",
+                           body=f"Issuer {claims['iss']}. If this was not you, revoke the membership now.",
+                           dedupe_key=f"link:{claims['iss']}:{claims['sub']}")
     secret = secrets.token_urlsafe(32)
     conn.execute("insert into user_session (workspace_id, user_id, token_hash, expires_at, idle_seconds,"
                  " author_kind, author_ref) values (app_workspace(), %s, %s, now() + make_interval(secs => %s), %s,"
@@ -227,6 +230,8 @@ def create_api_token(conn: psycopg.Connection, *, user_id, name: str, scopes: li
                  (user_id, name, _hash(secret), scopes, days, str(user_id)))
     audit.append(conn, actor_kind="person", actor_ref=str(user_id), action="api_token.create", subject=name,
                  detail={"scopes": scopes, "days": days})
+    notifications.emit(conn, kind="security", severity="action", title=f"Tool token '{name}' was created",
+                       body=f"Scopes: {', '.join(scopes)}; expires in {days} days.")
     ws = conn.execute("select app_workspace() as ws").fetchone()["ws"]
     return f"{ws}.{secret}"
 

@@ -26,10 +26,11 @@ def _event(conn, kind: str, subject: str, detail: dict) -> None:
         " values (app_workspace(), %s, %s, %s, %s, %s)", (kind, subject, Jsonb(detail), *BROKER))
 
 
-def notify(conn, *, severity: str, title: str, body: str = "", channel_id=None) -> None:
-    conn.execute(
-        "insert into notification (workspace_id, severity, title, body, channel_id, author_kind, author_ref)"
-        " values (app_workspace(), %s, %s, %s, %s, %s, %s)", (severity, title, body, channel_id, *BROKER))
+def notify(conn, *, severity: str, title: str, body: str = "", channel_id=None, kind: str = "job.failed",
+           dedupe_key: str | None = None) -> None:
+    from . import notifications  # late import: notifications sits above the broker
+    notifications.emit(conn, kind=kind, severity=severity, title=title, body=body, channel_id=channel_id,
+                       dedupe_key=dedupe_key, author=BROKER)
 
 
 # -- workers -------------------------------------------------------------------
@@ -94,7 +95,8 @@ def lease(conn, *, worker_id, lease_seconds: float) -> dict | None:
             " lease_token = null where status = 'leased' and lease_until < now() and attempts >= max_attempts"
             " returning id, kind").fetchall():
         _event(conn, "task.failed", str(dead["id"]), {"reason": "lease expired on the last attempt"})
-        notify(conn, severity="problem", title=f"Task {dead['kind']} failed", body="Its worker stopped responding.")
+        notify(conn, severity="problem", title=f"Task {dead['kind']} failed", body="Its worker stopped responding.",
+               dedupe_key=f"task.failed:{dead['id']}")
     row = conn.execute(
         """
         with pick as (
@@ -151,7 +153,8 @@ def fail(conn, *, task_id, lease_token, error: str) -> str:
         return "rejected"
     _event(conn, "task.attempt_failed", str(task_id), {"error": error[:300], "now": row["status"]})
     if row["status"] == "failed":
-        notify(conn, severity="problem", title=f"Task {row['kind']} failed", body=error[:500])
+        notify(conn, severity="problem", title=f"Task {row['kind']} failed", body=error[:500],
+               dedupe_key=f"task.failed:{task_id}")
     return row["status"]
 
 
