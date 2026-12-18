@@ -86,9 +86,9 @@ def once(conn: psycopg.Connection, key: str, detail: dict | None = None) -> bool
 # -- steps and the demonstration pipeline ------------------------------------------------
 
 @DBOS.step()
-def queue_task(workspace_id: str, kind: str, payload: dict, key: str) -> str:
+def queue_task(workspace_id: str, kind: str, payload: dict, key: str, needs: list[str] | None = None) -> str:
     with _conn() as conn, db.tenant(conn, workspace_id):
-        return str(broker.enqueue(conn, kind=kind, payload=payload, idempotency_key=key,
+        return str(broker.enqueue(conn, kind=kind, payload=payload, idempotency_key=key, needs=needs,
                                   actor=("step", "workflow")))
 
 
@@ -126,9 +126,10 @@ def wait_for_task(workspace_id: str, task_id: str, timeout_s: float) -> dict:
 
 
 @DBOS.workflow()
-def demo_pipeline(workspace_id: str, run_id: str, text: str, seconds: float = 3.0) -> dict:
-    """A trivial pipeline: hand one step to a worker, wait for it, record the result."""
-    task_id = queue_task(workspace_id, "sleep_then_hash", {"text": text, "seconds": seconds}, f"{run_id}:hash")
+def demo_pipeline(workspace_id: str, run_id: str, text: str, seconds: float = 3.0, on: str | None = None) -> dict:
+    """A trivial pipeline: hand one step to a worker (of one type, if `on` is given), wait, record the result."""
+    task_id = queue_task(workspace_id, "sleep_then_hash", {"text": text, "seconds": seconds}, f"{run_id}:hash",
+                         [f"kind:{on}"] if on else None)
     state = wait_for_task(workspace_id, task_id, timeout_s=300)
     if state["status"] != "done":
         return {"run": run_id, "status": state["status"], "error": state.get("error")}
@@ -136,9 +137,9 @@ def demo_pipeline(workspace_id: str, run_id: str, text: str, seconds: float = 3.
     return {"run": run_id, "status": "done", "digest": state["result"]["digest"]}
 
 
-def run_pipeline(workspace_id, run_id: str, text: str, seconds: float = 3.0) -> dict:
+def run_pipeline(workspace_id, run_id: str, text: str, seconds: float = 3.0, on: str | None = None) -> dict:
     with SetWorkflowID(run_id):
-        return demo_pipeline(str(workspace_id), run_id, text, seconds)
+        return demo_pipeline(str(workspace_id), run_id, text, seconds, on)
 
 
 # -- safeguard 3 ----------------------------------------------------------------------
@@ -181,7 +182,8 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         if argv[0] == "start":
-            print(run_pipeline(argv[1], argv[2], argv[3], float(argv[4]) if len(argv) > 4 else 3.0), flush=True)
+            print(run_pipeline(argv[1], argv[2], argv[3], float(argv[4]) if len(argv) > 4 else 3.0,
+                               argv[5] if len(argv) > 5 else None), flush=True)
         elif argv[0] == "recover":
             deadline = time.time() + float(argv[1] if len(argv) > 1 else 120)
             while time.time() < deadline and DBOS.list_workflows(status=["PENDING", "ENQUEUED"], executor_id=executor,

@@ -298,3 +298,21 @@ def test_the_worker_has_no_way_to_reach_the_database():
                 names = [node.module or ""]
             for name in names:
                 assert name.split(".")[0] in sys.stdlib_module_names, f"{path.name} imports {name}"
+
+
+def test_every_policy_states_its_write_check_explicitly(conn):
+    """Postgres reuses the read rule for writes when a policy has no WITH CHECK, so removing it changes
+    nothing today (the one change the 17 Dec mutation round missed). It is still required: without it,
+    any later loosening of the read rule would silently loosen writes too."""
+    rows = conn.execute("select tablename, qual, with_check from pg_policies where schemaname = current_schema()").fetchall()
+    assert len(rows) >= 30
+    for r in rows:
+        assert r["with_check"] is not None, f"{r['tablename']} has no explicit write check"
+        assert r["with_check"] == r["qual"] == "(workspace_id = app_workspace())", r["tablename"]
+
+
+def test_a_row_cannot_be_moved_into_another_workspace(conn, two_workspaces):
+    a, b = two_workspaces
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with db.tenant(conn, a["ws"]):
+            conn.execute("update channel set workspace_id = %s where id = %s", (b["ws"], a["channels"][0]))

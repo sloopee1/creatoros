@@ -1,0 +1,23 @@
+CAUGHT R1 RLS write check removed (the 17 Dec miss)
+CAUGHT S1 nonce not checked
+SKIP   S2 idle sessions never end: pattern not found
+CAUGHT S3 everyone reaches every channel
+CAUGHT S4 revoked members still signed in
+CAUGHT S5 state cookie signature ignored
+CAUGHT I1 repeat import duplicates
+CAUGHT I2 YouTube data kept forever
+CAUGHT I3 bad record aborts silently (no failure logged)
+CAUGHT N1 dispatchers double-send
+CAUGHT N2 permanent refusals retried forever
+CAUGHT N3 dedupe key ignored
+CAUGHT B1 restore skips audit verification
+CAUGHT B2 backup integrity not checked
+CAUGHT B3 restore overwrites an existing database
+CAUGHT U1 parts not hash-checked
+CAUGHT U2 truncated video accepted
+CAUGHT U3 uploads ignore channel access
+CAUGHT U4 viewers may upload
+CAUGHT A1 respond before commit
+19/20 caught
+CAUGHT S2 idle sessions never end
+1/1 caught

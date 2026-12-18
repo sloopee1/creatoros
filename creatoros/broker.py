@@ -66,9 +66,14 @@ def worker_for_secret(conn, secret: str) -> dict | None:
 
 
 def record_probe(conn, worker_id, capabilities: dict, tags: list[str]) -> None:
+    # The worker's type (cloud, home, rented) comes from its registration, never from what it reports,
+    # so a task that must run on one type of machine cannot be taken by another.
+    tags = [t for t in tags if not t.startswith("kind:")]
+    kind = conn.execute("select kind from worker where id = %s", (worker_id,)).fetchone()["kind"]
+    tags = sorted(set(tags) | {f"kind:{kind}"})
     conn.execute("update worker set capabilities = %s, tags = %s where id = %s",
-                 (Jsonb(capabilities), sorted(set(tags)), worker_id))
-    _event(conn, "worker.probe", str(worker_id), {"tags": sorted(set(tags))})
+                 (Jsonb(capabilities), tags, worker_id))
+    _event(conn, "worker.probe", str(worker_id), {"tags": tags})
 
 
 # -- tasks ---------------------------------------------------------------------

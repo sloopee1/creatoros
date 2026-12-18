@@ -267,3 +267,13 @@ def test_tool_tokens_need_their_scope_and_a_live_membership(conn, two_workspaces
         conn.execute("update api_token set expires_at = now() - interval '1 second'")
         assert auth.token_user(conn, secret, "upload") is None
         assert audit.verify(conn)[0]
+
+
+def test_a_revoked_member_cannot_sign_in(client, idp, conn, two_workspaces):
+    a = two_workspaces[0]
+    idp.email = a["email"]
+    assert sign_in(client, idp).status_code == 303  # links the identity
+    with db.tenant(conn, a["ws"]):
+        conn.execute("update membership set revoked_at = now() where user_id = %s", (a["owner"],))
+    client.cookies.clear()
+    assert sign_in(client, idp).status_code == 401
