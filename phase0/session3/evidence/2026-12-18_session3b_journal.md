@@ -15,3 +15,4 @@ Approved by Hamdan, 18 Dec 2026 14:24 Sydney ("yes and i did click it"): one Run
 | 14:34 | Hamdan asked to double-click fetch_results.cmd so raw outputs reach the PC |
 | 14:34 | Scoring of descriptions against labels started; narration speech test started (2 models x 3 settings) |
 | 14:35 | Description scoring done and copied; judge sample checked by hand (see 2026-12-18_desc_judge_sample_check.md) |
+| 14:38 | Narration speech test, large-v3 plain and with speech detector: scored and copied. Word error rate 1.93% and 1.98% |
