@@ -86,7 +86,7 @@ def _dbos_dsn(dsn: str) -> str:
 
 def _db_exists(dsn: str) -> bool:
     try:
-        psycopg.connect(dsn, connect_timeout=5).close()
+        db.admin_connect(dsn, timeout=5).close()
         return True
     except psycopg.OperationalError:
         return False
@@ -156,7 +156,7 @@ def restore(path, admin_dsn: str, new_db: str, files_dir: str | None) -> dict:
     manifest = verify_backup(path)
     base, _, _ = admin_dsn.rpartition("/")
     target = f"{base}/{new_db}"
-    with psycopg.connect(admin_dsn, autocommit=True) as admin:
+    with db.admin_connect(admin_dsn) as admin:
         if admin.execute("select 1 from pg_database where datname = %s", (new_db,)).fetchone():
             raise BackupError(f"database {new_db} already exists; restore only ever goes into a new one")
         # Roles live outside any one database, so a fresh server needs the app role first.

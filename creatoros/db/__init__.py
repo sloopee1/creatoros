@@ -82,3 +82,9 @@ def signin_candidates(conn: psycopg.Connection, issuer: str, subject: str, email
         conn.execute(f"set local role {APP_ROLE}")
         conn.execute("select set_config('app.workspace_id', '', true)")
         return conn.execute("select * from signin_candidates(%s, %s, %s)", (issuer, subject, email)).fetchall()
+
+
+def admin_connect(dsn: str, timeout: int = 10) -> psycopg.Connection:
+    """A plain owner/administrator connection, for operator tools only (backup, restore).
+    Application code never uses it: it runs outside row-level security."""
+    return psycopg.connect(dsn, autocommit=True, row_factory=dict_row, connect_timeout=timeout)

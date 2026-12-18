@@ -14,7 +14,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import auth, broker, db, storage
+from . import auth, broker, db, storage, uploads as uploads_mod
 
 log = logging.getLogger("creatoros.api")
 
@@ -39,6 +39,18 @@ class Done(BaseModel):
     lease_token: str
     result: dict = Field(default_factory=dict)
     output_hash: str = Field(min_length=1, max_length=128)
+
+
+class UploadStart(BaseModel):
+    channel_id: str
+    filename: str = Field(min_length=1, max_length=255)
+    size: int
+    sha256: str
+    rights_statement: str = Field(max_length=500)
+
+
+class UploadFinish(BaseModel):
+    rights_statement: str = Field(max_length=500)
 
 
 class Failed(BaseModel):
@@ -66,6 +78,9 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         store = storage.LocalStore(os.environ["CREATOROS_FILES_DIR"], os.environ["CREATOROS_FILES_SECRET"].encode())
     app = FastAPI(title="CreatorOS control plane", docs_url=None, redoc_url=None, openapi_url=None)
 
+    # Every dependency below holds a database transaction. They are used with scope="function", so
+    # the transaction commits before the response leaves: a client is never told "done" for work
+    # that is not yet durable. (By default FastAPI would finish them after sending the response.)
     def session(authorization: str = Header(default="")):
         """Open a connection inside the token's workspace and identify the worker."""
         scheme, _, token = authorization.partition(" ")
@@ -85,13 +100,13 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         return {"ok": True}
 
     @app.post("/worker/v1/hello")
-    def hello(body: Probe, s=Depends(session)):
+    def hello(body: Probe, s=Depends(session, scope="function")):
         conn, worker = s
         broker.record_probe(conn, worker["id"], body.capabilities, body.tags)
         return {"worker_id": str(worker["id"]), "name": worker["name"]}
 
     @app.post("/worker/v1/lease")
-    def lease(body: LeaseAsk, s=Depends(session)):
+    def lease(body: LeaseAsk, s=Depends(session, scope="function")):
         conn, worker = s
         task = broker.lease(conn, worker_id=worker["id"], lease_seconds=body.lease_seconds)
         if task is None:
@@ -101,19 +116,19 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
                          "idempotency_key": task["idempotency_key"]}}
 
     @app.post("/worker/v1/heartbeat")
-    def heartbeat(body: Beat, s=Depends(session)):
+    def heartbeat(body: Beat, s=Depends(session, scope="function")):
         conn, _ = s
         return {"alive": broker.heartbeat(conn, task_id=body.task_id, lease_token=body.lease_token,
                                           lease_seconds=body.lease_seconds)}
 
     @app.post("/worker/v1/complete")
-    def complete(body: Done, s=Depends(session)):
+    def complete(body: Done, s=Depends(session, scope="function")):
         conn, _ = s
         return {"outcome": broker.complete(conn, task_id=body.task_id, lease_token=body.lease_token,
                                            result=body.result, output_hash=body.output_hash)}
 
     @app.post("/worker/v1/fail")
-    def fail(body: Failed, s=Depends(session)):
+    def fail(body: Failed, s=Depends(session, scope="function")):
         conn, _ = s
         return {"outcome": broker.fail(conn, task_id=body.task_id, lease_token=body.lease_token, error=body.error)}
 
@@ -208,7 +223,7 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
             raise HTTPException(403, "missing request header")
 
     @app.post("/auth/logout", dependencies=[Depends(same_site_post)])
-    def logout(everywhere: bool = False, p=Depends(person)):
+    def logout(everywhere: bool = False, p=Depends(person, scope="function")):
         conn, me = p
         auth.end_session(conn, me["secret"], everywhere=everywhere)
         resp = JSONResponse({"signed_out": True})
@@ -216,13 +231,13 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         return resp
 
     @app.get("/api/v1/me")
-    def whoami(p=Depends(person)):
+    def whoami(p=Depends(person, scope="function")):
         conn, me = p
         u = conn.execute("select email, display_name from user_account where id = %s", (me["user_id"],)).fetchone()
         return {"workspace_id": str(me["workspace_id"]), "user_id": str(me["user_id"]), "role": me["role"], **u}
 
     @app.get("/api/v1/channels")
-    def my_channels(p=Depends(person)):
+    def my_channels(p=Depends(person, scope="function")):
         conn, me = p
         return {"channels": [{**c, "id": str(c["id"])} for c in auth.channels_for(conn, me["user_id"])]}
 
@@ -231,19 +246,70 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
             raise HTTPException(404, "no such channel")  # the same answer whether it exists elsewhere or not
 
     @app.get("/api/v1/channels/{channel_id}")
-    def one_channel(channel_id: str, p=Depends(person)):
+    def one_channel(channel_id: str, p=Depends(person, scope="function")):
         conn, me = p
         _channel(conn, me, channel_id)
         c = conn.execute("select id, name, youtube_channel_id, status from channel where id = %s", (channel_id,)).fetchone()
         return {**c, "id": str(c["id"])}
 
     @app.get("/api/v1/channels/{channel_id}/videos")
-    def channel_videos(channel_id: str, p=Depends(person)):
+    def channel_videos(channel_id: str, p=Depends(person, scope="function")):
         conn, me = p
         _channel(conn, me, channel_id)
         rows = conn.execute("select id, title, status, youtube_video_id, source, source_key, fetched_at from video"
                             " where channel_id = %s order by title", (channel_id,)).fetchall()
         return {"videos": [{**r, "id": str(r["id"]), "fetched_at": r["fetched_at"].isoformat()} for r in rows]}
+
+    # -- footage uploads from the PC tool (tool token with the "upload" scope) -----------
+    staging = os.environ.get("CREATOROS_UPLOAD_STAGING")
+    up = uploads_mod.Uploads(store, staging, int(os.environ.get("CREATOROS_UPLOAD_PART_SIZE", uploads_mod.PART_SIZE))) \
+        if store is not None and staging else None
+
+    def uploader(authorization: str = Header(default="")):
+        if up is None:
+            raise HTTPException(503, "uploads are not configured")
+        scheme, _, token = authorization.partition(" ")
+        parts = auth.split_token(token) if scheme.lower() == "bearer" else None
+        if parts is None:
+            raise HTTPException(401, "tool token required")
+        with db.connect(dsn) as conn:
+            with db.tenant(conn, parts[0]):
+                who = auth.token_user(conn, parts[1], "upload")
+                if who is None:
+                    raise HTTPException(401, "unknown, expired or revoked token, or no upload scope")
+                yield conn, who
+
+    def _up(fn):
+        try:
+            return fn()
+        except uploads_mod.UploadError as e:
+            raise HTTPException(e.status, str(e))
+
+    @app.post("/upload/v1/start")
+    def up_start(body: UploadStart, u=Depends(uploader, scope="function")):
+        conn, who = u
+        return _up(lambda: up.start(conn, user=who, channel_id=body.channel_id, filename=body.filename, size=body.size,
+                                    sha256=body.sha256, rights_statement=body.rights_statement))
+
+    @app.get("/upload/v1/{sid}")
+    def up_state(sid: str, u=Depends(uploader, scope="function")):
+        conn, _ = u
+        return _up(lambda: up.state(conn, sid))
+
+    @app.put("/upload/v1/{sid}/parts/{n}")
+    async def up_part(sid: str, n: int, request: Request, x_part_sha256: str = Header(default=""), u=Depends(uploader, scope="function")):
+        conn, _ = u
+        data = await request.body()
+        _up(lambda: up.put_part(conn, sid, n, data, x_part_sha256))
+        return {"received": n}
+
+    @app.post("/upload/v1/{sid}/complete")
+    def up_complete(sid: str, body: UploadFinish, u=Depends(uploader, scope="function")):
+        conn, who = u
+        out = _up(lambda: up.complete(conn, sid, user=who, rights_statement=body.rights_statement))
+        if "error" in out:
+            return JSONResponse({"detail": out["error"]}, status_code=out["status"])
+        return out
 
     app.state.person = person
     app.state.same_site_post = same_site_post

@@ -1,5 +1,7 @@
 """Task broker and worker protocol. The process test at the end is the local half of a Phase 1
 exit test: a task survives its worker being killed, and still finishes exactly once."""
+import pathlib
+import re
 import json
 import os
 import signal
@@ -192,3 +194,23 @@ def test_tasks_survive_a_killed_worker_and_finish_exactly_once(conn, server, ws)
         probe = conn.execute("select tags, capabilities from worker where id = %s", (ws["w2"],)).fetchone()
     assert len(done) == 3 and all(d["n"] == 1 for d in done)         # each task finished once
     assert "cpu" in probe["tags"] and "python" in probe["capabilities"]
+
+
+def test_a_response_is_only_sent_after_its_writes_are_committed(conn, server, ws):
+    """Under the real server, whatever a request wrote is visible the moment its response arrives."""
+    with db.tenant(conn, ws["ws"]):
+        for i in range(150):
+            broker.enqueue(conn, kind="echo", payload={"text": str(i)}, idempotency_key=f"race-{i}")
+    for i in range(150):
+        code, body = _post(server, ws["t1"], "/worker/v1/lease", {"lease_seconds": 30})
+        task = body["task"]
+        code, out = _post(server, ws["t1"], "/worker/v1/complete", {"task_id": task["id"], "lease_token": task["lease_token"],
+                                                                     "result": {}, "output_hash": "h"})
+        assert out == {"outcome": "accepted"}
+        with db.tenant(conn, ws["ws"]):
+            assert conn.execute("select status from task where id = %s", (task["id"],)).fetchone()["status"] == "done", i
+
+
+def test_every_route_commits_before_it_answers():
+    src = (pathlib.Path(__file__).parent.parent / "creatoros" / "api.py").read_text()
+    assert re.findall(r"Depends\((session|person|uploader)\)", src) == []
