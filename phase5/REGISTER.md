@@ -77,7 +77,46 @@ proven with test figures only).
 4. Paid promotion is never assumed absent: a person confirms it on every video until a sponsorship record exists.
 5. The kit on Hamdan's PC still runs Phase 3 code.
 
+## Defects found during Phase 5 (fixed)
+
+1. A failed check that a person had waived was still counted through the findings made from it, so a clean video
+   could never become ready. Findings made from a check now follow that check, waiver included.
+2. The notifications table did not accept the new kinds (risk limit, stop switch); raising one failed. Added.
+3. Mutation round: 34 of 35 caught on the first pass. Missed: a pending disclosure decision not holding the video.
+   No test asserted that reason. Assertion added; re-run caught it (35/35).
+4. CI failed on the first push: the new test made its test film with the system `python3`, which on GitHub has no
+   picture libraries. Now uses the running interpreter, as the other tests do. CI green on 2ce62a8.
+5. Earlier assertion updated, not loosened: releasing the stop switch is now judged by the "person decides" rule
+   (owner only) instead of "no rule allows it"; a non-member is still refused.
+
 ## Acceptance gate
 
-See the final report; criteria and statuses are recorded in the project register
-(`claude/creatoros/phase0-register.md`).
+| # | Criterion | Status |
+|---|---|---|
+| 1 | Review player supports complete video inspection | PASS (video, timeline file, beats, segments, audio items, treatments, assets, rights, captions, checks, findings with frames, comments, repairs, render versions) |
+| 2 | Timestamped and beat-level review comments work | PASS |
+| 3 | AI review produces evidence-linked findings | CONDITIONAL PASS: deterministic analysers run for real; the model reviewer is proven only against a recorded model, no local model evaluated yet |
+| 4 | Visual findings support frame confirmation | PASS |
+| 5 | Targeted repair requests work | PASS |
+| 6 | Repairs integrate with segment-level rendering | PASS (one changed beat re-rendered; the rest reused; both versions kept) |
+| 7 | Readiness engine blocks mandatory failures | PASS |
+| 8 | Missing mandatory checks block readiness | PASS |
+| 9 | Approval inbox works | PASS |
+| 10 | Approval decisions are recorded | PASS |
+| 11 | Operating modes are enforced centrally | PASS |
+| 12 | Similarity checks identify near-duplicate scripts | PASS |
+| 13 | Repeated-shot checks work | PASS |
+| 14 | Rights failures block readiness | PASS |
+| 15 | Strike-budget and risk controls work | PASS (platform incidents entered by hand) |
+| 16 | Global stop switch works | PASS |
+| 17 | Disclosure decisions are recorded | PASS |
+| 18 | Prompt and model evaluation gates work | PASS (gate proven; only recorded model outputs so far) |
+| 19 | Failed evaluations prevent promotion | PASS |
+| 20 | Central policy engine cannot be bypassed through direct API calls | PASS |
+| 21 | Audit records preserve consequential actions | PASS |
+| 22 | All five planted defects are detected | PASS |
+| 23 | All relevant regression and integration tests pass | PASS (244 locally; CI green on 2ce62a8) |
+
+Recommendation for Phase 6: **CONDITIONAL GO**. Conditions: Phase 0 test H (account security checklist) and test G
+(one private API upload) before any upload code is trusted; the blind voice test (Phase 0 test D) before a video is
+worth publishing; a local model evaluated through the new gate before model review counts for anything.
