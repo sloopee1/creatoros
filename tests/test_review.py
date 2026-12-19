@@ -1,6 +1,7 @@
 """Phase 5: review, compliance and gates. Every gate is tested by trying to get past it."""
 import json
 import subprocess
+import sys
 import uuid
 
 import httpx
@@ -27,7 +28,7 @@ N[footage from=film shots=3]: Yet the lamp is lit every single night.
 def films(tmp_path_factory):
     d = tmp_path_factory.mktemp("films")
     film = d / "keeper.mp4"
-    subprocess.run(["python3", str(FIX / "make_source_film.py"), str(film)], check=True, capture_output=True)
+    subprocess.run([sys.executable, str(FIX / "make_source_film.py"), str(film)], check=True, capture_output=True)
     dark = d / "dark.mp4"            # planted defect 1: the first shot is black
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-vf", "drawbox=enable='lt(t,6)':color=black:t=fill",
                     "-c:a", "copy", str(dark)], check=True)
