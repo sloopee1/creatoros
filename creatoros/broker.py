@@ -109,6 +109,7 @@ def lease(conn, *, worker_id, lease_seconds: float) -> dict | None:
            where w.id = %(w)s and w.revoked_at is null and t.needs <@ w.tags
              and (t.status = 'queued' or (t.status = 'leased' and t.lease_until < now()))
              and t.attempts < t.max_attempts
+             and not stop_engaged(t.channel_id)          -- the stop switch: no new work leaves the queue
            order by t.created_at for update of t skip locked limit 1)
         update task t set status = 'leased', lease_worker_id = %(w)s, lease_token = gen_random_uuid(),
                lease_until = now() + make_interval(secs => %(s)s), attempts = attempts + 1

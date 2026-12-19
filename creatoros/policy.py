@@ -48,6 +48,8 @@ class Decision:
     outcome: str
     reasons: tuple[str, ...]
     rule_keys: tuple[str, ...]
+    requires: str = ""          # who must approve, when the outcome is needs_approval
+    id: str = ""                # the stored policy_decision row, so later records can point at it
 
 
 @dataclasses.dataclass(frozen=True)
@@ -60,22 +62,11 @@ class Rule:
 
 
 def _stop_switch_engaged(conn: psycopg.Connection, channel_id) -> bool:
-    row = conn.execute(
-        "select state from stop_switch where channel_id is null order by created_at desc, id desc limit 1"
-    ).fetchone()
-    if row and row["state"] == "engaged":
-        return True
-    if channel_id is not None:
-        row = conn.execute(
-            "select state from stop_switch where channel_id = %s order by created_at desc, id desc limit 1",
-            (channel_id,),
-        ).fetchone()
-        return bool(row and row["state"] == "engaged")
-    return False
+    return bool(conn.execute("select stop_engaged(%s::uuid) as s", (channel_id,)).fetchone()["s"])
 
 
 def _judge_stop(conn, action, ctx):
-    if action == "stop_switch.release":
+    if action in ("stop_switch.release", "stop_switch.engage"):
         return None
     if _stop_switch_engaged(conn, ctx.get("channel_id")):
         return DENY, "the stop switch is engaged"
@@ -100,6 +91,124 @@ def _judge_publish(conn, action, ctx):
 
 def _judge_youtube_connect(conn, action, ctx):
     return DENY, "no publishing connection exists before phase 6; read access uses youtube.connect.read"
+
+
+# -- Phase 5: channel access, risk limits, operating modes, person-only decisions ---------------------------
+
+MODES = ("manual", "assisted", "supervised")
+DEFAULT_MODE = "assisted"
+# Preparing work: checks, analysis, local model calls, drafting a repair request. Changes nothing anyone sees.
+PREPARE = frozenset({"review.run", "similarity.run", "disclosure.assess", "provider.call", "repair.request",
+                     "frames.extract", "eval.run", "incident.internal"})
+# Consequential steps the system may run itself only in supervised mode, within an owner's authorisation.
+CONSEQUENTIAL = frozenset({"production.start", "repair.apply"})
+# Decisions only a person makes, in every mode. The value is the least role that may make it.
+PERSON_ONLY = {
+    "review.comment": "reviewer", "review.status": "reviewer", "finding.decide": "reviewer",
+    "repair.update": "editor", "disclosure.decide": "editor", "warning.accept": "editor", "incident.record": "editor",
+    "incident.update": "editor", "stop_switch.engage": "editor", "prompt.create": "editor", "eval.set.create": "editor",
+    "video.approve": "owner", "video.reject": "owner", "video.request_changes": "owner", "video.defer": "owner",
+    "rights.exception": "owner", "check.waive": "owner", "mode.change": "owner", "mode.authorise": "owner",
+    "risk.limit.set": "owner", "stop_switch.release": "owner", "prompt.promote": "owner",
+}
+SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
+# Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or
+# expired rights, missing attribution, unregistered files) has no exception route.
+EXCEPTIONABLE = frozenset({"commentary_claim_unverified"})
+
+
+def _role_of(conn, user_ref):
+    from . import auth
+    try:
+        return auth._role(conn, str(__import__("uuid").UUID(str(user_ref))))
+    except ValueError:
+        return None
+
+
+def _judge_channel(conn, action, ctx):
+    ch, kind, ref = ctx.get("channel_id"), ctx.get("_actor_kind"), ctx.get("_actor_ref")
+    if ch is None or kind != "person" or action.startswith("read.") or action in ("stop_switch.engage",):
+        return None
+    if _role_of(conn, ref) is None:
+        return None              # not a signed-in member: the person-only rule decides
+    from . import auth
+    if not auth.may_reach_channel(conn, ref, ch):
+        return DENY, "this person has no access to that channel"
+    return None
+
+
+def _judge_risk(conn, action, ctx):
+    ch = ctx.get("channel_id")
+    rows = conn.execute(
+        "select distinct on (coalesce(channel_id::text, '')) channel_id, kind, restricted_actions, trigger from risk_event"
+        " where channel_id is null or channel_id = %s::uuid order by coalesce(channel_id::text, ''), created_at desc, id desc",
+        (ch,)).fetchall()
+    for r in rows:
+        if r["kind"] == "threshold_reached" and action in r["restricted_actions"]:
+            return DENY, f"risk limit reached ({r['trigger'].get('summary', 'see risk events')}); {action} is restricted"
+    return None
+
+
+def _mode(conn, channel_id, action):
+    if channel_id is None:
+        return DEFAULT_MODE
+    r = conn.execute("select mode from channel_mode where channel_id = %s and action_type in (%s, '*')"
+                     " order by (action_type = %s) desc, effective_from desc, created_at desc limit 1",
+                     (channel_id, action, action)).fetchone()
+    return r["mode"] if r and r["mode"] in MODES else DEFAULT_MODE
+
+
+def _judge_mode(conn, action, ctx):
+    kind = ctx.get("_actor_kind")
+    mode = _mode(conn, ctx.get("channel_id"), action)
+    if kind == "person":
+        return ALLOW, f"{mode} mode: a person may {action}"
+    if mode == "manual":
+        return DENY, f"manual mode: only a person may {action}"
+    if action in PREPARE:
+        return ALLOW, f"{mode} mode: the system may prepare work ({action})"
+    if mode == "assisted":
+        return NEEDS_APPROVAL, f"assisted mode: {action} needs a person"
+    a = conn.execute("select * from mode_authorisation where channel_id = %s and action = %s and not revoked"
+                     " order by created_at desc limit 1", (ctx.get("channel_id"), action)).fetchone()
+    if a is None:
+        return NEEDS_APPROVAL, f"supervised mode, but {action} is not authorised for this channel"
+    if SEVERITY_RANK.get(ctx.get("severity", "minor"), 3) > SEVERITY_RANK[a["max_severity"]]:
+        return NEEDS_APPROVAL, f"supervised mode allows {action} only up to {a['max_severity']} severity"
+    used = conn.execute("select count(*) as n from policy_decision where action = %s and channel_id = %s and outcome = 'allow'"
+                        " and author_kind = 'step' and created_at >= date_trunc('day', now())",
+                        (action, ctx.get("channel_id"))).fetchone()["n"]
+    if used >= a["max_per_day"]:
+        return NEEDS_APPROVAL, f"supervised mode: today's limit of {a['max_per_day']} {action} is used"
+    return ALLOW, f"supervised mode: {action} authorised ({used + 1} of {a['max_per_day']} today)"
+
+
+def _judge_person_only(conn, action, ctx):
+    if ctx.get("_actor_kind") != "person":
+        return DENY, f"only a person may {action}; the system can recommend but not decide"
+    need = PERSON_ONLY[action]
+    role = _role_of(conn, ctx.get("_actor_ref"))
+    from .identity import ROLE_RANK
+    if role is None:
+        return DENY, "not a member of this workspace"
+    if ROLE_RANK.get(role, 0) < ROLE_RANK[need]:
+        return DENY, f"{action} needs the {need} role"
+    if action == "video.approve":
+        from .review import readiness
+        st = readiness.compute(conn, ctx["subject_id"])
+        if st["state"] != "ready_for_approval":
+            return DENY, f"the video is {st['state'].replace('_', ' ')}: " + "; ".join(st["reasons"][:4])
+    if action == "rights.exception" and ctx.get("problem") not in EXCEPTIONABLE:
+        return DENY, f"no exception exists for this rights problem ({ctx.get('problem')})"
+    if action in ("check.waive", "warning.accept") and ctx.get("severity") == "critical":
+        return DENY, "a critical failure cannot be waived or accepted"
+    if action == "prompt.promote":
+        ok = conn.execute("select 1 from eval_run r join prompt_version p on p.id = r.prompt_version_id where p.id = %s"
+                          " and r.passed and r.model = p.model and r.eval_set_id = (select id from eval_set where role = p.role"
+                          " order by version desc limit 1)", (ctx["subject_id"],)).fetchone()
+        if ok is None:
+            return DENY, "no passing evaluation on the newest evaluation set"
+    return ALLOW, f"a person with the {role} role"
 
 
 READ_SCOPES = frozenset({"https://www.googleapis.com/auth/youtube.readonly",
@@ -127,8 +236,10 @@ def _judge_read(conn, action, ctx):
 
 # Order matters: the first rule that gives a verdict decides, and the stop switch is asked first.
 RULES: tuple[Rule, ...] = (
-    Rule("stop_switch", 1, "An engaged stop switch denies every action except its own release.",
+    Rule("stop_switch", 2, "An engaged stop switch denies every action except engaging or releasing it.",
          lambda a: True, _judge_stop),
+    Rule("channel.access", 1, "A person acts only on channels they can reach.", lambda a: True, _judge_channel),
+    Rule("risk.limits", 1, "A reached risk limit restricts the actions the owner listed for it.", lambda a: True, _judge_risk),
     Rule("spend.budget", 1, "A paid action must fit the monthly budget. No budget means no spend.",
          lambda a: a == "spend.commit", _judge_spend),
     Rule("publish.closed", 1, "No publishing action is allowed in this phase.",
@@ -137,6 +248,10 @@ RULES: tuple[Rule, ...] = (
          lambda a: a in ("youtube.connect", "youtube.connect.publish"), _judge_youtube_connect),
     Rule("youtube.connect.read", 1, "Read-only connections: read scopes only, by the owner, after recorded consent.",
          lambda a: a == "youtube.connect.read", _judge_youtube_read),
+    Rule("person.decides", 1, "Approvals, waivers, exceptions, modes and promotions are made by a person with the role.",
+         lambda a: a in PERSON_ONLY, _judge_person_only),
+    Rule("operating.mode", 1, "Manual: a person runs each step. Assisted: the system prepares, a person runs consequential"
+         " steps. Supervised: authorised routine steps within limits.", lambda a: a in PREPARE or a in CONSEQUENTIAL, _judge_mode),
     Rule("read.own_workspace", 1, "Reading inside the caller's workspace is allowed.",
          lambda a: a.startswith("read."), _judge_read),
 )
@@ -158,6 +273,7 @@ def decide(conn: psycopg.Connection, *, action: str, actor_kind: str, actor_ref:
            context: dict | None = None) -> Decision:
     """Judge one action for the current workspace and store the decision. Call inside `tenant()`."""
     ctx = dict(context or {})
+    ctx["_actor_kind"], ctx["_actor_ref"] = actor_kind, actor_ref
     verdict, rule = None, DEFAULT_RULE
     for candidate in RULES:
         if candidate.applies(action):
@@ -168,22 +284,29 @@ def decide(conn: psycopg.Connection, *, action: str, actor_kind: str, actor_ref:
     if verdict is None:
         verdict = DEFAULT_RULE.judge(conn, action, ctx)
     outcome, reason = verdict
-    decision = Decision(action, outcome, (reason,), (f"{rule.key}@{rule.version}",))
-    _store(conn, decision, _storable(ctx), (actor_kind, actor_ref), ctx.get("channel_id"))
-    return decision
+    requires = "a person" if outcome == NEEDS_APPROVAL else ""
+    decision = Decision(action, outcome, (reason,), (f"{rule.key}@{rule.version}",), requires)
+    did = _store(conn, decision, _storable(ctx), (actor_kind, actor_ref), ctx.get("channel_id"))
+    return dataclasses.replace(decision, id=did)
 
 
 def _storable(ctx: dict) -> dict:
-    return {k: (str(v) if k.endswith("_id") and v is not None else v) for k, v in ctx.items()}
+    return {k: (str(v) if k.endswith("_id") and v is not None else v) for k, v in ctx.items() if not k.startswith("_")}
 
 
-def _store(conn: psycopg.Connection, decision: Decision, inputs: dict, actor: tuple[str, str], channel_id) -> None:
-    conn.execute(
+def _store(conn: psycopg.Connection, decision: Decision, inputs: dict, actor: tuple[str, str], channel_id) -> str:
+    did = conn.execute(
         "insert into policy_decision (workspace_id, action, outcome, reasons, rule_keys, inputs, channel_id,"
-        " author_kind, author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s, %s)",
+        " author_kind, author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s, %s) returning id",
         (decision.action, decision.outcome, list(decision.reasons), list(decision.rule_keys), Jsonb(inputs),
          channel_id, actor[0], actor[1]),
-    )
+    ).fetchone()["id"]
+    if decision.outcome != ALLOW:
+        from . import audit
+        audit.append(conn, actor_kind=actor[0], actor_ref=actor[1], action=f"policy.{decision.outcome}",
+                     subject=decision.action, detail={"reasons": list(decision.reasons), "rules": list(decision.rule_keys),
+                                                      "decision": str(did)})
+    return str(did)
 
 
 def enforce(conn: psycopg.Connection, *, action: str, actor_kind: str, actor_ref: str,

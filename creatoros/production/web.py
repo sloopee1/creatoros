@@ -377,6 +377,8 @@ def render_review(conn, store, ws, pr) -> str:
                    f"<td>{float(n['at_seconds']):.1f}</td><td>{e(n['body'])}</td><td>{n['status']}</td></tr>" if n['at_seconds'] is not None else
                    f"<tr><td>{n['kind']}</td><td>{e(n['beat_id'] or '')}</td><td>{e(n['segment_id'] or '')}</td><td></td><td>{e(n['body'])}</td><td>{n['status']}</td></tr>")
     out.append("</table>")
+    from ..review.web import sections               # Phase 5: readiness, findings, frames, repairs, versions, rights
+    out.append(sections(conn, store, ws, pr))
     return PAGE.format(title="Review: " + e(pr["title"]), body="".join(out))
 
 

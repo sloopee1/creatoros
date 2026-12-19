@@ -152,6 +152,8 @@ def start(conn, store, ws, *, pipeline: str, version: int | None = None, title: 
           channel_id=None, parent_id=None, actor=("person", "owner")) -> uuid.UUID:
     """Create a production. `assets` maps the script's asset keys to registered asset ids."""
     load_all()
+    policy.enforce(conn, action="production.start", actor_kind=actor[0], actor_ref=actor[1],
+                   context={"channel_id": channel_id, "pipeline": pipeline, "parent_id": parent_id})
     q = "select * from pipeline_definition where name = %s" + (" and version = %s" if version else "") + \
         " order by version desc limit 1"
     pdef = conn.execute(q, (pipeline, version) if version else (pipeline,)).fetchone()
@@ -191,8 +193,9 @@ def start(conn, store, ws, *, pipeline: str, version: int | None = None, title: 
     return prod
 
 
-def revise(conn, store, ws, parent_id, *, script: str | None = None, params: dict | None = None, actor=("person", "owner")):
-    """A new revision of a production: same assets and pipeline, changed script or parameters."""
+def revise(conn, store, ws, parent_id, *, script: str | None = None, params: dict | None = None, actor=("person", "owner"),
+           assets: dict | None = None):
+    """A new revision of a production: same pipeline, changed script, parameters or (named) assets."""
     p = conn.execute("select p.*, d.name, d.version from production p join pipeline_definition d on d.id = p.pipeline_id"
                      " where p.id = %s", (parent_id,)).fetchone()
     old = {r["slot"]: r for r in conn.execute("select slot, sha256 from artefact where production_id = %s and node_id = 'input'",
@@ -201,6 +204,7 @@ def revise(conn, store, ws, parent_id, *, script: str | None = None, params: dic
     if "manifest" in old:
         man = json.loads(_read(store, ws, old["manifest"]["sha256"]))
         keys = {a["key"]: uuid.UUID(a["asset_id"]) for a in man["assets"]}
+    keys.update({k: uuid.UUID(str(v)) for k, v in (assets or {}).items()})
     research = json.loads(_read(store, ws, old["research"]["sha256"])) if "research" in old else None
     text = script if script is not None else _read(store, ws, old["script"]["sha256"]).decode()
     return start(conn, store, ws, pipeline=p["name"], version=p["version"], title=p["title"], script=text, assets=keys,

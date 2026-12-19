@@ -643,6 +643,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
                          worker_session=session)
     from .planning import web as planning_web           # Phase 4: planning and packaging
     planning_web.mount(app, store=store, person=person, same_site_post=same_site_post, need=_need)
+    from .review import web as review_web               # Phase 5: review, compliance and gates
+    review_web.mount(app, store=store, person=person, same_site_post=same_site_post)
 
     @app.get("/measure", response_class=HTMLResponse)
     def dashboard(p=Depends(person, scope="function")):

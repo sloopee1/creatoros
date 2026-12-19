@@ -240,7 +240,8 @@ def test_policy_denies_by_default_and_the_stop_switch_wins(conn, two_workspaces)
                      " values (%s, %s, 'engaged', 'test', 'person', 't')", (a["ws"], ch))
         assert policy.decide(conn, action="read.channel", context={"channel_id": ch}, **ask).outcome == policy.DENY
         assert policy.decide(conn, action="read.channel", context={"channel_id": a["channels"][1]}, **ask).outcome == policy.ALLOW
-        assert policy.decide(conn, action="stop_switch.release", context={"channel_id": ch}, **ask).rule_keys == ("default.deny@1",)
+        rel = policy.decide(conn, action="stop_switch.release", context={"channel_id": ch}, **ask)
+        assert rel.outcome == policy.DENY and rel.rule_keys == ("person.decides@1",)     # only a member owner releases it
         conn.execute("insert into stop_switch (workspace_id, channel_id, state, reason, author_kind, author_ref)"
                      " values (%s, null, 'engaged', 'test', 'person', 't')", (a["ws"],))
         assert policy.decide(conn, action="read.channel", **ask).outcome == policy.DENY
