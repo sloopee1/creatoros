@@ -337,23 +337,29 @@ def test_a_row_cannot_be_moved_into_another_workspace(conn, two_workspaces):
 
 
 def test_publishing_and_youtube_writes_stay_locked():
-    """Gate 15 (Phase 1) and Phase 2's read/publish separation. Publishing and publish connections are denied by
-    the rules (tested above); no code path can publish; the only OAuth scopes named anywhere in the code are the
-    two read-only ones; every call to YouTube's data APIs is a GET; nothing uploads to YouTube."""
+    """Gate 15 (Phase 1), revised by Phase 6 (recorded as a deviation in phase6/REGISTER.md): publishing code now
+    exists, but only inside creatoros/publishing, behind the central rule. The write scopes and the upload endpoint
+    appear nowhere else; the read path (youtube.py, the fetch tool) is still GET-only with the two read scopes; a
+    new workspace starts locked; the rules that guard publishing and publish connections are registered."""
     import re
     root = pathlib.Path(db.__file__).parent.parent.parent
-    allowed = set(policy.READ_SCOPES)
+    pub = root / "creatoros" / "publishing"
+    read, write = set(policy.READ_SCOPES), set(policy.PUBLISH_SCOPES)
     for path in [*root.joinpath("creatoros").rglob("*.py"), *root.joinpath("tools").rglob("*.py")]:
         src = path.read_text()
-        assert "upload/youtube" not in src, path
+        inside = pub in path.parents
+        if "upload/youtube" in src:
+            assert inside, f"{path} names the upload endpoint outside the publishing module"
         for scope in re.findall(r"https://www\.googleapis\.com/auth/[\w.-]+", src):
-            assert scope in allowed, f"{path.name} names the scope {scope}"
-        for verb in re.findall(r"\.(post|put|patch|delete)\((?:DATA_API|ANALYTICS_API|\"https://www\.googleapis\.com/youtube)", src):
-            pytest.fail(f"{path.name} writes to a YouTube data API ({verb})")
+            assert scope in read or (scope in write and (inside or path.name == "policy.py")), f"{path.name} names {scope}"
+        if not inside:
+            for verb in re.findall(r"\.(post|put|patch|delete)\((?:DATA_API|ANALYTICS_API|\"https://www\.googleapis\.com/youtube)", src):
+                pytest.fail(f"{path.name} writes to a YouTube data API ({verb}) outside the publishing module")
+    assert write == {"https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"}
     from creatoros import youtube
-    assert youtube.READ_SCOPES == allowed == {"https://www.googleapis.com/auth/youtube.readonly",
-                                              "https://www.googleapis.com/auth/yt-analytics.readonly"}
+    assert youtube.READ_SCOPES == read == {"https://www.googleapis.com/auth/youtube.readonly",
+                                           "https://www.googleapis.com/auth/yt-analytics.readonly"}
     assert "def get(" in pathlib.Path(youtube.__file__).read_text() and "def post(" not in pathlib.Path(youtube.__file__).read_text()
     from tools import youtube_fetch
     assert youtube_fetch.ALLOWED == {"channels", "playlistItems", "videos"}
-    assert {r.key for r in policy.RULES} >= {"publish.closed", "youtube.connect.closed"}
+    assert {r.key for r in policy.RULES} >= {"publishing", "youtube.connect.publish"}

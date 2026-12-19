@@ -1,0 +1,8 @@
+CAUGHT G2 unapproved package allowed  [tests/test_publishing.py::test_each_gate_refuses_on_its_own - assert F.
+CAUGHT G7 channel identity not needed  [tests/test_publishing.py::test_each_gate_refuses_on_its_own - assert "
+CAUGHT K3 newer version not noticed  [tests/test_publishing.py::test_each_gate_refuses_on_its_own - assert (..
+CAUGHT Q2 quota errors not recognised  [tests/test_publishing.py::test_youtube_quota_errors_wait_for_the_reset
+CAUGHT P2 a step may queue uploads  [tests/test_publishing.py::test_each_gate_refuses_on_its_own - Assertio...
+5/5 caught
+
+[exited with code 0]

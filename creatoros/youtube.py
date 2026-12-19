@@ -141,6 +141,11 @@ class GoogleAPI:
                 time.sleep(self.pause * (2 ** attempt))
                 continue
             _charge(self.conn, api, units)
+            if api == "data":                       # one ledger for every Data API request (Phase 6)
+                from .publishing.gateway import record
+                record(self.conn, method=f"{endpoint}.list", target="youtube", status=r.status_code,
+                       outcome="ok" if r.status_code == 200 else "quota_error" if r.status_code == 403 and "quota"
+                       in r.text.lower() else "error", actor=("step", "youtube.read"))
             if r.status_code == 200:
                 return r.json() if not raw else {"text": r.text}
             reason = _reason(r)

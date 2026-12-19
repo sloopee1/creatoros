@@ -85,12 +85,52 @@ def _judge_spend(conn, action, ctx):
     return ALLOW, "inside the monthly budget"
 
 
+PUBLISH_SCOPES = frozenset({"https://www.googleapis.com/auth/youtube.upload",
+                            "https://www.googleapis.com/auth/youtube.force-ssl"})
+
+
 def _judge_publish(conn, action, ctx):
-    return DENY, "publishing is not built before phase 6 and always needs a recorded consent"
+    """Phase 6: every publishing action. Real uploads stay behind the publishing lock; every gate is one function."""
+    if action in PERSON_ONLY:
+        return _judge_person_only(conn, action, ctx)
+    if action == "publish.package.create":
+        return _judge_mode(conn, action, ctx)
+    if action == "publish.job.cancel":
+        if ctx.get("_actor_kind") == "person":
+            return _judge_person_only(conn, "publish.job.create", ctx)
+        return ALLOW, "the system may cancel a job it cannot run safely"
+    if action in ("publish.execute", "publish.job.queue"):
+        from .publishing import gates, jobs
+        try:
+            job = jobs.get(conn, ctx.get("job_id"))
+        except Exception:
+            return DENY, "no such upload job"
+        if action == "publish.job.queue" and ctx.get("_actor_kind") != "person":
+            return DENY, "only a person queues an upload"
+        why = gates.check(conn, job)
+        if why:
+            return DENY, "; ".join(why)
+        return ALLOW, ("simulated upload: every gate passed" if job["target"] == "simulator" else
+                       "real upload: unlocked, approved, consented, channel and permission confirmed")
+    return DENY, f"no publishing action named {action}"
 
 
 def _judge_youtube_connect(conn, action, ctx):
-    return DENY, "no publishing connection exists before phase 6; read access uses youtube.connect.read"
+    if action != "youtube.connect.publish":
+        return DENY, "say which kind of connection: youtube.connect.read or youtube.connect.publish"
+    if ctx.get("_actor_kind") != "person" or _role_of(conn, ctx.get("_actor_ref")) != "owner":
+        return DENY, "only the workspace owner connects publishing"
+    if set(ctx.get("scopes") or []) != PUBLISH_SCOPES:
+        return DENY, f"a publishing connection asks for exactly {sorted(PUBLISH_SCOPES)}, separate from the read connection"
+    ch = conn.execute("select youtube_channel_id from channel where id = %s", (ctx.get("channel_id"),)).fetchone()
+    if ch is None or not ch["youtube_channel_id"]:
+        return DENY, "connect the channel read-only first, so its YouTube identity is known before any publishing access"
+    consent = conn.execute(
+        "select kind from consent_record where action_class = 'youtube.connect.publish'"
+        " and (expires_at is null or expires_at > now()) order by created_at desc limit 1").fetchone()
+    if consent is None or consent["kind"] != "grant":
+        return NEEDS_APPROVAL, "the owner records consent for publishing connections once Phase 0 test H is done"
+    return ALLOW, "owner, publishing scopes only, channel identity known, consent on record"
 
 
 # -- Phase 5: channel access, risk limits, operating modes, person-only decisions ---------------------------
@@ -99,7 +139,7 @@ MODES = ("manual", "assisted", "supervised")
 DEFAULT_MODE = "assisted"
 # Preparing work: checks, analysis, local model calls, drafting a repair request. Changes nothing anyone sees.
 PREPARE = frozenset({"review.run", "similarity.run", "disclosure.assess", "provider.call", "repair.request",
-                     "frames.extract", "eval.run", "incident.internal"})
+                     "frames.extract", "eval.run", "incident.internal", "publish.package.create"})
 # Consequential steps the system may run itself only in supervised mode, within an owner's authorisation.
 CONSEQUENTIAL = frozenset({"production.start", "repair.apply"})
 # Decisions only a person makes, in every mode. The value is the least role that may make it.
@@ -110,6 +150,10 @@ PERSON_ONLY = {
     "video.approve": "owner", "video.reject": "owner", "video.request_changes": "owner", "video.defer": "owner",
     "rights.exception": "owner", "check.waive": "owner", "mode.change": "owner", "mode.authorise": "owner",
     "risk.limit.set": "owner", "stop_switch.release": "owner", "prompt.promote": "owner",
+    "publish.unlock": "owner", "publish.lock": "editor", "publish.consent": "owner", "publish.package.approve": "owner",
+    "publish.translation.approve": "editor", "publish.pace_exception": "owner", "publish.pace.set": "owner",
+    "publish.job.create": "editor", "publish.manual.close": "reviewer", "publish.manual.update": "reviewer",
+    "publish.quota.config": "owner",
 }
 SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
 # Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or
@@ -202,6 +246,12 @@ def _judge_person_only(conn, action, ctx):
         return DENY, f"no exception exists for this rights problem ({ctx.get('problem')})"
     if action in ("check.waive", "warning.accept") and ctx.get("severity") == "critical":
         return DENY, "a critical failure cannot be waived or accepted"
+    if action == "publish.unlock":
+        real = conn.execute("select 1 from youtube_grant where access = 'publish' and not simulated and status = 'active'"
+                            " limit 1").fetchone()
+        if real is None:
+            return DENY, ("no real publishing connection exists yet; Phase 0 test H (account security) and test G (one"
+                          " private test upload) come first")
     if action == "prompt.promote":
         ok = conn.execute("select 1 from eval_run r join prompt_version p on p.id = r.prompt_version_id where p.id = %s"
                           " and r.passed and r.model = p.model and r.eval_set_id = (select id from eval_set where role = p.role"
@@ -242,9 +292,11 @@ RULES: tuple[Rule, ...] = (
     Rule("risk.limits", 1, "A reached risk limit restricts the actions the owner listed for it.", lambda a: True, _judge_risk),
     Rule("spend.budget", 1, "A paid action must fit the monthly budget. No budget means no spend.",
          lambda a: a == "spend.commit", _judge_spend),
-    Rule("publish.closed", 1, "No publishing action is allowed in this phase.",
+    Rule("publishing", 2, "Publishing: real uploads only when unlocked by the owner, approved, consented exactly, on the"
+         " confirmed channel with its publishing permission; simulated uploads pass the same gates.",
          lambda a: a.startswith("publish."), _judge_publish),
-    Rule("youtube.connect.closed", 2, "No publishing connection, and no connection of unspecified kind.",
+    Rule("youtube.connect.publish", 1, "A publishing connection: owner, publishing scopes only, after the read connection"
+         " and recorded consent. No connection of unspecified kind.",
          lambda a: a in ("youtube.connect", "youtube.connect.publish"), _judge_youtube_connect),
     Rule("youtube.connect.read", 1, "Read-only connections: read scopes only, by the owner, after recorded consent.",
          lambda a: a == "youtube.connect.read", _judge_youtube_read),

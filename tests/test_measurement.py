@@ -699,7 +699,8 @@ def test_the_scheduled_retention_job_covers_every_workspace(conn, dsn, ws, comp)
 def test_publish_connections_are_refused_by_their_own_rule_not_only_by_default(conn, ws):
     with db.tenant(conn, ws["ws"]):
         d = policy.decide(conn, action="youtube.connect.publish", actor_kind="person", actor_ref="t", context={})
-    assert d.outcome == policy.DENY and any(k.startswith("youtube.connect.closed") for k in d.rule_keys)
+    assert d.outcome == policy.DENY and any(k.startswith("youtube.connect.publish") for k in d.rule_keys)
+    assert "only the workspace owner" in d.reasons[0]       # Phase 6: its own rule, and still refused here
 
 
 def test_the_ledger_uses_the_database_clock(conn, ws):

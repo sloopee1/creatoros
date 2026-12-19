@@ -1,0 +1,33 @@
+CAUGHT G1 lock ignored by the gate  [tests/test_publishing.py::test_the_publishing_lock_blocks_real_uploads_everywhere]
+MISSED G2 unapproved package allowed
+CAUGHT G3 Phase 5 approval not needed  [tests/test_publishing.py::test_no_upload_without_approval_or_consent_and_changes_vo]
+CAUGHT G4 consent not needed  [tests/test_publishing.py::test_no_upload_without_approval_or_consent_and_changes_vo]
+CAUGHT G5 publish permission not needed  [tests/test_publishing.py::test_missing_permission_expired_credentials_and_read_only]
+CAUGHT G6 pace not enforced  [tests/test_publishing.py::test_the_pace_guard_follows_the_owners_limits]
+MISSED G7 channel identity not needed
+CAUGHT C1 any unlock phrase works  [tests/test_publishing.py::test_the_publishing_lock_blocks_real_uploads_everywhere]
+CAUGHT C2 withdrawn consent still valid  [tests/test_publishing.py::test_an_expired_or_withdrawn_consent_stops_the_upload]
+CAUGHT C3 changes after consent ignored  [tests/test_publishing.py::test_no_upload_without_approval_or_consent_and_changes_vo]
+CAUGHT C4 weekly pace limit off  [tests/test_publishing.py::test_the_pace_guard_follows_the_owners_limits]
+CAUGHT C5 manual step closed without evidence  [tests/test_publishing.py::test_manual_steps_are_closed_only_by_a_person_with_eviden]
+CAUGHT K1 thumbnail change not noticed  [tests/test_publishing.py::test_no_upload_without_approval_or_consent_and_changes_vo]
+CAUGHT K2 made-for-kids assumed  [tests/test_publishing.py::test_metadata_is_validated_before_anything_is_sent]
+MISSED K3 newer version not noticed
+CAUGHT Q1 local quota guard off  [tests/test_publishing.py::test_quota_is_counted_at_documented_costs_and_exhaustion_]
+MISSED Q2 quota errors not recognised
+CAUGHT J1 wrong channel not checked  [tests/test_publishing.py::test_wrong_channel_uploads_are_refused - Ass...]
+CAUGHT J2 no reconciliation before a new session  [tests/test_publishing.py::test_a_lost_final_answer_is_reconciled_not_uploaded_again]
+CAUGHT J3 schedule not verified  [tests/test_publishing.py::test_visibility_states_map_correctly_and_a_bad_schedule_n]
+CAUGHT J4 worker skips the central gate  [tests/test_publishing.py::test_the_publishing_lock_blocks_real_uploads_everywhere]
+CAUGHT J5 foreign playlist accepted  [tests/test_publishing.py::test_playlists_are_checked_never_created_and_never_foreig]
+CAUGHT J6 finished jobs run again  [tests/test_publishing.py::test_duplicate_jobs_and_repeated_runs_never_upload_twice]
+CAUGHT P1 unlock without a real grant  [tests/test_publishing.py::test_the_publishing_lock_blocks_real_uploads_everywhere]
+MISSED P2 a step may queue uploads
+CAUGHT P3 publish connection with any scopes  [tests/test_publishing.py::test_a_publishing_sign_in_to_the_wrong_brand_account_is_r]
+CAUGHT D1 the system may unlock  [tests/test_publishing.py::test_the_publishing_lock_blocks_real_uploads_everywhere]
+CAUGHT D2 packages editable  [tests/test_publishing.py::test_no_upload_without_approval_or_consent_and_changes_vo]
+CAUGHT D3 job video id rewritable  [tests/test_publishing.py::test_publishing_records_are_isolated_audited_and_hard_to_]
+CAUGHT D4 steps close manual steps  [tests/test_publishing.py::test_manual_steps_are_closed_only_by_a_person_with_eviden]
+CAUGHT D5 consent rewritable  [tests/test_publishing.py::test_no_upload_without_approval_or_consent_and_changes_vo]
+CAUGHT D6 publish grants with broad scopes  [tests/test_publishing.py::test_a_publishing_sign_in_to_the_wrong_brand_account_is_r]
+27/32 caught

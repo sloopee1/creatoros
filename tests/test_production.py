@@ -736,7 +736,8 @@ def test_review_player_shows_everything_and_takes_notes_but_cannot_publish(conn,
         rec = c.post("/api/v1/recommend", headers=H, json={"concept": {"format": "explainer"}}).json()
         assert rec["recommended"].startswith("narrated_documentary")
         paths = {r.path for r in app.routes}
-        assert not any("publish" in p for p in paths)          # no route can publish; YouTube grants stay read-only
+        assert all(p.startswith(("/api/v1/publishing", "/publishing")) or p.endswith("/youtube/connect-publish")
+                   for p in paths if "publish" in p)           # publishing lives only in the gated module
     other = env["two"][1]
     with db.tenant(conn, other["ws"]):                                    # row-level security, directly
         for t in ("production", "artefact", "step_run", "check_result", "review_note", "asset", "pipeline_definition"):

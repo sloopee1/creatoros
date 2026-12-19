@@ -21,7 +21,7 @@ PLATFORM_KINDS = {"community_guidelines_warning": 0, "community_guidelines_strik
                   "content_id_claim": 0, "age_restriction": 0, "monetisation_limited": 0, "video_removed": 0}
 INTERNAL_KINDS = ("rights_failure", "policy_denial", "similarity", "disclosure_missed", "post_publish_defect")
 DEFAULT_LIMIT = {"window_days": 90, "max_platform": 1, "max_internal": 3,
-                 "restricted_actions": ["production.start", "repair.apply", "video.approve"],
+                 "restricted_actions": ["production.start", "repair.apply", "video.approve", "publish.execute", "publish.job.queue"],
                  "basis": "internal CreatorOS default: any live platform strike, or three internal incidents in 90 days,"
                           " pauses new work and approvals on that channel until the owner reviews it"}
 

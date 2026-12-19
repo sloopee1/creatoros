@@ -716,6 +716,7 @@ def test_routes_go_through_the_policy_engine(conn, dsn, E):
         assert s.status_code == 200
         assert cl.post(f"/api/v1/review/{pid}/run", headers=H).status_code == 403
         assert cl.post("/api/v1/stop-switch", headers=H, json={"engage": False, "reason": "done testing"}).status_code == 200
-        assert not any("publish" in r.path for r in app.routes)
+        assert all(r.path.startswith(("/api/v1/publishing", "/publishing")) or r.path.endswith("/youtube/connect-publish")
+                   for r in app.routes if "publish" in r.path)
     with db.tenant(conn, E["ws"]):
         assert conn.execute("select count(*) as n from audit_log where action = 'policy.deny'").fetchone()["n"] >= 2

@@ -421,7 +421,11 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
             conn.execute("update youtube_grant set status = 'error', last_error = %s where id = %s and status = 'pending'",
                          (f"Google: {error or 'no code'}", st["g"]))
             return JSONResponse({"detail": f"Google did not grant access ({error or 'no code'})"}, status_code=400)
-        out = youtube.finish_connect(conn, google, state=st, code=code, api=_gapi(conn))
+        if st.get("p"):                                   # Phase 6: the separate publishing connection
+            from .publishing import connect as pub_connect
+            out = pub_connect.finish(conn, google, state=st, code=code)
+        else:
+            out = youtube.finish_connect(conn, google, state=st, code=code, api=_gapi(conn))
         if "error" in out:
             return JSONResponse({"detail": out["error"]}, status_code=400)
         return out
@@ -645,6 +649,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
     planning_web.mount(app, store=store, person=person, same_site_post=same_site_post, need=_need)
     from .review import web as review_web               # Phase 5: review, compliance and gates
     review_web.mount(app, store=store, person=person, same_site_post=same_site_post)
+    from .publishing import web as publishing_web       # Phase 6: publishing, locked
+    publishing_web.mount(app, store=store, person=person, same_site_post=same_site_post, google=lambda: google)
 
     @app.get("/measure", response_class=HTMLResponse)
     def dashboard(p=Depends(person, scope="function")):

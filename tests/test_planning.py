@@ -544,4 +544,6 @@ def test_plan_routes_enforce_roles_and_the_page_renders(conn, dsn, env):
         assert cl.get("/api/v1/calendar").status_code == 200
         assert cl.get(f"/api/v1/ideas/{a}").json()["pipelines"]["options"]
         paths = {r.path for r in app.routes}
-        assert not any("publish" in p for p in paths)
+        # Phase 6: publishing exists only in the gated publishing module (plus the publishing sign-in route)
+        assert all(p.startswith(("/api/v1/publishing", "/publishing")) or p.endswith("/youtube/connect-publish")
+                   for p in paths if "publish" in p)
