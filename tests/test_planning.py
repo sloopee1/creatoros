@@ -292,13 +292,14 @@ def test_scheduling_needs_approval_a_pipeline_workers_and_capacity(env):
     with db.tenant(c, env["ws"]):
         out = capacity.schedule(c, i, day, actor=P_)
         assert I.get(c, i)["status"] == "planned" and out["week"]["videos"] == 1
-        c.execute("update capacity_setting set writing_hours_per_week = 0.5")
+        assert capacity.workload(c, i)["script_h"] == 0                      # Claude writes; only approvals take his time
+        c.execute("update capacity_setting set review_hours_per_week = 0.4")
         j = ready(c, "Bravo", env["ch"])
         I.approve(c, "idea", j, person="h")
         I.approve(c, "pipeline_choice", j, person="h", detail={"pipeline": "clip_commentary v1"})
         with pytest.raises(capacity.CapacityError, match="over capacity.*first week with room"):
             capacity.schedule(c, j, day, actor=P_)
-        c.execute("update capacity_setting set writing_hours_per_week = 40")
+        c.execute("update capacity_setting set review_hours_per_week = 40")
         capacity.set_target(c, env["ch"], 1, actor=P_)
         out2 = capacity.schedule(c, j, day, actor=P_)                     # fits capacity, but over the channel target
         assert out2["warnings"] and "above its target of 1" in out2["warnings"][0]

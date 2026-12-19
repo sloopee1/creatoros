@@ -27,7 +27,7 @@ voice (#15, #16).
 | Retention of competitor-backed evidence | PASS | `retention.py` step 2b | – | – | 1 | Same open policy question as Phase 2 (derived metrics refused, not resolved) |
 | Pairwise comparison, assistant suggestions | PASS | `planning/compare.py` | `comparison` (append-only, reasoning required, evidence snapshot), `comparison_outcome` | `/api/v1/compare…` | 4 | Assistant suggestions are rule-based on recorded evidence; they cannot judge audience interest |
 | Ranking with uncertainty | PASS | `planning/compare.py` | – | `/api/v1/ranking`, `/plan` | 2 | An ordering of judgements, not a measurement; few comparisons = wide ranges |
-| Capacity and calendar | CONDITIONAL PASS | `planning/capacity.py` | `channel_target`, `capacity_setting`, `calendar_slot` | `/api/v1/targets`, `/schedule`, `/calendar` | 2 | People hours (writing 12 h, review 4 h a week; 1.25 h per video) are CreatorOS defaults, labelled estimates. Hamdan must set his real figures |
+| Capacity and calendar | PASS | `planning/capacity.py` | `channel_target`, `capacity_setting`, `calendar_slot` | `/api/v1/targets`, `/schedule`, `/calendar` | 2 | Hamdan's split: Claude researches, writes and checks; his time is approvals only, about 15 min a video against 4 h a week (estimate until measured). Claude's own time is not a capacity limit in the calendar |
 | Pipeline recommender | PASS | `production/recommend.py`, two new pipeline definitions | – | inside `GET /api/v1/ideas/{id}` | 2 | `still_image_story` and `generated_hybrid` compile and are compared, but have never rendered a video (no licensed images; paid images refused) |
 | Per-beat treatment planner | PASS | `planning/treatments.py` | `treatment_plan`, `treatment_plan_beat` | `/api/v1/ideas/{id}/plans`, `/plans/{id}/treatment`, `/produce`, `/treatments/catalogue` | 3 | Generated video, motion graphics, coded and character animation, hybrid composition: listed as unavailable |
 | Title and thumbnail lab | PASS | `planning/packaging.py` | `title_variant`, `thumbnail_variant`, `packaging_check` | `/titles`, `/thumbnails`, `/distinctness`, `/packaging/override` | 2 | Variants are written or supplied by a person; CreatorOS does not generate titles or thumbnails (no model at US$0). Audience fit needs a person |
@@ -68,7 +68,7 @@ voice (#15, #16).
 | 4 | Pairwise idea comparison works | PASS |
 | 5 | Rankings reflect accumulated comparisons | PASS |
 | 6 | Comparison confidence and uncertainty are visible | PASS |
-| 7 | Channel capacity checks work | CONDITIONAL PASS: people-hour inputs are defaults until Hamdan sets them |
+| 7 | Channel capacity checks work | PASS (updated 19 Dec 17:45: Hamdan set the split — Claude researches, writes and checks; his time is approvals, estimated at 15 min a video) |
 | 8 | The calendar supports the three-upload-per-week target | PASS |
 | 9 | Pipeline recommender compares three pipelines for one idea | PASS (four) |
 | 10 | Pipeline recommendations include transparent trade-offs | PASS |
@@ -83,5 +83,5 @@ voice (#15, #16).
 | 19 | No fabricated evidence or results can be saved as verified facts | PASS, within the limit above (a typed source is not checked against the outside world) |
 | 20 | All relevant regression and integration tests pass | PASS (222; CI result in the commit log) |
 
-Recommendation for Phase 5: **CONDITIONAL GO**. Conditions: Hamdan sets real people hours; a first real batch of
-comparisons by him; A/B results wait for publishing to be unlocked.
+Recommendation for Phase 5: **CONDITIONAL GO**. Conditions: a first real batch of comparisons by Hamdan; A/B results
+wait for publishing to be unlocked.

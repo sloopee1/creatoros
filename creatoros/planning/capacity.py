@@ -27,12 +27,19 @@ class CapacityError(I.PlanningError):
     pass
 
 
+# Hamdan, 19 Dec 2026: Claude does the research, script and checks. His time per video is approvals only (idea,
+# pipeline, plan, title and thumbnail, watching the final cut). The figure is an estimate until measured.
+PER_VIDEO = {"research_h": 0, "script_h": 0, "review_h": 0.25}
+BASIS = ("Hamdan's split (19 Dec 2026): Claude researches, writes and checks; Hamdan approves and watches the final cut,"
+         " about 15 minutes a video (estimate, not measured)")
+
+
 def settings(conn):
     s = conn.execute("select * from capacity_setting").fetchone()
     if s is None:
         s = conn.execute("insert into capacity_setting (workspace_id, render_hours_per_day, review_hours_per_week,"
-                         " writing_hours_per_week, author_kind, author_ref) values (app_workspace(), 6, 4, 12, 'step',"
-                         " 'planning.defaults') returning *").fetchone()
+                         " writing_hours_per_week, per_video, basis, author_kind, author_ref) values (app_workspace(), 6, 4,"
+                         " 0, %s, %s, 'step', 'planning.defaults') returning *", (Jsonb(PER_VIDEO), BASIS)).fetchone()
     return s
 
 
