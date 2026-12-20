@@ -149,16 +149,21 @@ def _input_artefact(conn, store, ws, prod_id, name, atype, data: bytes, media_ty
 
 def start(conn, store, ws, *, pipeline: str, version: int | None = None, title: str, script: str,
           assets: dict[str, uuid.UUID] | None = None, research: dict | None = None, params: dict | None = None,
-          channel_id=None, parent_id=None, actor=("person", "owner")) -> uuid.UUID:
+          channel_id=None, parent_id=None, actor=("person", "owner"), extra_inputs: dict | None = None) -> uuid.UUID:
     """Create a production. `assets` maps the script's asset keys to registered asset ids."""
     load_all()
     policy.enforce(conn, action="production.start", actor_kind=actor[0], actor_ref=actor[1],
                    context={"channel_id": channel_id, "pipeline": pipeline, "parent_id": parent_id})
-    q = "select * from pipeline_definition where name = %s" + (" and version = %s" if version else "") + \
-        " order by version desc limit 1"
-    pdef = conn.execute(q, (pipeline, version) if version else (pipeline,)).fetchone()
+    if version is None:
+        from . import editor                       # the active version, else the newest one not archived
+        version = editor.runnable_version(conn, pipeline)
+    pdef = conn.execute("select * from pipeline_definition where name = %s and version = %s and role = 'pipeline'",
+                        (pipeline, version)).fetchone() if version else None
     if pdef is None:
-        raise ProductionError(f"no saved pipeline {pipeline}")
+        raise ProductionError(f"no saved pipeline {pipeline}" + (f" version {version}" if version else ""))
+    from . import editor
+    if editor.version_state(conn, pipeline, pdef["version"]) == "archived":
+        raise ProductionError(f"{pipeline} version {pdef['version']} is archived; restore it before running it")
     plan = pl.compile(pdef["body"], params)          # refuses bad parameters before anything is made
     rows = []
     for key, aid in (assets or {}).items():
@@ -174,6 +179,13 @@ def start(conn, store, ws, *, pipeline: str, version: int | None = None, title: 
         (channel_id, parent_id, title, pdef["id"], Jsonb(plan.params), [a["id"] for _, a in rows], *actor)).fetchone()["id"]
     manifest = {"assets": [{"key": k, "asset_id": str(a["id"]), "sha": a["sha256"], "kind": a["kind"],
                             "title": a["title"], "duration": a["meta"].get("duration")} for k, a in rows]}
+    by_id = {str(a["id"]): (k, a) for k, a in rows}
+    manifest["segments"] = [
+        {"name": s["name"], "asset_key": by_id[str(s["asset_id"])][0], "sha": by_id[str(s["asset_id"])][1]["sha256"],
+         "t_in": float(s["t_in"]), "t_out": float(s["t_out"]),
+         "audio_tracks": by_id[str(s["asset_id"])][1]["meta"].get("audio_tracks", 0)}
+        for s in conn.execute("select * from capture_segment where asset_id = any(%s) order by name",
+                              ([a["id"] for _, a in rows],))] if rows else []
     manifest["files"] = sorted({x["sha"] for x in manifest["assets"]})
     inputs = {}
     for name, atype in plan.inputs.items():
@@ -185,6 +197,9 @@ def start(conn, store, ws, *, pipeline: str, version: int | None = None, title: 
             if research is None:
                 raise ProductionError("this pipeline needs a research record")
             inputs[name] = _input_artefact(conn, store, ws, prod, name, atype, canon(research).encode(), "application/json")
+        elif name in (extra_inputs or {}) and ARTEFACT_TYPES[atype].media == "json":
+            inputs[name] = _input_artefact(conn, store, ws, prod, name, atype, canon(extra_inputs[name]).encode(),
+                                           "application/json")
         else:
             raise ProductionError(f"cannot supply pipeline input '{name}' of type {atype}")
     conn.execute("update production set inputs = %s where id = %s", (Jsonb({k: str(v) for k, v in inputs.items()}), prod))
@@ -287,6 +302,13 @@ def advance(conn, store, ws, prod_id, *, link=None) -> dict:
                     break
                 rows = art.get((src, out), [])
                 inputs[slot] = rows if pl.is_list(plan_node(plan, src).outputs[out]) else (rows[0] if rows else None)
+        for slot, refs in node.multi.items():      # fan-in: join the lists, in the order the definition names them
+            if not ready:
+                break
+            if any(src not in complete_nodes for src, _ in refs):
+                ready = False
+                break
+            inputs[slot] = [r for src, out in refs for r in art.get((src, out), [])]
         if not ready:
             stats["waiting"] += 1
             continue
@@ -369,6 +391,9 @@ def _dispatch(conn, store, ws, prod, node, spec, inputs, item_id, item, link):
         return run
 
     # 2. money: a paid step needs budget headroom first
+    if cost["kind"] == "paid_api" and cost.get("usd_per_run_estimate") is None:
+        return _insert_run(conn, base, "refused", error="paid step refused: no price is recorded for this provider",
+                           cost={"estimate_basis": cost["basis"]})
     if cost["kind"] == "paid_api":
         est = finance.to_micros(cost["usd_per_run_estimate"])
         room = finance.headroom(conn, "USD")
@@ -402,7 +427,8 @@ def _dispatch(conn, store, ws, prod, node, spec, inputs, item_id, item, link):
                           needs=list(spec.resources.get("tags", ["cpu"])), max_attempts=spec.retry.get("max_attempts", 3),
                           actor=ACTOR, channel_id=prod["channel_id"])
     return _insert_run(conn, base, "queued", task_id=task,
-                       cost={"estimate_micros": finance.to_micros(cost["usd_per_run_estimate"]), "estimate_basis": cost["basis"]})
+                       cost={"estimate_micros": finance.to_micros(cost["usd_per_run_estimate"] or "0"),
+                             "estimate_basis": cost["basis"], "provider_kind": cost["kind"]})
 
 
 def _insert_run(conn, base, status, *, task_id=None, reused_from=None, error=None, cost=None):
@@ -458,6 +484,8 @@ def _collect(conn, store, ws, prod, node, spec, run):
                  o["sha"], f"step_run:{run['id']}", f"step:{spec.key()}",
                  "made by a registered step from recorded inputs" + ("; placeholder" if ph else ""), ph,
                  Jsonb({"provider": meta.get("provider")}), *ACTOR)).fetchone()["id"]
+        if o["type"] == "beat_media":
+            asset_id = derived_asset(conn, o["sha"], meta, f"{node.id} {run['item']}".strip(), run, spec)
         _add_artefact(conn, prod["id"], node, slot, run["item"], o["type"], o["sha"], o["size"], o["media_type"], meta,
                       run["cache_key"], {"step": spec.id, "step_version": spec.version, "config_hash": digest(node.config),
                                          "inputs": inputs_ids, "task_id": str(run["task_id"]), "step_run": str(run["id"])},
@@ -465,15 +493,55 @@ def _collect(conn, store, ws, prod, node, spec, run):
     m = res.get("metrics", {})
     cost = dict(run["cost"])
     cost.update({"actual_micros": 0, "actual_basis": "measured: ran on own or local hardware, no provider charge"})
+    wk = conn.execute("select w.kind, w.name, w.burst_id from task t join worker w on w.id = t.lease_worker_id where t.id = %s",
+                      (run["task_id"],)).fetchone()
+    metrics = {"measured": {k: m[k] for k in ("wall_ms", "cpu_ms", "output_bytes", "peak_rss_kb", "gpu_used") if k in m},
+               "worker_kind": wk["kind"] if wk else None, "worker": wk["name"] if wk else res.get("worker"),
+               "burst": str(wk["burst_id"]) if wk and wk["burst_id"] else None,
+               "provider": (node.config or {}).get("provider") or (node.config or {}).get("renderer"),
+               "simulated": any(bool((o.get("meta") or {}).get("simulated")) for o in res["outputs"].values())}
     return conn.execute("update step_run set status = 'done', wall_ms = %s, cpu_ms = %s, output_bytes = %s, cost = %s,"
-                        " worker_ref = %s, finished_at = now() where id = %s returning *",
+                        " worker_ref = %s, metrics = %s, finished_at = now() where id = %s returning *",
                         (m.get("wall_ms"), m.get("cpu_ms"), m.get("output_bytes"), Jsonb(cost), res.get("worker"),
-                         run["id"])).fetchone()
+                         Jsonb(metrics), run["id"])).fetchone()
+
+
+def derived_asset(conn, sha, meta, title, run, spec):
+    """Register a file a step made for one beat. Its rights come from its parents: a cut of capture footage
+    is only as cleared as the footage; a simulated clip is a placeholder; a render from no outside material
+    is generated by a registered step."""
+    rights = meta.get("rights") or {}
+    parents = rights.get("parents") or []
+    src_ref, note = f"step_run:{run['id']}", "made by a registered step from recorded inputs"
+    if rights.get("simulated") or meta.get("simulated"):
+        basis, source, verification, by, ph = "generated", "simulated_fixture", "verified", f"step:{spec.key()}", True
+        note += "; SIMULATED stand-in, not real generated footage"
+    elif parents:
+        rows = [conn.execute("select * from asset where sha256 = %s order by created_at desc limit 1", (p,)).fetchone()
+                for p in parents]
+        if any(r is None for r in rows):
+            basis, source, verification, by, ph = "unknown", "other", "unverified", None, False
+            note += "; a parent file is not in the asset registry"
+        else:
+            worst = sorted(rows, key=lambda r: (r["verification"] != "rejected", r["verification"] != "unverified",
+                                                not rights_problems(r)))[0]
+            basis, source, verification, by = worst["rights_basis"], worst["source"], worst["verification"], worst["verified_by"]
+            ph = any(r["placeholder"] for r in rows)
+            note += f"; rights inherited from {len(rows)} parent asset(s): " + ", ".join(r["title"] for r in rows)[:300]
+    else:
+        basis, source, verification, by, ph = "generated", "generated", "verified", f"step:{spec.key()}", False
+    kind = "video"
+    return conn.execute(
+        "insert into asset (workspace_id, kind, title, sha256, source, source_ref, creator, rights_basis, verification,"
+        " verified_by, verified_note, placeholder, meta, author_kind, author_ref) values (app_workspace(), %s, %s, %s, %s,"
+        " %s, 'CreatorOS', %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+        (kind, title, sha, source, src_ref, basis, verification, by, note, ph,
+         Jsonb({"duration": meta.get("duration"), "parents": parents, "provider": meta.get("provider")}), *ACTOR)).fetchone()["id"]
 
 
 def _input_ids(conn, prod_id, node):
     ids = []
-    for src, out in node.inputs.values():
+    for src, out in list(node.inputs.values()) + [r for refs in node.multi.values() for r in refs]:
         ids += [r["id"] for r in conn.execute("select id from artefact where production_id = %s and node_id = %s and slot = %s",
                                               (prod_id, src, out))]
     return ids
@@ -484,10 +552,11 @@ def _input_ids(conn, prod_id, node):
 def finish(conn, store, ws, prod_id, plan, art) -> str:
     """Record every check, decide readiness. A critical failure can never be overruled."""
     prod = conn.execute("select * from production where id = %s", (prod_id,)).fetchone()
-    video = (art.get(("assemble", "video")) or [None])[0]
-    report = (art.get(("qc", "report")) or [None])[0]
-    plan_row = (art.get(("timeline", "plan")) or [None])[0]
-    tl_row = (art.get(("timeline", "timeline")) or [None])[0]
+    # Found by artefact type, not node name, so an edited pipeline may name its nodes freely.
+    def one(atype):
+        rows = [r for (n, s), rs in art.items() for r in rs if r["type"] == atype]
+        return rows[-1] if rows else None
+    video, report, plan_row, tl_row = one("video_render"), one("quality_report"), one("render_plan"), one("timeline")
     results = []
 
     def add(cid, source, ok, sev, where, evidence, repair=""):
@@ -510,7 +579,9 @@ def finish(conn, store, ws, prod_id, plan, art) -> str:
     # rights: every asset the render actually uses
     used = set()
     if rplan:
-        used |= {s["media"][k] for s in rplan["segments"] for k in s["media"]} | {a["sha"] for a in rplan["audio"]}
+        for s in rplan["segments"]:      # a segment re-cut from an earlier render names the files it came from
+            used |= set(s["rights_from"]) if "rights_from" in s else set(s["media"].values())
+        used |= {a["sha"] for a in rplan["audio"]}
     rows = conn.execute("select * from asset where sha256 = any(%s) order by created_at desc", (list(used),)).fetchall()
     by_sha = {}
     for a in rows:
@@ -518,9 +589,18 @@ def finish(conn, store, ws, prod_id, plan, art) -> str:
     missing = sorted(s for s in used if s not in by_sha)
     bad, placeholders = [], []
     for sha, a in by_sha.items():
-        for sev, why in rights_problems(a):
-            bad.append({"asset": str(a["id"]), "title": a["title"], "basis": a["rights_basis"], "why": why, "severity": sev})
-        if a["placeholder"]:
+        # A file made from other assets (a capture cut, a scene with a licensed background) is judged by its
+        # parents as they stand now, so verifying or rejecting the footage later changes the verdict.
+        parents = [conn.execute("select * from asset where sha256 = %s order by created_at desc limit 1", (ps,)).fetchone()
+                   for ps in (a["meta"] or {}).get("parents") or []]
+        if any(x is None for x in parents):
+            missing.append(sha)
+            parents = []
+        for row in parents or [a]:
+            for sev, why in rights_problems(row):
+                bad.append({"asset": str(row["id"]), "title": row["title"], "basis": row["rights_basis"], "why": why,
+                            "severity": sev, **({"via": a["title"]} if parents else {})})
+        if a["placeholder"] or any(x["placeholder"] for x in parents):
             placeholders.append(a["title"])
     add("rights_records", "rights", not missing and not bad, "critical",
         [{"asset": b["asset"], "title": b["title"]} for b in bad] + [{"file": m[:12]} for m in missing],

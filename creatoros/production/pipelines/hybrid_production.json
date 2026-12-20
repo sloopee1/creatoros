@@ -1,0 +1,261 @@
+{
+  "name": "hybrid_production",
+  "version": 1,
+  "title": "Hybrid production",
+  "description": "Mixes methods in one video: generated video hero shots, 3D scenes, 2D scenes, capture, charts and title cards. The hero-shot node is optional.",
+  "inputs": {
+    "script": "script",
+    "manifest": "asset_manifest",
+    "scenes": "scene_set"
+  },
+  "params": {
+    "fps": 24,
+    "width": 1280,
+    "height": 720,
+    "voice_provider": "placeholder_espeak",
+    "captions": true,
+    "video_provider": "simulated_fixture",
+    "hero_shots": true,
+    "renderer3d": "builtin_raster"
+  },
+  "treatments": [
+    "generated_video",
+    "scene3d",
+    "rig2d_scene",
+    "capture_clip",
+    "chart",
+    "title_card",
+    "text_on_screen"
+  ],
+  "nodes": [
+    {
+      "id": "parse",
+      "step": "script.parse",
+      "in": {
+        "script": "input.script"
+      },
+      "config": {
+        "default_narration": "scene3d"
+      }
+    },
+    {
+      "id": "voice",
+      "step": "narration.line",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "narration_items"
+      },
+      "config": {
+        "provider": {
+          "param": "voice_provider"
+        }
+      }
+    },
+    {
+      "id": "timing",
+      "step": "narration.collect",
+      "in": {
+        "beats": "parse.beats",
+        "lines": "voice.audio"
+      }
+    },
+    {
+      "id": "hero",
+      "step": "video.generate",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "generated_video"
+        }
+      },
+      "config": {
+        "provider": {
+          "param": "video_provider"
+        },
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        }
+      },
+      "when": {
+        "param": "hero_shots",
+        "equals": true
+      }
+    },
+    {
+      "id": "scenes3d",
+      "step": "scene3d.render",
+      "in": {
+        "beats": "parse.beats",
+        "scenes": "input.scenes",
+        "timing": "timing.timing"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "scene3d"
+        }
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "renderer": {
+          "param": "renderer3d"
+        }
+      }
+    },
+    {
+      "id": "scenes2d",
+      "step": "rig2d.render",
+      "in": {
+        "beats": "parse.beats",
+        "scenes": "input.scenes",
+        "timing": "timing.timing",
+        "manifest": "input.manifest"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "rig2d_scene"
+        }
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        }
+      }
+    },
+    {
+      "id": "cuts",
+      "step": "capture.cut",
+      "in": {
+        "beats": "parse.beats",
+        "manifest": "input.manifest"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "capture_clip"
+        }
+      },
+      "config": {
+        "keep_audio": false
+      }
+    },
+    {
+      "id": "timeline",
+      "step": "timeline.build",
+      "in": {
+        "beats": "parse.beats",
+        "manifest": "input.manifest",
+        "timing": "timing.timing",
+        "media": [
+          "hero.video",
+          "scenes3d.video",
+          "scenes2d.video",
+          "cuts.video"
+        ]
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "captions": {
+          "param": "captions"
+        }
+      }
+    },
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "timeline.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "timeline.plan"
+      }
+    },
+    {
+      "id": "captions",
+      "step": "captions.make",
+      "in": {
+        "plan": "timeline.plan",
+        "timing": "timing.timing"
+      },
+      "when": {
+        "param": "captions",
+        "equals": true
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "timeline.plan",
+        "segments": "render.video",
+        "mix": "mix.mix",
+        "captions": "captions.captions"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "timeline.plan",
+        "captions": "captions.captions"
+      }
+    }
+  ],
+  "profile": {
+    "formats": [
+      "explainer",
+      "story",
+      "data"
+    ],
+    "needs_footage": false,
+    "rights_risk": "low"
+  }
+}

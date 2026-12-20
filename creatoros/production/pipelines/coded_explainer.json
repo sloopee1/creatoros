@@ -1,0 +1,159 @@
+{
+  "name": "coded_explainer",
+  "version": 1,
+  "title": "Coded explainer",
+  "description": "Explainer made entirely in code: title cards, on-screen text, charts and procedural illustrations under narration. No outside media.",
+  "inputs": {
+    "script": "script",
+    "manifest": "asset_manifest"
+  },
+  "params": {
+    "fps": 24,
+    "width": 1280,
+    "height": 720,
+    "voice_provider": "placeholder_espeak",
+    "captions": true,
+    "visual_provider": "procedural"
+  },
+  "treatments": [
+    "title_card",
+    "text_on_screen",
+    "chart",
+    "generated_image"
+  ],
+  "nodes": [
+    {
+      "id": "parse",
+      "step": "script.parse",
+      "in": {
+        "script": "input.script"
+      },
+      "config": {
+        "default_narration": "generated_image"
+      }
+    },
+    {
+      "id": "voice",
+      "step": "narration.line",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "narration_items"
+      },
+      "config": {
+        "provider": {
+          "param": "voice_provider"
+        }
+      }
+    },
+    {
+      "id": "timing",
+      "step": "narration.collect",
+      "in": {
+        "beats": "parse.beats",
+        "lines": "voice.audio"
+      }
+    },
+    {
+      "id": "visuals",
+      "step": "visual.generate",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "generated_image"
+        }
+      },
+      "config": {
+        "provider": {
+          "param": "visual_provider"
+        }
+      }
+    },
+    {
+      "id": "timeline",
+      "step": "timeline.build",
+      "in": {
+        "beats": "parse.beats",
+        "manifest": "input.manifest",
+        "timing": "timing.timing",
+        "visuals": "visuals.image"
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "captions": {
+          "param": "captions"
+        }
+      }
+    },
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "timeline.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "timeline.plan"
+      }
+    },
+    {
+      "id": "captions",
+      "step": "captions.make",
+      "in": {
+        "plan": "timeline.plan",
+        "timing": "timing.timing"
+      },
+      "when": {
+        "param": "captions",
+        "equals": true
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "timeline.plan",
+        "segments": "render.video",
+        "mix": "mix.mix",
+        "captions": "captions.captions"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "timeline.plan",
+        "captions": "captions.captions"
+      }
+    }
+  ],
+  "profile": {
+    "formats": [
+      "explainer"
+    ],
+    "needs_footage": false,
+    "rights_risk": "low"
+  }
+}

@@ -29,7 +29,11 @@ def segment_key(seg: dict) -> str:
                   seg["media"], seg["params"])
 
 
-def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest: dict, cfg: dict) -> tuple[str, dict]:
+def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest: dict, cfg: dict,
+          media: dict | None = None) -> tuple[str, dict]:
+    """`media`: beat id -> {"sha", "meta"} for treatments whose beats need their own media file (Phase 7:
+    generated video, capture cuts, 2D and 3D scenes). One generic rule covers all of them."""
+    media = media or {}
     fps, size = cfg["fps"], cfg["size"]
     gap = cfg.get("gap_after_narration", 0.2)
     keys = {a["key"]: a for a in manifest.get("assets", [])}
@@ -66,6 +70,13 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
                 raise TimelineError(f"beat {b['id']}: no narration timing")
             dur = line["dur"] + gap
             audio.append({"kind": "vo", "beat": b["id"], "sha": line["sha"], "t": round(t, 4), "dur": line["dur"]})
+        elif tr.timing == "media":
+            m = media.get(b["id"])
+            if m is None:
+                raise TimelineError(f"beat {b['id']}: no media made for treatment {tr.id}")
+            dur = float(m["meta"].get("duration") or 0)
+            if dur <= 0:
+                raise TimelineError(f"beat {b['id']}: its media has no duration")
         elif tr.timing == "source":
             pk = picks.get(b["id"])
             if not pk:
@@ -78,7 +89,19 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
         # moves later beats by whole frames and never changes their frame counts (or their cache keys).
         t1 = t + ceil_frames(dur, fps) / fps
 
-        if tr.renderer == "footage":
+        if "beat_media" in tr.required_assets:
+            m = media.get(b["id"])
+            if m is None:
+                raise TimelineError(f"beat {b['id']}: no media made for treatment {tr.id}")
+            ids.append(add_seg(b, tr, t, t1, {"src": m["sha"]}, {"in": 0.0, "motion": motion,
+                                                               "asset": "beat_media:" + m["sha"][:12]})["id"])
+            md = float(m["meta"].get("duration") or 0)
+            if 0 < md < (t1 - t) - 1 / fps:        # shorter than its beat: the last frame holds, by plan
+                static.append([round(t + md, 3), round(t1, 3)])
+            if tr.audio == "source_audio" and m["meta"].get("has_audio"):
+                audio.append({"kind": "bite", "beat": b["id"], "sha": m["sha"], "in": 0.0, "dur": round(t1 - t, 4),
+                              "t": round(t, 4), "asset": "beat_media:" + m["sha"][:12]})
+        elif tr.renderer == "footage":
             pk = picks.get(b["id"])
             if not pk:
                 raise TimelineError(f"beat {b['id']}: no footage picked")
@@ -191,7 +214,9 @@ def validate(otio_text: str, plan: dict, known: set[str], durations: dict[str, f
                 problems.append({"check": "media_reference", "segment": s["id"], "detail": f"points at {ref.target_url[:40]}, which is not a stored file"})
             elif sha in durations:
                 end = (c.source_range.start_time.value + n) / fps
-                if c.source_range.start_time.value < 0 or end > durations[sha] + 1e-3:
+                holds = s["renderer"] == "beat_clip"        # a beat's own clip may hold its last frame by plan
+                if c.source_range.start_time.value < 0 or (end > durations[sha] + 1e-3 and not holds) or \
+                        c.source_range.start_time.value / fps >= durations[sha]:
                     problems.append({"check": "media_range", "segment": s["id"],
                                      "detail": f"uses {c.source_range.start_time.value / fps:.2f}-{end:.2f} s of a {durations[sha]:.2f} s file"})
         elif not isinstance(ref, otio.schema.GeneratorReference):

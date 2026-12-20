@@ -206,13 +206,23 @@ def main() -> None:
     client = Client(os.environ["CREATOROS_URL"], os.environ["CREATOROS_WORKER_TOKEN"])
     lease_seconds = float(os.environ.get("CREATOROS_LEASE_SECONDS", "30"))
     idle_exit = float(os.environ.get("CREATOROS_IDLE_EXIT", "0"))      # 0 = run until stopped
+    max_jobs = int(os.environ.get("CREATOROS_MAX_JOBS", "0"))           # 0 = no limit (burst workers set one)
+    extra = [t for t in os.environ.get("CREATOROS_EXTRA_TAGS", "").split(",") if t]
     caps, tags = probe()
+    tags = sorted(set(tags) | set(extra))
+    done = 0
     hello = client.post("/worker/v1/hello", {"capabilities": caps, "tags": tags})
     print(f"worker {hello['name']} ready, tags {tags}", flush=True)
     last = time.time()
     while True:
         try:
             outcome = run_one(client, lease_seconds)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:                     # token revoked: this worker has been shut down
+                print("token revoked; shutting down", flush=True)
+                return
+            print(f"control plane refused: {e}", flush=True)
+            outcome = None
         except (urllib.error.URLError, OSError) as e:
             print(f"control plane unreachable: {e}", flush=True)
             outcome = None
@@ -223,6 +233,10 @@ def main() -> None:
         else:
             print(f"task {outcome}", flush=True)
             last = time.time()
+            done += 1
+            if max_jobs and done >= max_jobs:
+                print(f"reached its limit of {max_jobs} tasks; shutting down", flush=True)
+                return
 
 
 if __name__ == "__main__":

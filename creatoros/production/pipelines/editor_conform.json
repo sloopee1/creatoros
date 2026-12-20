@@ -1,0 +1,53 @@
+{
+  "name": "editor_conform",
+  "version": 1,
+  "title": "Desktop-editor conform",
+  "description": "Re-renders a timeline after supported changes made in a desktop editor (reorder, removal, trims). Unchanged segments come from the cache.",
+  "inputs": {
+    "plan": "render_plan"
+  },
+  "params": {},
+  "treatments": [],
+  "nodes": [
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "input.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "input.plan"
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "input.plan",
+        "segments": "render.video",
+        "mix": "mix.mix"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "input.plan"
+      }
+    }
+  ],
+  "profile": {
+    "formats": [],
+    "needs_footage": false,
+    "rights_risk": "inherits"
+  }
+}

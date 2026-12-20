@@ -649,6 +649,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
     planning_web.mount(app, store=store, person=person, same_site_post=same_site_post, need=_need)
     from .review import web as review_web               # Phase 5: review, compliance and gates
     review_web.mount(app, store=store, person=person, same_site_post=same_site_post)
+    from .production import editor_web                  # Phase 7: the visual pipeline editor
+    editor_web.mount(app, store=store, person=person, same_site_post=same_site_post)
     from .publishing import web as publishing_web       # Phase 6: publishing, locked
     publishing_web.mount(app, store=store, person=person, same_site_post=same_site_post, google=lambda: google)
 

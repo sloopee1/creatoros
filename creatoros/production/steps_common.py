@@ -131,7 +131,7 @@ def s_collect(ctx: Ctx):
       description="Turns beats, line timings and chosen media into an OpenTimelineIO timeline and a render plan "
                   "of independent segments. Universal: every treatment comes from the registry.",
       inputs={"beats": "beats", "timing": "narration_timing", "manifest": "asset_manifest",
-              "picks": "footage_ref?", "visuals": "generated_visual[]?"},
+              "picks": "footage_ref?", "visuals": "generated_visual[]?", "media": "beat_media[]?"},
       outputs={"timeline": "timeline", "plan": "render_plan"},
       config={"fps": ConfigField(int, 24), "width": ConfigField(int, 1280), "height": ConfigField(int, 720),
               "gap_after_narration": ConfigField(float, 0.2), "captions": ConfigField(bool, True)},
@@ -143,8 +143,9 @@ def s_timeline(ctx: Ctx):
     cfg = {"fps": ctx.config["fps"], "size": [ctx.config["width"], ctx.config["height"]],
            "gap_after_narration": ctx.config["gap_after_narration"], "captions": ctx.config["captions"],
            "title": b["meta"].get("title", "CreatorOS production")}
-    otio_text, plan = timeline.build(b["beats"], ctx.inputs["timing"].json()["lines"], picks, visuals,
-                                     ctx.inputs["manifest"].json(), cfg)
+    media = {x.meta["item"]: {"sha": x.sha, "meta": x.meta} for x in ctx.inputs.get("media") or []}
+    otio_text, plan = timeline.build(b["beats"], ctx.inputs["timing"].json()["lines"] if ctx.inputs.get("timing") else {},
+                                     picks, visuals, ctx.inputs["manifest"].json(), cfg, media)
     return {"timeline": Out(text=otio_text, meta={"format": "otio_json"}), "plan": Out(json=plan)}
 
 

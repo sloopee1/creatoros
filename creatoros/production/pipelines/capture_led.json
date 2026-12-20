@@ -1,0 +1,183 @@
+{
+  "name": "capture_led",
+  "version": 1,
+  "title": "Capture-led",
+  "description": "Gameplay, screen or camera capture you own or are licensed to use, cut into named segments and placed on beats, with narration and title cards.",
+  "inputs": {
+    "script": "script",
+    "manifest": "asset_manifest"
+  },
+  "params": {
+    "fps": 24,
+    "width": 1280,
+    "height": 720,
+    "voice_provider": "placeholder_espeak",
+    "captions": true,
+    "keep_audio": true
+  },
+  "treatments": [
+    "capture_clip",
+    "capture_bite",
+    "title_card",
+    "text_on_screen"
+  ],
+  "nodes": [
+    {
+      "id": "parse",
+      "step": "script.parse",
+      "in": {
+        "script": "input.script"
+      },
+      "config": {
+        "default_narration": "capture_clip"
+      }
+    },
+    {
+      "id": "voice",
+      "step": "narration.line",
+      "in": {
+        "beats": "parse.beats"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "narration_items"
+      },
+      "config": {
+        "provider": {
+          "param": "voice_provider"
+        }
+      }
+    },
+    {
+      "id": "timing",
+      "step": "narration.collect",
+      "in": {
+        "beats": "parse.beats",
+        "lines": "voice.audio"
+      }
+    },
+    {
+      "id": "cuts",
+      "step": "capture.cut",
+      "in": {
+        "beats": "parse.beats",
+        "manifest": "input.manifest"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "capture_clip"
+        }
+      },
+      "config": {
+        "keep_audio": false
+      }
+    },
+    {
+      "id": "bites",
+      "step": "capture.cut",
+      "in": {
+        "beats": "parse.beats",
+        "manifest": "input.manifest"
+      },
+      "foreach": {
+        "from": "beats",
+        "list": "beats",
+        "where": {
+          "treatment": "capture_bite"
+        }
+      },
+      "config": {
+        "keep_audio": {
+          "param": "keep_audio"
+        }
+      }
+    },
+    {
+      "id": "timeline",
+      "step": "timeline.build",
+      "in": {
+        "beats": "parse.beats",
+        "manifest": "input.manifest",
+        "timing": "timing.timing",
+        "media": [
+          "cuts.video",
+          "bites.video"
+        ]
+      },
+      "config": {
+        "fps": {
+          "param": "fps"
+        },
+        "width": {
+          "param": "width"
+        },
+        "height": {
+          "param": "height"
+        },
+        "captions": {
+          "param": "captions"
+        }
+      }
+    },
+    {
+      "id": "render",
+      "step": "segment.render",
+      "in": {
+        "plan": "timeline.plan"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "segments"
+      }
+    },
+    {
+      "id": "mix",
+      "step": "audio.mix",
+      "in": {
+        "plan": "timeline.plan"
+      }
+    },
+    {
+      "id": "captions",
+      "step": "captions.make",
+      "in": {
+        "plan": "timeline.plan",
+        "timing": "timing.timing"
+      },
+      "when": {
+        "param": "captions",
+        "equals": true
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "video.assemble",
+      "in": {
+        "plan": "timeline.plan",
+        "segments": "render.video",
+        "mix": "mix.mix",
+        "captions": "captions.captions"
+      }
+    },
+    {
+      "id": "qc",
+      "step": "qc.signal",
+      "in": {
+        "video": "assemble.video",
+        "plan": "timeline.plan",
+        "captions": "captions.captions"
+      }
+    }
+  ],
+  "profile": {
+    "formats": [
+      "gameplay",
+      "tutorial",
+      "demo"
+    ],
+    "needs_footage": true,
+    "rights_risk": "medium"
+  }
+}

@@ -31,6 +31,10 @@ class Node:
     config: dict
     foreach: dict | None
     outputs: dict           # slot -> type (a list type if the node fans out)
+    multi: dict = dataclasses.field(default_factory=dict)   # list slot -> [(source, slot), ...] joined in order (fan-in)
+
+    def sources(self) -> set:
+        return {s for s, _ in self.inputs.values()} | {s for refs in self.multi.values() for s, _ in refs}
 
 
 @dataclasses.dataclass
@@ -43,7 +47,7 @@ class Plan:
     inputs: dict
 
     def describe(self) -> list[dict]:
-        return [{"node": n.id, "step": f"{n.step}@{n.step_version}", "after": sorted({src for src, _ in n.inputs.values() if src != "input"}),
+        return [{"node": n.id, "step": f"{n.step}@{n.step_version}", "after": sorted(s for s in n.sources() if s != "input"),
                  "foreach": n.foreach, "config": n.config} for n in self.order]
 
 
@@ -112,22 +116,31 @@ def compile(defn: dict, params: dict | None = None) -> Plan:
         unknown = set(n.get("in", {})) - set(spec.inputs)
         if unknown:
             raise PipelineError(f"node '{i}': step {spec.id} has no input(s) {sorted(unknown)}")
-        wired = {}
+        wired, multi = {}, {}
         for slot, t in spec.inputs.items():
             ref = n.get("in", {}).get(slot)
-            if ref is None:
+            if ref is None or ref == []:
                 if is_optional(t):
                     continue
                 raise PipelineError(f"node '{i}': required input '{slot}' ({t}) is not connected")
+            if isinstance(ref, list):          # fan-in: several lists joined into one list input
+                if not is_list(t):
+                    raise PipelineError(f"node '{i}': input '{slot}' takes one {base_type(t)}; only a list input can join several sources")
+                multi[slot] = [tuple(r.partition(".")[::2]) for r in ref]
+                continue
+            if not isinstance(ref, str) or "." not in ref:
+                raise PipelineError(f"node '{i}': input '{slot}' must be written 'node.output'")
             src, _, out = ref.partition(".")
             wired[slot] = (src, out)
         outputs = {k: (base_type(v) + "[]" if fe else v) for k, v in spec.outputs.items()}
-        nodes[i] = Node(i, spec.id, spec.version, wired, cfg, fe, outputs)
+        nodes[i] = Node(i, spec.id, spec.version, wired, cfg, fe, outputs, multi)
 
     # resolve references and types
     for n in list(nodes.values()):
         spec = STEPS[n.step]
-        for slot, (src, out) in list(n.inputs.items()):
+        pairs = [(slot, ref, False) for slot, ref in n.inputs.items()] + \
+                [(slot, ref, True) for slot, refs in n.multi.items() for ref in refs]
+        for slot, (src, out), joined in pairs:
             want = spec.inputs[slot]
             if src == "input":
                 if out not in defn["inputs"]:
@@ -138,6 +151,13 @@ def compile(defn: dict, params: dict | None = None) -> Plan:
                     raise PipelineError(f"node '{n.id}': node '{src}' has no output '{out}'")
                 have = nodes[src].outputs[out]
             elif src in raw:          # switched off by a condition
+                if joined:
+                    n.multi[slot] = [r for r in n.multi[slot] if r != (src, out)]
+                    if not n.multi[slot]:
+                        del n.multi[slot]
+                        if not is_optional(want):
+                            raise PipelineError(f"node '{n.id}': every source of '{slot}' is switched off by its condition")
+                    continue
                 if is_optional(want):
                     del n.inputs[slot]
                     continue
@@ -160,7 +180,7 @@ def compile(defn: dict, params: dict | None = None) -> Plan:
         if state.get(i) == "busy":
             raise PipelineError("cycle: " + " -> ".join(path + [i]))
         state[i] = "busy"
-        for src, _ in nodes[i].inputs.values():
+        for src in sorted(nodes[i].sources()):
             if src != "input":
                 visit(src, path + [i])
         state[i] = "done"
@@ -180,3 +200,17 @@ def _params_into(cfg: dict, params: dict) -> dict:
                 raise ValueError(f"setting '{k}' uses unknown parameter '{v['param']}'")
             out[k] = params[v["param"]]
     return out
+
+
+import re as _re
+
+_NAME = _re.compile(r"^[a-z][a-z0-9_]{1,60}$")
+_NODE = _re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+
+
+def re_name(name: str) -> bool:
+    return bool(_NAME.match(name or ""))
+
+
+def re_node(node_id: str) -> bool:
+    return bool(_NODE.match(node_id or ""))

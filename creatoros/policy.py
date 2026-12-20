@@ -154,6 +154,10 @@ PERSON_ONLY = {
     "publish.translation.approve": "editor", "publish.pace_exception": "owner", "publish.pace.set": "owner",
     "publish.job.create": "editor", "publish.manual.close": "reviewer", "publish.manual.update": "reviewer",
     "publish.quota.config": "owner",
+    # Phase 7: pipeline editor, capture intake, burst workers, desktop-editor interchange.
+    "pipeline.edit": "editor", "pipeline.save": "editor", "pipeline.activate": "owner", "pipeline.archive": "owner",
+    "capture.ingest": "editor", "capture.segment": "editor", "burst.request": "owner", "burst.stop": "editor",
+    "timeline.export": "editor", "timeline.import": "editor",
 }
 SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
 # Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or

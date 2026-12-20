@@ -53,8 +53,11 @@ def run_step(payload: dict, fetch, put) -> dict:
             total += size
             outputs[slot] = {"type": atype, "sha": sha, "size": size, "media_type": _media(atype, path),
                              "meta": o.meta}
+        a, c = resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)
         return {"outputs": outputs, "metrics": {"wall_ms": int((time.monotonic() - t0) * 1000),
-                                                "cpu_ms": int((_cpu() - r0) * 1000), "output_bytes": total}}
+                                                "cpu_ms": int((_cpu() - r0) * 1000), "output_bytes": total,
+                                                "peak_rss_kb": max(a.ru_maxrss, c.ru_maxrss),   # process high-water mark
+                                                "gpu_used": False}}   # no step uses a GPU yet
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

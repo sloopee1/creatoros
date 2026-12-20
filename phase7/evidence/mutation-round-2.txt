@@ -1,0 +1,4 @@
+CAUGHT E08 archived version activates  [tests/test_editor.py::test_versions_activate_roll_back_and_old_product
+CAUGHT E10 active version ignored  [tests/test_editor.py::test_versions_activate_roll_back_and_old_productions
+CAUGHT M09 planned holds not declared  [tests/test_methods.py::test_a_clip_shorter_than_its_line_holds_by_plan
+3/3 caught

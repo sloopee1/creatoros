@@ -59,6 +59,10 @@ for _a in [
     ("quality_report", "json", "Results of the signal checks on a render", ("checks",)),
     ("rights_record", "json", "Rights evidence for an asset", ("asset_id", "basis")),
     ("review", "json", "Review notes and repair requests", ("notes",)),
+    # Phase 7
+    ("beat_media", "video", "One media file made for one script beat, with provenance and rights parents", (), True),
+    ("generation_request", "json", "What was asked of a generation provider, and what it answered", ("provider", "prompt")),
+    ("scene_set", "json", "Rigs, characters, 2D scenes and 3D scenes a production may use"),
 ]:
     artefact_type(*_a)
 
@@ -93,6 +97,7 @@ class StepSpec:
     compatible_with: tuple[str, ...] = ()   # other step ids whose output shape it was built against
     fan_out: str | None = None          # name of the list in an input that this step runs once per item of
     item_fields: tuple[str, ...] = ()   # the item fields that change the output (the cache key uses only these)
+    code_files: tuple[str, ...] = ()    # extra production modules the handler calls (part of the code hash)
 
     def key(self) -> str:
         return f"{self.id}@{self.version}"
@@ -105,7 +110,7 @@ class StepSpec:
         import pathlib
         mod = inspect.getmodule(self.handler)
         here = pathlib.Path(__file__).parent
-        parts = [pathlib.Path(mod.__file__).read_bytes()] + [(here / f).read_bytes() for f in SHARED_CODE]
+        parts = [pathlib.Path(mod.__file__).read_bytes()] + [(here / f).read_bytes() for f in SHARED_CODE + self.code_files]
         return hashlib.sha256(b"".join(parts)).hexdigest()[:16]
 
     def check_config(self, config: dict) -> dict:
@@ -136,7 +141,7 @@ SHARED_CODE = ("ctx.py", "render.py", "checks.py", "timeline.py", "voice.py", "e
 
 def step(id, *, name, description, inputs, outputs, config=None, resources=None, expected_runtime_s=5.0,
          cost=None, validation=(), retry=None, on_failure="stop", version=1, compatible_with=(), fan_out=None,
-         item_fields=()):
+         item_fields=(), code_files=()):
     """Register a production step. The decorated function is its handler: handler(ctx) -> {slot: Output}."""
     def register(fn):
         for t in list(inputs.values()) + list(outputs.values()):
@@ -150,7 +155,7 @@ def step(id, *, name, description, inputs, outputs, config=None, resources=None,
                              dict(resources or {"tags": ["cpu"]}), expected_runtime_s,
                              dict(cost or {"kind": "local_compute", "usd_per_run_estimate": "0", "basis": "own hardware"}),
                              tuple(validation), dict(retry or {"max_attempts": 3}), on_failure, version,
-                             tuple(compatible_with), fan_out, tuple(item_fields))
+                             tuple(compatible_with), fan_out, tuple(item_fields), tuple(code_files))
         return fn
     return register
 
@@ -214,4 +219,4 @@ def digest(*parts) -> str:
 
 def load_all() -> None:
     """Import every module that registers steps, renderers and treatments."""
-    from . import render, steps_common, steps_clip, steps_doc  # noqa: F401
+    from . import render, steps_common, steps_clip, steps_doc, steps_methods  # noqa: F401
