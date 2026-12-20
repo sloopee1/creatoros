@@ -39,4 +39,4 @@ tests/test_review.py: 11 warnings
     for hh, ss, vv in small.getdata():
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-306 passed, 189 warnings in 430.52s (0:07:10)
+306 passed, 189 warnings in 473.24s (0:07:53)

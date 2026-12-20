@@ -92,7 +92,11 @@ Templates: `clip_commentary`, `narrated_documentary`, `coded_explainer` (new), `
 Defects found and fixed while building: segment checks needed an in-point on per-beat media; timeline range checks
 flagged planned holds; a re-used capture cut kept its old (unverified) rights until rights were judged from parents;
 SMPTE-only formats (XML, EDL) cannot carry 12 fps, now refused with the reason; FCP XML needed available ranges on
-audio references; an editor argument name clashed.
+audio references; an editor argument name clashed. CI then found two things the local run did not (its ffmpeg and
+espeak differ): the simulated stand-in clip could look still for over 0.6 s, and the test 3D scene's smooth ease
+slowed to a stop at its end. Both were reported by the signal checks as static shots, which is the checks working.
+Fixes: the stand-in carries a sweeping bar; 3D scenes can choose linear motion and the test scene does.
+CI is green on ce784a1.
 
 ## 6. Acceptance gate (24 criteria)
 
