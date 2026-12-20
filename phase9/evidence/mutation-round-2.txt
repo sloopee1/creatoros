@@ -1,0 +1,4 @@
+CAUGHT V04 incomplete translation rendered  [tests/test_variants.py::test_06_planted_translation_defects_are_found]
+CAUGHT D02 unanswered question ending  [tests/test_variants.py::test_02_missing_context_and_an_unfinished_ending_block_appr]
+CAUGHT U02 open intervention ignored  [tests/test_variants.py::test_10_uncertain_and_failed_steps_pause_with_actionable_re]
+3/3 caught

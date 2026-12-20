@@ -149,11 +149,14 @@ def _input_artefact(conn, store, ws, prod_id, name, atype, data: bytes, media_ty
 
 def start(conn, store, ws, *, pipeline: str, version: int | None = None, title: str, script: str,
           assets: dict[str, uuid.UUID] | None = None, research: dict | None = None, params: dict | None = None,
-          channel_id=None, parent_id=None, actor=("person", "owner"), extra_inputs: dict | None = None) -> uuid.UUID:
-    """Create a production. `assets` maps the script's asset keys to registered asset ids."""
+          channel_id=None, parent_id=None, actor=("person", "owner"), extra_inputs: dict | None = None,
+          policy_context: dict | None = None) -> uuid.UUID:
+    """Create a production. `assets` maps the script's asset keys to registered asset ids. `policy_context` adds
+    facts the policy engine needs (Phase 9: the variant, the supervised run and its batch consent)."""
     load_all()
     policy.enforce(conn, action="production.start", actor_kind=actor[0], actor_ref=actor[1],
-                   context={"channel_id": channel_id, "pipeline": pipeline, "parent_id": parent_id})
+                   context={**(policy_context or {}), "channel_id": channel_id, "pipeline": pipeline,
+                            "pipeline_version": version, "parent_id": parent_id})
     if version is None:
         from . import editor                       # the active version, else the newest one not archived
         version = editor.runnable_version(conn, pipeline)

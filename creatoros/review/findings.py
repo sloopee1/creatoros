@@ -253,6 +253,15 @@ def _continuity(run, plan):
 
 
 def _packaging(run, conn, prod_id, script):
+    v = conn.execute("select * from variant where child_production_id = %s", (prod_id,)).fetchone()
+    if v is not None:          # Phase 9: a derivative or language variant has its own title (approved in readiness)
+        promise = [w for w in _norm(v["title"]).split() if len(w) > 3]
+        missing = [w for w in promise if w not in set(_norm(script).split())]
+        if v["kind"] == "derivative" and promise and len(missing) / len(promise) > 0.6:
+            run.add("packaging_consistency", "major", "most of the derivative's title words never come up in it",
+                    {"title": v["title"], "not_in_script": missing}, fix="Give the derivative a title it keeps")
+        run.mark("packaging_consistency", "run")
+        return
     idea = C.idea_for(conn, prod_id)
     if idea is None:
         run.mark("packaging_consistency", "run")

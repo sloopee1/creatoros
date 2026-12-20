@@ -125,9 +125,12 @@ def compute(conn, prod_id, store=None, ws=None) -> dict:
         if d["decision"] is None and d["assessment"] in ("required", "uncertain"):
             review.append(f"disclosure decision needed: {d['category'].replace('_', ' ')} ({d['assessment']})")
 
-    # 7. packaging (Phase 4)
-    idea = C.idea_for(conn, prod_id)
-    if idea is None:
+    # 7. packaging (Phase 4); a derivative or language variant has its own title, approved on its own (Phase 9)
+    variant = conn.execute("select * from variant where child_production_id = %s", (prod_id,)).fetchone()
+    idea = C.idea_for(conn, prod_id) if variant is None else None
+    if variant is not None:
+        _variant_section(conn, variant, block, changes, review, inputs)
+    elif idea is None:
         block.append("not linked to an idea, so there is no approved title and thumbnail")
     else:
         t = conn.execute("select id from title_variant where idea_id = %s and status = 'approved' limit 1", (idea["id"],)).fetchone()
@@ -177,6 +180,37 @@ def compute(conn, prod_id, store=None, ws=None) -> dict:
         notes.append("the owner deferred the decision")
     return {"production": str(prod_id), "state": state, "reasons": reasons, "blocked_by": block, "changes": changes,
             "pending": review, "notes": notes, "inputs": inputs}
+
+
+def _variant_section(conn, v, block, changes, review, inputs):
+    """Phase 9: a variant passes its own checks and its own review; its parent's approval counts for nothing."""
+    t = conn.execute("select * from approval where subject_type = 'variant_title' and subject_id = %s order by created_at desc"
+                     " limit 1", (v["id"],)).fetchone()
+    if t is None or t["decision"] != "approved" or t["detail"].get("title") != v["title"]:
+        block.append("the variant's own title is not approved")
+    run = conn.execute("select run from variant_check where variant_id = %s and production_id = %s order by created_at desc"
+                       " limit 1", (v["id"], v["child_production_id"])).fetchone()
+    inputs["variant"] = {"id": str(v["id"]), "kind": v["kind"], "parent": str(v["parent_production_id"]),
+                         "checks": str(run["run"]) if run else None}
+    if run is None:
+        block.append(f"the {v['kind']}'s own checks have not run")
+    else:
+        for c in conn.execute("select * from variant_check where run = %s", (run["run"],)):
+            label = f"{v['kind']} check {c['check_id']}" + (f" at {c['beat_id']}" if c["beat_id"] else "") + \
+                    (f": {c['finding']}" if c["finding"] else "")
+            accepted = conn.execute("select 1 from approval where subject_type = 'variant_check_accept' and subject_id = %s"
+                                    " and decision = 'approved' and detail->>'check' = %s and detail->>'run' = %s",
+                                    (v["id"], c["check_id"], str(run["run"]))).fetchone()
+            if c["result"] == "fail" and c["severity"] == "critical":
+                block.append(label)
+            elif c["result"] in ("fail", "warn") and c["severity"] == "major" and not accepted:
+                changes.append(label + "; fix it or accept it with a reason")
+            elif c["result"] == "not_run" and c["check_id"] != "meaning_review" and c["severity"] != "minor" and not accepted:
+                changes.append(label)
+    if v["kind"] == "localisation":
+        from ..variants import localise
+        if not localise.language_reviewed(conn, v):
+            review.append(f"a fluent person has not reviewed the {v['language']} wording of this exact translation")
 
 
 def record(conn, store, ws, prod_id, *, actor=("step", "review.readiness")) -> dict:

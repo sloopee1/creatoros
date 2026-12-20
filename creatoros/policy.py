@@ -135,14 +135,16 @@ def _judge_youtube_connect(conn, action, ctx):
 
 # -- Phase 5: channel access, risk limits, operating modes, person-only decisions ---------------------------
 
-MODES = ("manual", "assisted", "supervised")
+MODES = ("manual", "assisted", "supervised", "restricted")
 DEFAULT_MODE = "assisted"
 # Preparing work: checks, analysis, local model calls, drafting a repair request. Changes nothing anyone sees.
 PREPARE = frozenset({"review.run", "similarity.run", "disclosure.assess", "provider.call", "repair.request",
                      "frames.extract", "eval.run", "incident.internal", "publish.package.create",
-                     "opportunity.suggest", "opportunity.evaluate", "rules.evaluate", "comparer.evaluate"})
-# Consequential steps the system may run itself only in supervised mode, within an owner's authorisation.
-CONSEQUENTIAL = frozenset({"production.start", "repair.apply"})
+                     "opportunity.suggest", "opportunity.evaluate", "rules.evaluate", "comparer.evaluate",
+                     "derivative.plan", "variant.validate"})
+# Consequential steps the system may run itself only in supervised (or restricted) mode, within an owner's
+# authorisation; inside a supervised run (Phase 9) also only under a live batch consent that covers them.
+CONSEQUENTIAL = frozenset({"production.start", "repair.apply", "autonomy.run.start"})
 # Decisions only a person makes, in every mode. The value is the least role that may make it.
 PERSON_ONLY = {
     "review.comment": "reviewer", "review.status": "reviewer", "finding.decide": "reviewer",
@@ -165,6 +167,14 @@ PERSON_ONLY = {
     "rules.set": "owner", "rules.decide": "owner", "trial.create": "editor", "trial.approve": "owner", "trial.update": "editor",
     "lesson.propose": "editor", "lesson.review": "reviewer", "lesson.approve": "owner", "lesson.adopt": "owner",
     "comparer.rule_change": "owner", "comparer.outcome": "reviewer",
+    # Phase 9: derivatives, localisation and supervised autonomy. The system may plan, check and run authorised
+    # steps; choosing, reviewing, approving and consenting stay with people.
+    "derivative.decide": "editor", "localisation.plan": "editor", "localisation.translate": "editor",
+    "glossary.edit": "editor", "voice.register": "editor", "voice.verify": "owner",
+    "variant.language_review": "reviewer", "variant.title.approve": "owner", "variant.check.accept": "owner",
+    "variant.subtitles.approve": "owner", "batch.consent": "owner", "batch.consent.revoke": "owner",
+    "resource.limit.set": "owner", "intervention.resolve": "editor", "intervention.resolve.owner": "owner",
+    "autonomy.run.cancel": "editor", "autonomy.run.resume": "editor",
 }
 SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
 # Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or
@@ -217,6 +227,10 @@ def _judge_mode(conn, action, ctx):
     kind = ctx.get("_actor_kind")
     mode = _mode(conn, ctx.get("channel_id"), action)
     if kind == "person":
+        if action.startswith("autonomy."):
+            from .identity import ROLE_RANK
+            if ROLE_RANK.get(_role_of(conn, ctx.get("_actor_ref")) or "", 0) < ROLE_RANK["editor"]:
+                return DENY, f"{action} needs the editor role"
         return ALLOW, f"{mode} mode: a person may {action}"
     if mode == "manual":
         return DENY, f"manual mode: only a person may {action}"
@@ -224,18 +238,33 @@ def _judge_mode(conn, action, ctx):
         return ALLOW, f"{mode} mode: the system may prepare work ({action})"
     if mode == "assisted":
         return NEEDS_APPROVAL, f"assisted mode: {action} needs a person"
+    if mode == "restricted" and not ctx.get("autonomy_run_id"):
+        return DENY, f"restricted automation: the system may {action} only inside a supervised run under a batch consent"
     a = conn.execute("select * from mode_authorisation where channel_id = %s and action = %s and not revoked"
                      " order by created_at desc limit 1", (ctx.get("channel_id"), action)).fetchone()
     if a is None:
+        if mode == "restricted":
+            return DENY, f"restricted automation: {action} is not on this channel's authorised list"
         return NEEDS_APPROVAL, f"supervised mode, but {action} is not authorised for this channel"
     if SEVERITY_RANK.get(ctx.get("severity", "minor"), 3) > SEVERITY_RANK[a["max_severity"]]:
         return NEEDS_APPROVAL, f"supervised mode allows {action} only up to {a['max_severity']} severity"
     used = conn.execute("select count(*) as n from policy_decision where action = %s and channel_id = %s and outcome = 'allow'"
-                        " and author_kind = 'step' and created_at >= date_trunc('day', now())",
+                        " and author_kind = 'step' and created_at >= date_trunc('day', now()) and coalesce(inputs->>'dry_run', '') <> 'true'",
                         (action, ctx.get("channel_id"))).fetchone()["n"]
     if used >= a["max_per_day"]:
         return NEEDS_APPROVAL, f"supervised mode: today's limit of {a['max_per_day']} {action} is used"
     return ALLOW, f"supervised mode: {action} authorised ({used + 1} of {a['max_per_day']} today)"
+
+
+def _judge_batch_consent(conn, action, ctx):
+    """Phase 9: inside a supervised run, every consequential step needs a live batch consent that covers it."""
+    if ctx.get("_actor_kind") != "step" or not ctx.get("autonomy_run_id") or action not in CONSEQUENTIAL:
+        return None
+    from .autonomy import consent
+    why = consent.problems(conn, action, ctx)
+    if why:
+        return DENY, "batch consent: " + "; ".join(why[:3])
+    return None
 
 
 def _judge_person_only(conn, action, ctx):
@@ -313,8 +342,11 @@ RULES: tuple[Rule, ...] = (
          lambda a: a == "youtube.connect.read", _judge_youtube_read),
     Rule("person.decides", 1, "Approvals, waivers, exceptions, modes and promotions are made by a person with the role.",
          lambda a: a in PERSON_ONLY, _judge_person_only),
-    Rule("operating.mode", 1, "Manual: a person runs each step. Assisted: the system prepares, a person runs consequential"
-         " steps. Supervised: authorised routine steps within limits.", lambda a: a in PREPARE or a in CONSEQUENTIAL, _judge_mode),
+    Rule("batch.consent", 1, "Inside a supervised run, a consequential step needs a live batch consent for this channel,"
+         " action, pipeline version and unchanged subject, with uses left.", lambda a: a in CONSEQUENTIAL, _judge_batch_consent),
+    Rule("operating.mode", 2, "Manual: a person runs each step. Assisted: the system prepares, a person runs consequential"
+         " steps. Supervised: authorised routine steps within limits. Restricted: authorised steps only, only inside a"
+         " supervised run under a batch consent; anything else is refused, not queued.", lambda a: a in PREPARE or a in CONSEQUENTIAL, _judge_mode),
     Rule("read.own_workspace", 1, "Reading inside the caller's workspace is allowed.",
          lambda a: a.startswith("read."), _judge_read),
 )

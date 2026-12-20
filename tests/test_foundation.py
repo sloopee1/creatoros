@@ -98,8 +98,10 @@ def test_cross_workspace_writes_are_refused(conn, two_workspaces):
                          (b["ws"],))
     with db.tenant(conn, a["ws"]):
         changed = conn.execute("update channel set name = 'taken' where id = %s", (b["channels"][0],)).rowcount
-        removed = conn.execute("delete from channel where id = %s", (b["channels"][0],)).rowcount
-    assert (changed, removed) == (0, 0)
+    assert changed == 0
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):    # since the final audit: channels are never deleted
+        with db.tenant(conn, a["ws"]):
+            conn.execute("delete from channel where id = %s", (b["channels"][0],))
     # A row may not point at another workspace's record either.
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         with db.tenant(conn, a["ws"]):

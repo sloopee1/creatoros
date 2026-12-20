@@ -1,0 +1,95 @@
+................F....................................................... [ 22%]
+........................................................................ [ 44%]
+........................................................................ [ 67%]
+........................................................................ [ 89%]
+..................................                                       [100%]
+=================================== FAILURES ===================================
+_ test_local_burst_workers_render_a_video_recover_from_a_dead_worker_and_stop __
+
+M = {'ws': UUID('788585ef-539b-4723-8b44-0e803f1e9c5a'), 'store': <creatoros.storage.LocalStore object at 0x7fa0ead68490>,...: 6.0, 'audio_tracks': 1, 'audio': [{'codec': 'aac', 'channels': 1, 'sample_rate': '48000'}], 'width': 640, ...}}, ...}
+dsn = 'postgresql://postgres@127.0.0.1:5433/creatoros_test_6da55ba556'
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-351/test_local_burst_workers_rende0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fa0eae5f6f0>
+
+    def test_local_burst_workers_render_a_video_recover_from_a_dead_worker_and_stop(M, dsn, tmp_path, monkeypatch):
+        c, a, ws = M["conn"], M["actor"], M["ws"]
+        secret = "b" * 32
+        store = storage.LocalStore(tmp_path / "shared", secret.encode())
+        monkeypatch.setenv("CREATOROS_BURST_LEASE", "3")
+        monkeypatch.setenv("CREATOROS_DSN", dsn)          # the control plane has it; burst workers must never inherit it
+        server, url = _server(dsn, tmp_path, secret)
+        procs = []
+        try:
+            with tenant(M):
+                c.execute("update worker set revoked_at = now() where id = %s", (M["wid"],))    # only burst workers work
+                r = burst.request(c, provider="local_process", workers=2, hours=1, actor=a, max_jobs_each=200)
+                assert r["status"] == "requested" and r["estimate_micros"] == 0
+                pid = engine.start(c, store, ws, pipeline="coded_explainer", title="burst", script=DOC, params=SMALL, actor=a)
+                out = burst.start(c, r["id"], actor=a, control_url=url)
+                procs = out["processes"]
+            for p in procs:                                   # no database address reaches a burst worker
+                env = open(f"/proc/{p.pid}/environ", "rb").read().split(b"\0")
+                assert not any(e.startswith(b"CREATOROS_DSN=") for e in env)
+            killed = False
+            deadline = time.time() + 600
+            while time.time() < deadline:
+                with tenant(M):
+                    stt = engine.advance(c, store, ws, pid, link=lambda sha: store.download_url(ws, sha))
+                    leased = c.execute("select t.lease_worker_id from task t join worker w on w.id = t.lease_worker_id where"
+                                       " w.burst_id = %s and t.status = 'leased' limit 1", (r["id"],)).fetchone()
+                if not killed and leased:                       # kill the worker holding a task mid-way
+                    name = c.execute("select name from worker where id = %s", (leased["lease_worker_id"],)).fetchone()["name"]
+                    victim = procs[int(name.rsplit("-", 1)[1]) - 1]
+                    victim.kill()
+                    killed = True
+                if stt["status"] != "running":
+                    break
+                time.sleep(0.3)
+            p = rows(M, "select * from production where id = %s", pid)[0]
+>           assert killed and p["status"] == "done" and p["readiness"] in ("engineering_complete", "production_ready"), p["status_reason"]
+E           AssertionError: parse: lease expired on the last attempt
+E           assert (True and 'failed' == 'done'
+E             
+E             - done
+E             + failed)
+
+tests/test_burst_interchange.py:122: AssertionError
+=============================== warnings summary ===============================
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+  /usr/local/lib/python3.13/site-packages/otio_fcp_adapter/fcp_xml.py:1501: DeprecationWarning: Testing an element's truth value will always return True in future versions.  Use specific 'len(elem)' or 'elem is not None' test instead.
+    if not file_e.find("media"):
+
+tests/test_planning.py: 5 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:142: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    lum = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in im.resize((96, 54)).getdata()]
+
+tests/test_planning.py: 3 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:153: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    bl = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in box.getdata()]
+
+tests/test_planning.py: 5 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:119: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    px = list(g.getdata())
+
+tests/test_planning.py: 5 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:130: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    for hh, ss, vv in small.getdata():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_burst_interchange.py::test_local_burst_workers_render_a_video_recover_from_a_dead_worker_and_stop
+1 failed, 321 passed, 189 warnings in 659.73s (0:10:59)

@@ -38,9 +38,28 @@ def jaccard(a: set, b: set) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
+def _family(conn, prod_id) -> set:
+    """Phase 9: renders a variant may reuse without it being duplication. A derivative or language variant reuses its
+    parent's material by design, and a language variant is the same content as its parent and its siblings, so those
+    are left out. Sibling derivatives of one video ARE compared: two Shorts saying the same thing are duplicates."""
+    out = set()
+    v = conn.execute("select * from variant where child_production_id = %s", (prod_id,)).fetchone()
+    if v is not None:
+        out |= {r["id"] for r in C.lineage(conn, v["parent_production_id"])}
+        if v["kind"] == "localisation":
+            out |= {r["child_production_id"] for r in conn.execute(
+                "select child_production_id from variant where parent_root_id = %s and child_production_id is not null",
+                (v["parent_root_id"],))}
+    root = C.video_root(conn, prod_id)
+    for r in conn.execute("select kind, child_production_id from variant where parent_root_id = %s and child_production_id"
+                          " is not null", (root,)):
+        out.add(r["child_production_id"])           # the parent is not a duplicate of its own variants
+    return out
+
+
 def _others(conn, prod_id):
     """The newest finished render of every other video."""
-    mine = {r["id"] for r in C.lineage(conn, prod_id)}
+    mine = {r["id"] for r in C.lineage(conn, prod_id)} | _family(conn, prod_id)
     rows = conn.execute("select * from production where status = 'done' order by created_at desc").fetchall()
     seen, out = set(), []
     for r in rows:

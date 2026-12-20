@@ -1,0 +1,10 @@
+Phase 8 entry gate, 21 Dec 2026
+- GitHub Actions on the Phase 8 head (4781986): success.
+- Full suite re-run locally on the committed Phase 8 code: 321 passed, 1 failed (entry-gate-full-suite.txt).
+- The failure: test_local_burst_workers_render_a_video_recover_from_a_dead_worker_and_stop. Re-run alone on the
+  committed code (git stash): failed 2 of 2. Cause: the test kills whichever burst worker holds the first leased task;
+  when that task is 'parse', whose step deliberately allows a single attempt (retry max_attempts 1), the production
+  fails by design. Whether 'parse' is still leased when the test looks is timing, so the test was racy (it passed on
+  20 Dec and in CI). A test defect, not a product defect.
+- Fix: the test now kills a worker holding a retryable task (max_attempts > 1), which is what it is about. Passed 3 of 3.
+- Phase 8 suite (tests/test_opportunity.py) is inside the full run: 16 of 16 passed.

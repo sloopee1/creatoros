@@ -1,0 +1,46 @@
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 82%]
+...........................................................              [100%]
+=============================== warnings summary ===============================
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+tests/test_burst_interchange.py::test_fcp_xml_and_edl_round_trip_and_map_clips_back_without_metadata[fcp_xml]
+  /usr/local/lib/python3.13/site-packages/otio_fcp_adapter/fcp_xml.py:1501: DeprecationWarning: Testing an element's truth value will always return True in future versions.  Use specific 'len(elem)' or 'elem is not None' test instead.
+    if not file_e.find("media"):
+
+tests/test_planning.py: 5 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+tests/test_variants.py: 25 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:142: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    lum = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in im.resize((96, 54)).getdata()]
+
+tests/test_planning.py: 3 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+tests/test_variants.py: 25 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:153: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    bl = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in box.getdata()]
+
+tests/test_planning.py: 5 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+tests/test_variants.py: 25 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:119: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    px = list(g.getdata())
+
+tests/test_planning.py: 5 warnings
+tests/test_publishing.py: 30 warnings
+tests/test_review.py: 11 warnings
+tests/test_variants.py: 25 warnings
+  /home/claude/creatoros/creatoros/planning/packaging.py:130: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    for hh, ss, vv in small.getdata():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+347 passed, 289 warnings in 995.89s (0:16:35)

@@ -4,6 +4,8 @@
     every day, 04:00 UTC      analytics ingestion for every connected channel (after YouTube's daily processing)
     every day, 05:00 UTC      the retention job for every workspace
     every day, 06:00 UTC      a health check of every read connection (also re-confirms authorization)
+    every 10 minutes          Phase 9: advance supervised runs that are running (orchestration only; workers render)
+                              and report runs that have stopped moving
 
 The schedule runs inside the workflow engine (DBOS schedules) whenever the orchestrator runs with
 CREATOROS_SCHEDULES=1; the daily jobs catch up a missed run after a restart. Each job is safe to run twice. They can also be
@@ -66,6 +68,22 @@ def run_health(dsn):
     return _per_channel(dsn, check)
 
 
+def run_autonomy(dsn: str) -> dict:
+    from .autonomy import runs as R
+    from .production.driver import store_from_env
+    store, out = store_from_env(), {}
+    if store is None:
+        return {"skipped": "no file store configured (CREATOROS_FILES_DIR)"}
+    with db.connect(dsn) as conn:
+        for ws in _workspaces(dsn):
+            with db.tenant(conn, ws):
+                ids = [r["id"] for r in conn.execute("select id from autonomy_run where status = 'running'")]
+                R.report_stuck(conn)
+            for rid in ids:
+                out[str(rid)] = R.advance(conn, store, ws, rid, None)["status"]
+    return out
+
+
 def _dsn():
     return os.environ["CREATOROS_DSN"]
 
@@ -90,11 +108,17 @@ def daily_health(scheduled: dt.datetime, context) -> None:
     run_health(_dsn())
 
 
+@DBOS.workflow()
+def autonomy_tick(scheduled: dt.datetime, context) -> None:
+    run_autonomy(_dsn())
+
+
 SCHEDULES = [  # (name, workflow, cron in UTC, catch up missed runs after downtime)
     ("creatoros-hourly-snapshots", hourly_snapshots, "5 * * * *", False),
     ("creatoros-daily-ingest", daily_ingest, "0 4 * * *", True),
     ("creatoros-daily-retention", daily_retention, "0 5 * * *", True),
     ("creatoros-daily-health", daily_health, "0 6 * * *", True),
+    ("creatoros-autonomy-tick", autonomy_tick, "*/10 * * * *", False),
 ]
 
 
@@ -106,4 +130,5 @@ def install_schedules() -> None:
 
 if __name__ == "__main__":
     dsn, job = sys.argv[1], sys.argv[2]
-    print({"retention": run_retention, "ingest": run_ingest, "snapshot": run_snapshot, "health": run_health}[job](dsn))
+    print({"retention": run_retention, "ingest": run_ingest, "snapshot": run_snapshot, "health": run_health,
+           "autonomy": run_autonomy}[job](dsn))

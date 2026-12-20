@@ -109,7 +109,9 @@ def test_local_burst_workers_render_a_video_recover_from_a_dead_worker_and_stop(
             with tenant(M):
                 stt = engine.advance(c, store, ws, pid, link=lambda sha: store.download_url(ws, sha))
                 leased = c.execute("select t.lease_worker_id from task t join worker w on w.id = t.lease_worker_id where"
-                                   " w.burst_id = %s and t.status = 'leased' limit 1", (r["id"],)).fetchone()
+                                   " w.burst_id = %s and t.status = 'leased' and t.max_attempts > 1 limit 1",   # a retryable step:
+                                   (r["id"],)).fetchone()                    # the test is about recovery, not about parse's
+                                                                             # deliberate single attempt
             if not killed and leased:                       # kill the worker holding a task mid-way
                 name = c.execute("select name from worker where id = %s", (leased["lease_worker_id"],)).fetchone()["name"]
                 victim = procs[int(name.rsplit("-", 1)[1]) - 1]
