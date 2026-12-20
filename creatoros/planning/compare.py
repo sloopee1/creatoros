@@ -57,7 +57,8 @@ def side_by_side(conn, a, b) -> dict:
     return {"a": A, "b": B, "differences": diffs}
 
 
-def record(conn, a, b, outcome, reasoning, *, person: str, factors: dict | None = None, accepted_from=None) -> uuid.UUID:
+def record(conn, a, b, outcome, reasoning, *, person: str, factors: dict | None = None, accepted_from=None,
+           confidence: str | None = None) -> uuid.UUID:
     if outcome not in ("a", "b", "tie"):
         raise I.PlanningError("outcome is a, b or tie")
     factors = factors or {}
@@ -69,9 +70,10 @@ def record(conn, a, b, outcome, reasoning, *, person: str, factors: dict | None 
             raise I.PlanningError("rejected or archived ideas are not compared")
     cid = conn.execute(
         "insert into comparison (workspace_id, idea_a, idea_b, outcome, judge_kind, judge_ref, accepted_from, reasoning, factors,"
-        " evidence_snapshot, author_kind, author_ref) values (app_workspace(), %s, %s, %s, 'person', %s, %s, %s, %s, %s,"
-        " 'person', %s) returning id",
-        (a, b, outcome, person, accepted_from, reasoning, Jsonb(factors), Jsonb(_snapshot(conn, (a, b))), person)).fetchone()["id"]
+        " evidence_snapshot, confidence, author_kind, author_ref) values (app_workspace(), %s, %s, %s, 'person', %s, %s, %s, %s,"
+        " %s, %s, 'person', %s) returning id",
+        (a, b, outcome, person, accepted_from, reasoning, Jsonb(factors), Jsonb(_snapshot(conn, (a, b))), confidence,
+         person)).fetchone()["id"]
     return cid
 
 
@@ -92,15 +94,19 @@ def suggest(conn, a, b) -> dict:
     pick("claim_support", len(A["evidence_status"]["unsupported_important_claims"]),
          len(B["evidence_status"]["unsupported_important_claims"]), higher_better=False, label="fewer unsupported claims")
     pick("rights_risk", int(not A["needs_show_footage"]), int(not B["needs_show_footage"]), label="no show footage needed")
-    score = sum(1 if v == "a" else -1 for v in factors.values())
+    from ..opportunity.comparer import weights        # Phase 8: weights changed only by the owner, citing a calibration run
+    w = weights(conn)
+    score = sum(w.get(k, 1.0) * (1 if v == "a" else -1) for k, v in factors.items())
     outcome = "a" if score > 0 else "b" if score < 0 else "tie"
     reasoning = ("Rule-based suggestion from recorded evidence only; it cannot judge audience interest, differentiation or"
                  " strategy. " + ("; ".join(why) if why else "No recorded difference between the two."))
     cid = conn.execute(
         "insert into comparison (workspace_id, idea_a, idea_b, outcome, judge_kind, judge_ref, reasoning, factors,"
-        " evidence_snapshot, author_kind, author_ref) values (app_workspace(), %s, %s, %s, 'assistant', 'rules@1', %s, %s, %s,"
+        " evidence_snapshot, author_kind, author_ref) values (app_workspace(), %s, %s, %s, 'assistant', %s, %s, %s, %s,"
         " 'step', 'planning.assistant') returning id",
-        (a, b, outcome, reasoning, Jsonb(factors), Jsonb(_snapshot(conn, (a, b))))).fetchone()["id"]
+        (a, b, outcome, "rules@1" if all(v == 1.0 for v in w.values()) else "rules@1+weights:" +
+         ",".join(f"{k}={v}" for k, v in sorted(w.items())), reasoning, Jsonb(factors),
+         Jsonb(_snapshot(conn, (a, b))))).fetchone()["id"]
     return {"suggestion_id": str(cid), "outcome": outcome, "reasoning": reasoning, "factors": factors,
             "note": "a suggestion; it counts only if a person adopts it"}
 

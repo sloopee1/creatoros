@@ -1,0 +1,2 @@
+CAUGHT C01 inconclusive scored  [tests/test_opportunity.py::test_10_comparer_accuracy_counts_right_wrong_and_inconcl]
+1/1 caught

@@ -139,7 +139,8 @@ MODES = ("manual", "assisted", "supervised")
 DEFAULT_MODE = "assisted"
 # Preparing work: checks, analysis, local model calls, drafting a repair request. Changes nothing anyone sees.
 PREPARE = frozenset({"review.run", "similarity.run", "disclosure.assess", "provider.call", "repair.request",
-                     "frames.extract", "eval.run", "incident.internal", "publish.package.create"})
+                     "frames.extract", "eval.run", "incident.internal", "publish.package.create",
+                     "opportunity.suggest", "opportunity.evaluate", "rules.evaluate", "comparer.evaluate"})
 # Consequential steps the system may run itself only in supervised mode, within an owner's authorisation.
 CONSEQUENTIAL = frozenset({"production.start", "repair.apply"})
 # Decisions only a person makes, in every mode. The value is the least role that may make it.
@@ -158,6 +159,12 @@ PERSON_ONLY = {
     "pipeline.edit": "editor", "pipeline.save": "editor", "pipeline.activate": "owner", "pipeline.archive": "owner",
     "capture.ingest": "editor", "capture.segment": "editor", "burst.request": "owner", "burst.stop": "editor",
     "timeline.export": "editor", "timeline.import": "editor",
+    # Phase 8: opportunity intelligence and experiments (planning only; nothing here creates channels or spends).
+    "opportunity.create": "editor", "opportunity.evidence": "editor", "opportunity.status": "editor",
+    "opportunity.compare": "editor", "revenue.record": "editor", "proposal.create": "editor", "proposal.review": "owner",
+    "rules.set": "owner", "rules.decide": "owner", "trial.create": "editor", "trial.approve": "owner", "trial.update": "editor",
+    "lesson.propose": "editor", "lesson.review": "reviewer", "lesson.approve": "owner", "lesson.adopt": "owner",
+    "comparer.rule_change": "owner", "comparer.outcome": "reviewer",
 }
 SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
 # Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or

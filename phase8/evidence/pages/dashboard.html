@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><title>Opportunities</title>
+<style>body{font:14px system-ui;margin:20px;max-width:1280px}table{border-collapse:collapse;margin:6px 0 18px;width:100%}
+td,th{border:1px solid #ccc;padding:3px 6px;text-align:left;vertical-align:top}.fail{color:#a40;font-weight:600}
+.pass{color:#286}.muted{color:#777}tr.seg:hover{background:#f4f1ea;cursor:pointer}tr.cur{background:#fff2cc}
+.grid{display:grid;grid-template-columns:640px 1fr;gap:18px}video{width:640px;background:#000}
+.bar{position:relative;height:26px;background:#eee;margin:6px 0}.bar div{position:absolute;top:0;height:26px;
+border-right:1px solid #fff;font-size:10px;overflow:hidden;color:#fff}</style>
+<script>
+function seek(t){const v=document.querySelector('video');v.currentTime=t;v.play()}
+async function note(kind){const f=document.getElementById('nf');const v=document.querySelector('video');
+const b={kind:kind,body:f.body.value,beat_id:f.beat.value||null,segment_id:f.seg.value||null,at_seconds:v?v.currentTime:null};
+const r=await fetch(location.pathname.replace('/review/','/api/v1/productions/')+'/notes',{method:'POST',headers:{
+'X-Requested-With':'CreatorOS','Content-Type':'application/json'},body:JSON.stringify(b)});
+alert(r.ok?'Saved':'Refused: '+r.status);if(r.ok)location.reload()}
+</script><p class=muted><a href="/opportunities">Opportunities</a> · <a href="/proposals">Channel proposals</a> · <a href="/rules">Launch and stop rules</a> · <a href="/experiments">Experiments</a> · <a href="/lessons">Lessons</a> · <a href="/comparer">Comparer accuracy</a></p><h1>Opportunities</h1><p class=muted>Every opportunity starts as a hypothesis. It is labelled evidence-backed only with two verified supporting items from two sources. Evaluations show components, never one score.</p><table><tr><th>Opportunity</th><th>Kind</th><th>Status</th><th>Evidence</th><th>Latest evaluation</th><th>Audience</th></tr><tr><td><a href="/opportunities/9426feeb-f26b-4605-89a7-f6a907867bbc">Lighthouse history explainers</a></td><td>niche</td><td><b>evidence_backed</b></td><td>2</td><td>insufficient evidence</td><td>curious adults who watch history explainers</td></tr></table><h2>Ranking from people's comparisons</h2><p class=muted>no comparisons yet: no order can be given</p><table><tr><th>Rank</th><th>Opportunity</th><th>Plausible rank</th><th>Chance above the next</th><th>Comparisons</th></tr></table><script>async function act(a,b){const r=await fetch('/api/v1/opportunity/'+a,{method:'POST',headers:{
+'X-Requested-With':'CreatorOS','Content-Type':'application/json'},body:JSON.stringify(b||{})});const j=await r.json();
+if(!r.ok){alert(j.detail||r.status);throw j}return j}</script>

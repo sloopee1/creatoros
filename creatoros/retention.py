@@ -55,6 +55,14 @@ def run(conn, workspace_id, *, actor: str = "retention", _crash_after: int | Non
         _batches(conn, workspace_id, "evidence_competitor_stat",
                  "delete from evidence where id in (select id from evidence where retention = 'competitor_stat_29d'"
                  " and expires_at <= now() limit %s)", counts)
+        # 2c. Opportunity evidence that showed a current competitor figure leaves with it (Phase 8).
+        _batches(conn, workspace_id, "opportunity_evidence_competitor_stat",
+                 "delete from opportunity_evidence where id in (select id from opportunity_evidence where retention ="
+                 " 'competitor_stat_29d' and expires_at <= now() limit %s)", counts)
+        with db.tenant(conn, workspace_id):            # an opportunity that lost its support is a hypothesis again
+            from .opportunity import intel as _intel
+            for o in conn.execute("select id from opportunity where status = 'evidence_backed'").fetchall():
+                _intel._relabel(conn, o["id"], ("step", actor))
         # 3. Own-channel public data read with an API key in Phase 1's import.
         with db.tenant(conn, workspace_id):
             counts["imported_youtube_api"] = importer.purge_stale_youtube(conn, days=29)
@@ -104,6 +112,8 @@ def verify(conn, workspace_id) -> dict:
             "select (select count(*) from competitor_stat where expires_at <= now()) as stale_stats,"
             " (select count(*) from competitor_derived where expires_at <= now()) as stale_derived,"
             " (select count(*) from evidence where retention = 'competitor_stat_29d' and expires_at <= now()) as stale_evidence,"
+            " (select count(*) from opportunity_evidence where retention = 'competitor_stat_29d' and expires_at <= now())"
+            "  as stale_opportunity_evidence,"
             " (select count(*) from competitor_derived d where not exists (select 1 from competitor_stat s where"
             "  s.id = d.competitor_stat_id)) as orphans,"
             " (select count(*) from video where source = 'youtube_api' and fetched_at < now() - interval '29 days')"
