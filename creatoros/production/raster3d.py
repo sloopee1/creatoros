@@ -63,7 +63,10 @@ def _rot(deg):
     return rz @ ry @ rx
 
 
-def _key(obj, t, field, default):
+EASE = {"smooth": lambda u: u * u * (3 - 2 * u), "linear": lambda u: u}
+
+
+def _key(obj, t, field, default, ease="smooth"):
     ks = [k for k in obj.get("keys", []) if field in k]
     base = obj.get(field, default)
     if not ks:
@@ -73,8 +76,7 @@ def _key(obj, t, field, default):
         return np.array(ks[0][field], float)
     for a, b in zip(ks, ks[1:]):
         if a["t"] <= t <= b["t"]:
-            u = (t - a["t"]) / max(b["t"] - a["t"], 1e-9)
-            u = u * u * (3 - 2 * u)
+            u = EASE[ease]((t - a["t"]) / max(b["t"] - a["t"], 1e-9))
             return np.array(a[field], float) * (1 - u) + np.array(b[field], float) * u
     return np.array(ks[-1][field], float)
 
@@ -98,6 +100,8 @@ def check_scene(scenes: dict, name: str) -> dict:
             raise SceneError(f"3D scene '{name}': light type must be directional or point")
     if "camera" not in sc:
         raise SceneError(f"3D scene '{name}' has no camera")
+    if sc.get("ease", "smooth") not in EASE:
+        raise SceneError(f"3D scene '{name}': ease must be one of {list(EASE)}")
     return sc
 
 
@@ -117,9 +121,10 @@ def render(scenes: dict, name: str, size, fps: int, seconds: float, out: str) ->
     try:
         for fi in range(n):
             t = fi / max(n - 1, 1)
-            eye = _key(cam, t, "position", [0, 1, 4])
-            tgt = _key(cam, t, "target", [0, 0, 0])
-            fov = float(_key(cam, t, "fov", 45))
+            ez = sc.get("ease", "smooth")
+            eye = _key(cam, t, "position", [0, 1, 4], ez)
+            tgt = _key(cam, t, "target", [0, 0, 0], ez)
+            fov = float(_key(cam, t, "fov", 45, ez))
             fwd = tgt - eye
             fwd /= np.linalg.norm(fwd)
             right = np.cross(fwd, [0, 1, 0])
@@ -132,8 +137,8 @@ def render(scenes: dict, name: str, size, fps: int, seconds: float, out: str) ->
             for o in sc["objects"]:
                 v, faces = meshes[o["mesh"]]
                 m = sc["materials"][o["material"]]
-                R = _rot(_key(o, t, "rotation", [0, 0, 0]))
-                wv = (v * _key(o, t, "scale", [1, 1, 1])) @ R.T + _key(o, t, "position", [0, 0, 0])
+                R = _rot(_key(o, t, "rotation", [0, 0, 0], ez))
+                wv = (v * _key(o, t, "scale", [1, 1, 1], ez)) @ R.T + _key(o, t, "position", [0, 0, 0], ez)
                 rel = wv - eye
                 cz = rel @ fwd
                 cx, cy = rel @ right, rel @ up

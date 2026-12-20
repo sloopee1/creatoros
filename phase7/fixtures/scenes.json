@@ -2,49 +2,379 @@
   "rigs": {
     "biped": {
       "bones": [
-        {"name": "torso", "parent": null, "length": 140, "width": 46, "colour": [70, 110, 190]},
-        {"name": "head", "parent": "torso", "length": 70, "shape": "circle", "colour": [235, 200, 165]},
-        {"name": "arm_l", "parent": "torso", "length": 90, "width": 18, "angle": 150, "colour": [70, 110, 190]},
-        {"name": "fore_l", "parent": "arm_l", "length": 80, "width": 14, "colour": [235, 200, 165]},
-        {"name": "arm_r", "parent": "torso", "length": 90, "width": 18, "angle": -150, "colour": [70, 110, 190]},
-        {"name": "fore_r", "parent": "arm_r", "length": 80, "width": 14, "colour": [235, 200, 165]}
+        {
+          "name": "torso",
+          "parent": null,
+          "length": 140,
+          "width": 46,
+          "colour": [
+            70,
+            110,
+            190
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "torso",
+          "length": 70,
+          "shape": "circle",
+          "colour": [
+            235,
+            200,
+            165
+          ]
+        },
+        {
+          "name": "arm_l",
+          "parent": "torso",
+          "length": 90,
+          "width": 18,
+          "angle": 150,
+          "colour": [
+            70,
+            110,
+            190
+          ]
+        },
+        {
+          "name": "fore_l",
+          "parent": "arm_l",
+          "length": 80,
+          "width": 14,
+          "colour": [
+            235,
+            200,
+            165
+          ]
+        },
+        {
+          "name": "arm_r",
+          "parent": "torso",
+          "length": 90,
+          "width": 18,
+          "angle": -150,
+          "colour": [
+            70,
+            110,
+            190
+          ]
+        },
+        {
+          "name": "fore_r",
+          "parent": "arm_r",
+          "length": 80,
+          "width": 14,
+          "colour": [
+            235,
+            200,
+            165
+          ]
+        }
       ],
       "poses": {
-        "rest": {"arm_l": 0, "fore_l": 0, "arm_r": 0, "fore_r": 0},
-        "wave": {"arm_r": 100, "fore_r": 60},
-        "point": {"arm_l": -80, "fore_l": -10}
+        "rest": {
+          "arm_l": 0,
+          "fore_l": 0,
+          "arm_r": 0,
+          "fore_r": 0
+        },
+        "wave": {
+          "arm_r": 100,
+          "fore_r": 60
+        },
+        "point": {
+          "arm_l": -80,
+          "fore_l": -10
+        }
       },
-      "mouth": {"bone": "head", "offset": [0, 12]}
+      "mouth": {
+        "bone": "head",
+        "offset": [
+          0,
+          12
+        ]
+      }
     }
   },
-  "characters": {"keeper": {"rig": "biped", "scale": 1.0}},
+  "characters": {
+    "keeper": {
+      "rig": "biped",
+      "scale": 1.0
+    }
+  },
   "scenes": {
     "intro": {
-      "background": {"color": [24, 30, 48], "ground": [40, 52, 40], "ground_at": 0.8},
-      "props": [{"shape": "rect", "at": [0.8, 0.8], "size": [0.08, 0.45], "color": [200, 190, 170]},
-                {"shape": "ellipse", "at": [0.8, 0.38], "size": [0.1, 0.08], "color": [250, 220, 120]}],
-      "cast": [{"character": "keeper", "at": [0.35, 0.8]}],
-      "sequence": [{"t": 0, "character": "keeper", "pose": "rest"}, {"t": 0.5, "character": "keeper", "pose": "wave"},
-                   {"t": 1, "character": "keeper", "pose": "point", "at": [0.45, 0.8]}],
-      "camera": [{"t": 0, "zoom": 1.0, "center": [0.5, 0.5]}, {"t": 1, "zoom": 1.15, "center": [0.45, 0.55]}],
-      "seconds": 3, "lip_sync": true
+      "background": {
+        "color": [
+          24,
+          30,
+          48
+        ],
+        "ground": [
+          40,
+          52,
+          40
+        ],
+        "ground_at": 0.8
+      },
+      "props": [
+        {
+          "shape": "rect",
+          "at": [
+            0.8,
+            0.8
+          ],
+          "size": [
+            0.08,
+            0.45
+          ],
+          "color": [
+            200,
+            190,
+            170
+          ]
+        },
+        {
+          "shape": "ellipse",
+          "at": [
+            0.8,
+            0.38
+          ],
+          "size": [
+            0.1,
+            0.08
+          ],
+          "color": [
+            250,
+            220,
+            120
+          ]
+        }
+      ],
+      "cast": [
+        {
+          "character": "keeper",
+          "at": [
+            0.35,
+            0.8
+          ]
+        }
+      ],
+      "sequence": [
+        {
+          "t": 0,
+          "character": "keeper",
+          "pose": "rest"
+        },
+        {
+          "t": 0.5,
+          "character": "keeper",
+          "pose": "wave"
+        },
+        {
+          "t": 1,
+          "character": "keeper",
+          "pose": "point",
+          "at": [
+            0.45,
+            0.8
+          ]
+        }
+      ],
+      "camera": [
+        {
+          "t": 0,
+          "zoom": 1.0,
+          "center": [
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "t": 1,
+          "zoom": 1.15,
+          "center": [
+            0.45,
+            0.55
+          ]
+        }
+      ],
+      "seconds": 3,
+      "lip_sync": true
     }
   },
   "scenes3d": {
     "lens": {
-      "materials": {"glass": {"color": [120, 190, 230], "ambient": 0.2, "diffuse": 0.7, "specular": 0.6, "shininess": 32},
-                    "stone": {"color": [150, 140, 130], "ambient": 0.25, "diffuse": 0.8, "specular": 0.05}},
+      "materials": {
+        "glass": {
+          "color": [
+            120,
+            190,
+            230
+          ],
+          "ambient": 0.2,
+          "diffuse": 0.7,
+          "specular": 0.6,
+          "shininess": 32
+        },
+        "stone": {
+          "color": [
+            150,
+            140,
+            130
+          ],
+          "ambient": 0.25,
+          "diffuse": 0.8,
+          "specular": 0.05
+        }
+      },
       "objects": [
-        {"mesh": "cylinder", "material": "stone", "position": [0, -0.6, 0], "scale": [1.2, 0.4, 1.2]},
-        {"mesh": "sphere", "material": "glass", "position": [0, 0.3, 0], "scale": [1, 1, 1],
-         "keys": [{"t": 0, "rotation": [0, 0, 0]}, {"t": 1, "rotation": [0, 120, 0]}]},
-        {"mesh": "cube", "material": "stone", "position": [1.4, -0.3, -0.5], "scale": [0.5, 1, 0.5]}
+        {
+          "mesh": "cylinder",
+          "material": "stone",
+          "position": [
+            0,
+            -0.6,
+            0
+          ],
+          "scale": [
+            1.2,
+            0.4,
+            1.2
+          ]
+        },
+        {
+          "mesh": "sphere",
+          "material": "glass",
+          "position": [
+            0,
+            0.3,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "keys": [
+            {
+              "t": 0,
+              "rotation": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 1,
+              "rotation": [
+                0,
+                120,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "mesh": "cube",
+          "material": "stone",
+          "position": [
+            1.4,
+            -0.3,
+            -0.5
+          ],
+          "scale": [
+            0.5,
+            1,
+            0.5
+          ],
+          "keys": [
+            {
+              "t": 0,
+              "rotation": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "t": 1,
+              "rotation": [
+                0,
+                180,
+                20
+              ]
+            }
+          ]
+        }
       ],
-      "lights": [{"type": "directional", "direction": [-0.5, -1, -0.6], "intensity": 1.0},
-                 {"type": "point", "position": [2, 2, 2], "intensity": 0.8, "color": [255, 230, 200]}],
-      "camera": {"position": [0, 1.0, 4.2], "target": [0, 0, 0], "fov": 45,
-                 "keys": [{"t": 0, "position": [0, 1.0, 4.2]}, {"t": 1, "position": [1.2, 1.3, 3.8]}]},
-      "background": [16, 18, 28], "render": {"ssaa": 2, "detail": 10}, "seconds": 3
+      "lights": [
+        {
+          "type": "directional",
+          "direction": [
+            -0.5,
+            -1,
+            -0.6
+          ],
+          "intensity": 1.0
+        },
+        {
+          "type": "point",
+          "position": [
+            2,
+            2,
+            2
+          ],
+          "intensity": 0.8,
+          "color": [
+            255,
+            230,
+            200
+          ]
+        }
+      ],
+      "camera": {
+        "position": [
+          0,
+          1.0,
+          4.2
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "fov": 45,
+        "keys": [
+          {
+            "t": 0,
+            "position": [
+              -1.2,
+              1.0,
+              4.2
+            ]
+          },
+          {
+            "t": 1,
+            "position": [
+              1.4,
+              1.4,
+              3.6
+            ]
+          }
+        ]
+      },
+      "background": [
+        16,
+        18,
+        28
+      ],
+      "render": {
+        "ssaa": 2,
+        "detail": 10
+      },
+      "seconds": 3,
+      "ease": "linear"
     }
   }
 }
