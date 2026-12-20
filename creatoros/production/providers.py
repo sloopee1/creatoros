@@ -51,7 +51,9 @@ class SimulatedFixture(VideoProvider):
         label = "SIMULATED HERO SHOT - NOT GENERATED FOOTAGE"
         prompt = req["prompt"][:60].replace("'", "").replace(":", " ").replace("%", " ").replace("\\", " ")
         fs = max(10, h // 22)
-        vf = (f"hue=h={hue}+t*20,drawbox=x=0:y=ih*0.78:w=iw:h=ih*0.22:color=black@0.6:t=fill,"
+        # a bright bar sweeps across so the stand-in always moves like footage (a still clip would trip the checks)
+        vf = (f"hue=h={hue}+t*40,drawbox=x='mod(t*iw/2,iw)':y=0:w=iw/12:h=ih*0.78:color=white@0.35:t=fill,"
+              f"drawbox=x=0:y=ih*0.78:w=iw:h=ih*0.22:color=black@0.6:t=fill,"
               f"drawtext=text='{label}':x=(w-tw)/2:y=h*0.81:fontsize={fs}:fontcolor=white,"
               f"drawtext=text='{prompt}':x=(w-tw)/2:y=h*0.81+{fs * 1.6:.0f}:fontsize={max(8, fs * 3 // 4)}:fontcolor=0xdddddd,"
               f"format=yuv420p")

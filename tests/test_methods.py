@@ -95,8 +95,9 @@ def test_one_video_uses_every_new_method_through_the_universal_engine(M):
     assert {s["renderer"] for s in plan["segments"][1:]} == {"beat_clip"}          # one generic renderer for all of them
     steps = {r["node_id"]: r["step_id"] for r in rows(M, "select node_id, step_id from step_run where production_id = %s", pid)}
     assert {"hero", "scenes3d", "scenes2d", "cuts", "timeline", "render", "assemble", "qc"} <= set(steps)
-    fails = {r["check_id"] for r in rows(M, "select check_id from check_result where production_id = %s and result = 'fail'", pid)}
-    assert fails == {"placeholder_content"}, fails
+    failed = rows(M, "select check_id, location, evidence from check_result where production_id = %s and result = 'fail'", pid)
+    fails = {r["check_id"] for r in failed}
+    assert fails == {"placeholder_content"}, failed
     # provenance and rights for every per-beat file
     media = rows(M, "select a.meta, a.provenance, s.rights_basis, s.source, s.placeholder, s.verification from artefact a"
                     " join asset s on s.id = a.asset_id where a.production_id = %s and a.type = 'beat_media'", pid)
@@ -127,8 +128,9 @@ def test_a_clip_shorter_than_its_line_holds_by_plan_and_is_not_a_frozen_picture_
     hero = [s for s in plan["segments"] if s["treatment"] == "generated_video"][0]
     held = [r for r in plan["static_ranges"] if abs(r[0] - (hero["t0"] + 0.5)) < 0.05]
     assert held and held[0][1] == pytest.approx(hero["t1"], abs=0.01) and hero["t1"] - hero["t0"] > 2
-    fails = {r["check_id"] for r in rows(M, "select check_id from check_result where production_id = %s and result = 'fail'", pid)}
-    assert "frozen_frames" not in fails and fails == {"placeholder_content"}
+    failed = rows(M, "select check_id, location, evidence from check_result where production_id = %s and result = 'fail'", pid)
+    fails = {r["check_id"] for r in failed}
+    assert "frozen_frames" not in fails and fails == {"placeholder_content"}, (failed, plan["segments"], plan["static_ranges"])
 
 
 def test_a_provider_that_returns_the_wrong_format_is_refused(M, monkeypatch):
