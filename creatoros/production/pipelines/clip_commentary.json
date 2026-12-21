@@ -11,7 +11,8 @@
     "width": 1280,
     "height": 720,
     "voice_provider": "placeholder_espeak",
-    "captions": true
+    "captions": true,
+    "voice": "en-us+m3"
   },
   "treatments": [
     "footage",
@@ -44,6 +45,9 @@
       "config": {
         "provider": {
           "param": "voice_provider"
+        },
+        "voice": {
+          "param": "voice"
         }
       }
     },

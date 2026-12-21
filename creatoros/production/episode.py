@@ -59,6 +59,7 @@ def import_dir(dsn, folder: str, note: str) -> dict:
 
 
 def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None) -> str:
+    """The narration voice comes from the channel's CreatorOS settings (profile.creatoros.voice)."""
     store = _store()
     ws = _workspaces(dsn)[0]
     script = pathlib.Path(script_path).read_text()
@@ -69,12 +70,15 @@ def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenl
         raise SystemExit(f"the script names clips that were not imported: {sorted(missing)}")
     with db.connect(dsn) as conn, db.tenant(conn, ws):
         actor = _owner(conn)
-        ch = conn.execute("select id from channel where lower(name) = lower(%s)", (channel,)).fetchone()
+        ch = conn.execute("select id, profile from channel where lower(name) = lower(%s)", (channel,)).fetchone()
         if ch is None:
             raise SystemExit(f"no channel called {channel!r}")
+        spec = ((ch["profile"] or {}).get("creatoros") or {}).get("voice")
+        if voice == "elevenlabs_prepaid" and not spec:
+            raise SystemExit(f"{channel} has no voice chosen in its CreatorOS settings; nothing was started")
         engine.save_pipeline(conn, pipeline.load_builtin("clip_commentary"), actor=("step", "pc-kit"))
         pid = engine.start(conn, store, ws, pipeline="clip_commentary", title=title, script=script,
-                           assets={k: assets[k] for k in used}, params={"voice_provider": voice}, channel_id=ch["id"], actor=actor)
+                           assets={k: assets[k] for k in used}, params={"voice_provider": voice, **({"voice": spec} if spec else {})}, channel_id=ch["id"], actor=actor)
     return f"started: http://localhost:8000/review/{pid}"
 
 

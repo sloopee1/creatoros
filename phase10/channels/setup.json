@@ -1,0 +1,290 @@
+{
+ "channels": [
+  {
+   "name": "Character Trial",
+   "creatoros": {
+    "pipeline": "clip_commentary",
+    "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros or HBO",
+    "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
+    "lane": "TV dramas: Dexter: Resurrection now, The Walking Dead from 5 Jan, Breaking Bad from 2 Feb",
+    "format": "Character verdicts ('X Was Right All Along', 'Why X Is Way Worse Than You Think'); footage 65-76%; 3-6 real show lines; mid-video subscribe line; 12-14 min",
+    "titles": "Character + judgement + show name, 60 characters or fewer",
+    "thumbnails": "One face + one judgement word",
+    "cadence": "3 a week: Mon 02:00, Wed 02:00, Sat 12:00 Sydney",
+    "uploads_per_week_now": 3,
+    "voice_note": "Voice not set in CreatorOS yet: Hamdan to confirm which ElevenLabs voice Character Trial uses now",
+    "source": "claude/channels/character-trial/BRIEF.md and scripts-v2.md, prepared by Claude 22 Dec 2026"
+   },
+   "ideas": [
+    {
+     "working_title": "All The Clues Dexter Left For Quinn | Dexter: Resurrection",
+     "viewer_interest": "Verdict on Dexter's growing trail of clues for Quinn, built on S2E6-E8; script v1 written 21 Dec.",
+     "description": "Research order #1. When: Before Ep 9 (25 Dec 2026)",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Doakes Was Right About Dexter All Along",
+     "viewer_interest": "Contrarian rehabilitation with fresh 2025-26 evidence (Resurrection S1E1 admission, Prater's Doakes box).",
+     "description": "Research order #2. When: Evergreen; after EP03",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 14
+    },
+    {
+     "working_title": "How Long Would It Take Hank Schrader To Catch Dexter?",
+     "viewer_interest": "Copies a proven frame across the two biggest allowed shows; the number on the thumbnail does the clicking.",
+     "description": "Research order #3. When: Mon 11 Jan 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Why Chuck McGill Was Right About Jimmy | Better Call Saul",
+     "viewer_interest": "Defensible contrarian take on TV's most argued-over brothers.",
+     "description": "Research order #4. When: January-February 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Why Harrison Is Becoming Dexter | Dexter: Resurrection",
+     "viewer_interest": "Untouched character; Ep 7-8 pull him toward Dexter's methods.",
+     "description": "Research order #5. When: Mon 28 Dec 2026, between Ep 9 and the finale",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    },
+    {
+     "working_title": "Why Hank Schrader Is Way Worse Than You Think | Breaking Bad",
+     "viewer_interest": "Takedown of Breaking Bad's moral centre; the format already broke out with an AI voice.",
+     "description": "Research order #6. When: Late January 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Why Carol Is Way Worse Than You Think | The Walking Dead",
+     "viewer_interest": "Fan favourite with some of the show's darkest choices; small channels win in TWD.",
+     "description": "Research order #7. When: 2-3 weeks before Daryl Dixon's final season (21 Feb 2027)",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Doakes, LaGuerta or Quinn: Who Really Caught Dexter?",
+     "viewer_interest": "Turns EP02 and EP04 into a series with a scoreboard.",
+     "description": "Research order #8. When: After the finale verdict, mid-January 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 14
+    }
+   ]
+  },
+  {
+   "name": "Benny Rewinds",
+   "creatoros": {
+    "pipeline": "clip_commentary",
+    "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros, HBO, Cartoon Network, Adult Swim or Toei",
+    "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
+    "cadence": "1 upload a week (slot 1) for the first 2 weeks, then 3 a week",
+    "uploads_per_week_now": 1,
+    "source": "claude/channels/*/BRIEF.md and claude/build/new-channel-pilots/scripts-v2.md (15 Dec 2026), prepared by Claude 22 Dec 2026",
+    "lane": "Disney and Nickelodeon shows: Avatar, Korra, Seven Havens, Gravity Falls, SpongeBob, The Owl House, Amphibia, Kim Possible, Danny Phantom",
+    "format": "Bold-claim essays that bring new information (rules, lore from outside the show, an expert lens, a counted tally); verdict with a running tally; 9-12 min; hook under 70 words; thesis by 25 s; 10-15 bites of 2-5 s",
+    "titles": "Claim or question + show word + one CAPS word or a proof promise, 60 characters or fewer",
+    "thumbnails": "Real still, one emotional face, 2-4 bare outlined white or yellow words, no box",
+    "copyright": "Avoid song sequences and theme music (Disney music claims); give every video a thesis so it never slides into retelling",
+    "tempo_note": "voice tempo x1.0, about 162 wpm while talking",
+    "voice": "c6SfcYrb2t09NHXiT80T;model=eleven_v4;stability=0.4;style=0.25"
+   },
+   "ideas": [
+    {
+     "working_title": "Aang's Past Lives Were WRONG About Ozai. I Can Prove It",
+     "viewer_interest": "Keeps the most-argued Avatar finale but adds information viewers haven't seen (each past life's own record, Beginnings); verdict format with a running for/against tally. Pilot v2 is written.",
+     "description": "Research order #1. When: Evergreen; post January 2027, live for the Feb-Apr Avatar search peak",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    },
+    {
+     "working_title": "Seven Havens Gave Energybending to a NEW Avatar",
+     "viewer_interest": "Ties the biggest current Avatar release to a mechanic every fan knows but nobody has mapped; the pilot's end tease.",
+     "description": "Research order #2. When: Late April to early May 2027, before Book Two on 21 May 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 11
+    },
+    {
+     "working_title": "Is Mr. Krabs a CRIMINAL? I Counted Every Crime",
+     "viewer_interest": "SpongeBob carries 3 of the niche's 10 breakouts; verdict format with a running crime counter nobody owns.",
+     "description": "Research order #3. When: Evergreen; filler between Avatar uploads",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 10
+    },
+    {
+     "working_title": "I Decoded EVERY Secret Message in Gravity Falls",
+     "viewer_interest": "Gravity Falls is 2 of the 10 breakouts; a completion grid that fills on screen.",
+     "description": "Research order #4. When: Evergreen",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    },
+    {
+     "working_title": "Avatar Kuruk Was NOT Lazy. The Novels Prove It",
+     "viewer_interest": "Flips the one-scene party-Avatar image using the Kyoshi novels; little coverage.",
+     "description": "Research order #5. When: Evergreen; strong in February 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 10
+    },
+    {
+     "working_title": "Avatar Kyoshi Created the Dai Li and I Can PROVE It",
+     "viewer_interest": "The information-gap shock: the brainwashing police came from a fan-favourite Avatar.",
+     "description": "Research order #6. When: After the pilot, Feb-Mar 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 10
+    }
+   ]
+  },
+  {
+   "name": "Marlo Does Lore",
+   "creatoros": {
+    "pipeline": "clip_commentary",
+    "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros, HBO, Cartoon Network, Adult Swim or Toei",
+    "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
+    "cadence": "1 upload a week (slot 1) for the first 2 weeks, then 3 a week",
+    "uploads_per_week_now": 1,
+    "source": "claude/channels/*/BRIEF.md and claude/build/new-channel-pilots/scripts-v2.md (15 Dec 2026), prepared by Claude 22 Dec 2026",
+    "lane": "Animation for older teens and adults: Invincible (anchor), Hazbin Hotel, Helluva Boss, Arcane, Castlevania, Blue Eye Samurai, Murder Drones",
+    "format": "Lore and cause-and-effect arguments with counters, a corner tracker and keyword captions; 10-12 min (15 min or under until a second phone number is verified); twist in the first sentence; 8-12 short bites plus one climax bite; fact-check every canon claim",
+    "titles": "Faction or show + one claim + one CAPS word + pipe tag; 'vs' and 'Every ___' beat 'explained'; never title a video Explained",
+    "thumbnails": "Cut-out on flat cream or dark flat colour, one extreme emotion, 0-4 heavy words or a number",
+    "copyright": "Steer clear of musical numbers (Hazbin Hotel); explanation and prediction, not recap",
+    "tempo_note": "voice tempo x1.086 after synthesis, about 165 wpm while talking; third person, no jokes",
+    "voice": "TWUKKXAylkYxxlPe4gx0;model=eleven_v4;stability=0.4;style=0.25"
+   },
+   "ideas": [
+    {
+     "working_title": "Viltrum Was Destroyed by VILTRUMITES | Invincible Season 4",
+     "viewer_interest": "Pilot v2 (facts re-checked): billions to 37, every fall self-inflicted. 46 official clips were queued.",
+     "description": "Research order #1. When: Now, building the back catalogue before Season 5 (17 Feb 2027)",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 11
+    },
+    {
+     "working_title": "Everything Before Invincible Season 5 | NO Comic Spoilers",
+     "viewer_interest": "62% of Invincible lore views land while a season airs; show-only refresher for the persona who hates comic spoilers.",
+     "description": "Research order #2. When: 3-10 Feb 2027, before the 17 Feb premiere",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    },
+    {
+     "working_title": "Thragg vs Nolan, Oliver and Mark Was NOT Fair | Invincible",
+     "viewer_interest": "'vs' is the niche's top title frame; Thragg is the hottest villain; official 4x07 footage only.",
+     "description": "Research order #3. When: January 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 10
+    },
+    {
+     "working_title": "Thaedus Was the REAL Villain of Invincible | Season 4",
+     "viewer_interest": "Cause-and-effect argument provable from the show alone.",
+     "description": "Research order #4. When: Late January 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 11
+    },
+    {
+     "working_title": "Every Viltrumite DEATH in Invincible, Counted | Seasons 1-4",
+     "viewer_interest": "Owns the population-counter gap outright; reuses the pilot's counter graphic.",
+     "description": "Research order #5. When: January 2027, second upload",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 10
+    },
+    {
+     "working_title": "Uzi's Solver Arc Is Darker Than You Think | Murder Drones",
+     "viewer_interest": "Off-season gap filler; Glitch posts the full show officially.",
+     "description": "Research order #6. When: December 2026",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 10
+    }
+   ]
+  },
+  {
+   "name": "Kenji Rambles",
+   "creatoros": {
+    "pipeline": "clip_commentary",
+    "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros, HBO, Cartoon Network, Adult Swim or Toei",
+    "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
+    "cadence": "1 upload a week (slot 1) for the first 2 weeks, then 3 a week",
+    "uploads_per_week_now": 1,
+    "source": "claude/channels/*/BRIEF.md and claude/build/new-channel-pilots/scripts-v2.md (15 Dec 2026), prepared by Claude 22 Dec 2026",
+    "lane": "Anime: Jujutsu Kaisen first, then Chainsaw Man, Dandadan, Frieren, Solo Leveling; anime only, no manga panels or manga spoilers",
+    "format": "Lists and what-ifs with rule cards held 4-8 s, a corner tracker, a points tally and keyword pops; hook under 75 words, no table of contents; 12-20 bites of 1-5 s; 15 min or under until a second phone number is verified",
+    "titles": "4-8 words with JJK or a character name: 'Every ___ in JJK', 'What If ___?', or a claim; never 'Explained' or '(So Far)'",
+    "thumbnails": "2-3 faces in conflict, one colour family, 0-3 words or a number",
+    "copyright": "Highest risk of the four: Japan has no fair use and an agency mass-struck anime channels in Sept 2026. Official uploads only (TOHO, Crunchyroll, Netflix), short clips, heavy commentary; never Toei",
+    "tempo_note": "voice tempo x0.953 after synthesis, about 162 wpm while talking",
+    "voice": "IKne3meq5aSn9XLyUdCD;model=eleven_v4;stability=0.4;style=0.25"
+   },
+   "ideas": [
+    {
+     "working_title": "Every Culling Game Rule in JJK",
+     "viewer_interest": "Anime-only list (eps 48-59) with rule cards and a points tally; the search people type when Season 4 news drops. Pilot v2 is written.",
+     "description": "Research order #1. When: 2-4 weeks before the Season 4 premiere; check whether Jump Festa 27 (19-20 Dec 2026) announced a date",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 15
+    },
+    {
+     "working_title": "What If Yuji Never Entered the Culling Game?",
+     "viewer_interest": "The niche's top JJK format and the pilot's end-screen sequel.",
+     "description": "Research order #2. When: One week after the pilot",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Every Domain Expansion in JJK",
+     "viewer_interest": "Evergreen anime-only list of the 7 domains aired so far, no manga panels.",
+     "description": "Research order #3. When: Jan-Feb 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    },
+    {
+     "working_title": "Every Culling Game Player in JJK, Ranked",
+     "viewer_interest": "Power scaling with an on-screen points and danger tally.",
+     "description": "Research order #4. When: Within 48 h of an S4 date, else January",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 13
+    },
+    {
+     "working_title": "Every Binding Vow in JJK (Anime Only)",
+     "viewer_interest": "The proven lore list, spoiler-safe for anime-only viewers.",
+     "description": "Research order #5. When: 2-3 weeks after the Domains video",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    },
+    {
+     "working_title": "What If Sung Jinwoo Entered JJK's Culling Game?",
+     "viewer_interest": "Crossover that tests each Culling Game rule; logical what-if, not fan fiction.",
+     "description": "Research order #6. When: Feb-Mar 2027",
+     "format": "commentary",
+     "needs_show_footage": true,
+     "target_minutes": 12
+    }
+   ]
+  }
+ ]
+}
