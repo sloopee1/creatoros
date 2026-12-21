@@ -625,9 +625,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
                                                "derived": {s["derived_kind"]: s["derived_value"]} if s["derived_kind"] else {}}
                                               for s in stats]}
 
-    @app.get("/")
-    def home():
-        return RedirectResponse("/measure", status_code=303)
+    from .ui import web as ui_web                       # the application shell, home control room and overview pages
+    ui_web.mount(app, store=store, person=person, same_site_post=same_site_post)
 
     @app.post("/api/v1/measure/channels/{channel_id}/refresh", dependencies=[Depends(same_site_post)])
     def refresh_now(channel_id: str, p=Depends(person, scope="function")):
@@ -661,7 +660,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
     @app.get("/measure", response_class=HTMLResponse)
     def dashboard(p=Depends(person, scope="function")):
         conn, me = p
-        return HTMLResponse(render_dashboard(conn, me))
+        from .ui.web import render
+        return render(conn, str(me["user_id"]), title="Analytics", body=render_dashboard(conn, me), active="measure")
 
     app.state.person = person
     app.state.same_site_post = same_site_post
@@ -694,69 +694,69 @@ def pub_last(v):
 
 
 def render_dashboard(conn, me) -> str:
-    """The minimum measurement page: plain tables, stale and incomplete data called out."""
+    """Analytics: per channel, the read connection and its controls, daily views (actual, labelled by source), every
+    published video's data completeness, and each prediction against what actually happened. Returns a page body."""
     from html import escape as e
     from zoneinfo import ZoneInfo
+    from .ui import charts as CH
+    from .ui import components as U
+    from .ui.web import channel_views
     syd = ZoneInfo("Australia/Sydney")
 
     def when(t):
         return t.astimezone(syd).strftime("%-d %b %Y, %-I:%M %p") + " Sydney" if t else "never"
-    out = ["<!doctype html><meta charset=utf-8><title>CreatorOS measurement</title>",
-           "<style>body{font:14px system-ui;margin:24px;max-width:1100px}table{border-collapse:collapse;margin:8px 0 24px}"
-           "td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}.warn{color:#a40}.muted{color:#777}</style>",
-           "<script>async function act(url, body, go){const r=await fetch(url,{method:'POST',headers:{'X-Requested-With':"
-           "'CreatorOS','Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));"
-           "if(go&&j.consent_url){location=j.consent_url;return}alert(r.ok?'Done':'Refused: '+(j.detail||r.status));"
-           "if(r.ok)location.reload()}</script>",
-           "<h1>Measurement</h1>",
-           f"<p class=muted>{e(ledger.DISCLOSURE)} Days are Pacific time; the last 3 days are provisional."
-           " Impressions and click-through rate come from a separate daily YouTube report, switched on per channel.</p>"]
-    if me["role"] == "owner":
+    owner = me["role"] == "owner"
+    out = [U.header("Analytics", lede=f"{ledger.DISCLOSURE} Days are Pacific time; the last 3 days are provisional. Impressions and"
+                                      " click-through rate come from a separate daily YouTube report, switched on per channel.")]
+    if owner:
         c = conn.execute("select kind from consent_record where action_class = 'youtube.connect.read'"
                          " order by created_at desc limit 1").fetchone()
         if c is None or c["kind"] != "grant":
-            out.append("<p><b>Channel connections are locked</b> until you confirm the account security checklist is done"
-                       " for every channel's Gmail (2-step verification on each). <button onclick=\"if(confirm("
-                       "'Is the security checklist done for every channel Gmail?'))act('/api/v1/consents/youtube-read',"
-                       "{security_checklist_done:true})\">I have done the security checklist</button></p>")
+            out.append(U.callout("Channel connections are locked", "Until you confirm the account security checklist is done for every channel's"
+                                 " Gmail (2-step verification on each).", tone="warn", ic="lock",
+                                 actions=U.button("I have done the security checklist", kind="primary", act="/api/v1/consents/youtube-read",
+                                                  body={"security_checklist_done": True}, done="Recorded",
+                                                  confirm={"title": "Is the security checklist done for every channel Gmail?",
+                                                           "body": "This unlocks connecting YouTube read-only. It is written to the audit log."})))
     for ch in auth.channels_for(conn, me["user_id"]):
         g = conn.execute("select status, last_ok_at, last_authorized_at from youtube_grant where channel_id = %s and"
                          " access = 'read' order by created_at desc limit 1", (ch["id"],)).fetchone()
-        conn_txt = "not connected" if g is None else f"{g['status']}, last OK {when(g['last_ok_at'])}"
-        cid = e(str(ch["id"]))
+        cid = str(ch["id"])
+        active = g is not None and g["status"] == "active"
         btns = ""
-        if me["role"] == "owner" and (g is None or g["status"] != "active"):
-            btns += f" <button onclick=\"act('/api/v1/channels/{cid}/youtube/connect',{{}},true)\">Connect YouTube (read-only)</button>"
-        if g is not None and g["status"] == "active":
-            btns += f" <button onclick=\"act('/api/v1/measure/channels/{cid}/refresh')\">Fetch now</button>"
-        out.append(f"<h2>{e(ch['name'])}</h2><p>YouTube read connection: <b>{e(str(conn_txt))}</b>{btns}</p>")
-        if g is not None and g["status"] == "active":
+        if owner and not active:
+            btns += U.button("Connect YouTube (read-only)", ic="link", kind="primary", size="sm", act=f"/api/v1/channels/{cid}/youtube/connect",
+                             body={}, go="consent_url", done="Opening Google")
+        if active:
+            btns += U.button("Fetch now", ic="refresh-cw", size="sm", act=f"/api/v1/measure/channels/{cid}/refresh", done="Fetched")
+        conn_kv = [("YouTube read connection", U.raw(U.badge("not connected", "idle") if g is None else
+                                                     U.status(g["status"]) + f' <span class="meta">last OK {e(when(g["last_ok_at"]))}</span>'))]
+        if active:
             rs = reach.status(conn, ch["id"])
             if not rs["on"]:
-                rb = (f" <button onclick=\"if(confirm('Switch on YouTube\\'s daily impressions report for this channel?"
-                      f" It needs no new permission and can be switched off.'))act('/api/v1/channels/{cid}/youtube/reach/on')\">"
-                      f"Switch on impressions report</button>") if me["role"] == "owner" else ""
-                out.append(f"<p>Impressions and CTR: <b>off</b>{rb}</p>")
+                rb = U.button("Switch on impressions report", size="sm", act=f"/api/v1/channels/{cid}/youtube/reach/on", done="Switched on",
+                              confirm={"title": "Switch on YouTube's daily impressions report for this channel?",
+                                       "body": "It needs no new permission and can be switched off."}) if owner else ""
+                conn_kv.append(("Impressions and CTR", U.raw(U.badge("off", "idle") + " " + rb)))
             else:
                 upto = f"figures up to {when(rs['data_up_to'])}" if rs["data_up_to"] else \
                     "no files yet: YouTube takes up to 2 days for the first ones, then adds the previous 30 days"
-                ob = (f" <button onclick=\"if(confirm('Switch the impressions report off?'))act("
-                      f"'/api/v1/channels/{cid}/youtube/reach/off')\">Switch off</button>") if me["role"] == "owner" else ""
-                out.append(f"<p>Impressions and CTR: <b>on since {e(when(rs['since']))}</b>, {rs['files']} file(s) imported,"
-                           f" {e(upto)}. Fetch now picks up new files.{ob}</p>")
-        fr = analytics.freshness(conn, ch["id"])["videos"]
-        if g is not None and g["status"] == "active":
+                ob = U.button("Switch off", size="sm", kind="ghost", act=f"/api/v1/channels/{cid}/youtube/reach/off", done="Switched off",
+                              confirm="Switch the impressions report off?") if owner else ""
+                conn_kv.append(("Impressions and CTR", U.raw(U.badge(f"on since {when(rs['since'])}", "ok")
+                                                             + f' <span class="meta">{rs["files"]} file(s) imported, {e(upto)}. Fetch now picks up new files.</span> ' + ob)))
             last = conn.execute("select status, unavailable, error, created_at from ingest_run where channel_id = %s"
                                 " and kind = 'analytics' order by created_at desc limit 1", (ch["id"],)).fetchone()
             if last:
-                out.append(f"<p class=muted>Last fetch {e(when(last['created_at']))}: {e(last['status'])}"
-                           f"{' — not available from YouTube: ' + e(', '.join(last['unavailable'])) if last['unavailable'] else ''}"
-                           f"{' — ' + e(last['error']) if last['error'] else ''}</p>")
-        if not fr:
-            out.append("<p class=muted>No published videos recorded.</p>")
-            continue
-        out.append("<table><tr><th>Video</th><th>Published (source)</th><th>Days settled</th><th>Last data</th>"
-                   "<th>Predictions</th><th>Autopsy</th></tr>")
+                conn_kv.append(("Last fetch", U.raw(f'{e(when(last["created_at"]))} {U.status(last["status"])}'
+                                                    + (f'<div class="meta">not available from YouTube: {e(", ".join(last["unavailable"]))}</div>' if last["unavailable"] else "")
+                                                    + (f'<div class="meta">{e(last["error"])}</div>' if last["error"] else ""))))
+        vals, labels, sample, has = channel_views(conn, ch["id"], 28)
+        chart = CH.line([{"name": "views (sample data)" if sample else "views", "values": vals, "slot": 1}],
+                        [d.strftime("%-d %b") for d in labels], height=200, title=f"Daily views, {ch['name']}",
+                        empty_title="No daily figures yet", empty_body="Connect YouTube read-only and fetch; YouTube reports 2–3 days behind.")
+        fr = analytics.freshness(conn, ch["id"])["videos"]
+        v_rows, v_cls, pva = [], [], []
         for v in fr:
             pub = conn.execute("select id, published_at, published_at_source, method from publication where id = %s",
                                (v["publication_id"],)).fetchone()
@@ -764,28 +764,35 @@ def render_dashboard(conn, me) -> str:
             measured = [x for x in preds if x["status"] == "measured"]
             auto = conn.execute("select created_at from autopsy where publication_id = %s order by created_at desc limit 1",
                                 (pub["id"],)).fetchone()
-            flag = "" if v["complete"] and not v["stale"] else " class=warn"
-            out.append(
-                f"<tr><td>{e(v['title'])}<br><span class=muted>{e(v['yt_video_id'])} · {e(pub['method'])}</span></td>"
-                f"<td>{e(when(pub['published_at']))}<br><span class=muted>{e(SOURCE_LABEL.get(pub['published_at_source'], '?'))}</span></td>"
-                + (f"<td class=muted>too recent: YouTube runs 2–3 days behind</td>" if v['days_expected_settled'] == 0 else
-                   f"<td{flag}>{days_text(v)}</td>")
-                + f"<td{flag}>{e(when(last_dt) if (last_dt := pub_last(v)) else 'never')}{' (stale)' if v['stale'] else ''}</td>"
-                f"<td>{len(preds)} made, {len(measured)} measured</td>"
-                f"<td>{e(str(auto['created_at'])) if auto else 'none'}</td></tr>")
-        out.append("</table>")
+            bad = not (v["complete"] and not v["stale"])
+            days = ("too recent: YouTube runs 2–3 days behind" if v["days_expected_settled"] == 0 else days_text(v))
+            last_dt = pub_last(v)
+            v_rows.append([U.raw(f'<b>{e(v["title"])}</b><div class="meta num">{e(v["yt_video_id"])} · {e(pub["method"])}</div>'),
+                           U.raw(f'{e(when(pub["published_at"]))}<div class="meta">{e(SOURCE_LABEL.get(pub["published_at_source"], "?"))}</div>'),
+                           U.raw((U.badge("incomplete", "warn") + " " if bad and v["days_expected_settled"] else "") + f'<span class="small">{e(days)}</span>'),
+                           U.raw(e(when(last_dt) if last_dt else "never") + (" " + U.badge("stale", "warn") if v["stale"] else "")),
+                           U.raw(f'<span class="num">{len(preds)} made, {len(measured)} measured</span>'), e(str(auto["created_at"])[:16]) if auto else "none"])
+            v_cls.append("row-warn" if bad and v["days_expected_settled"] else "")
+            for x in preds:
+                pva.append({"label": f'{v["title"][:18]} · {x["metric"]} {x["horizon_hours"]}h', "low": x["low"], "high": x["high"],
+                            "predicted": x["predicted"], "actual": x["actual"], "note": x["status"]})
+        vids = U.table(["Video", "Published (source)", "Days settled", "Last data", "Predictions", "Autopsy"], v_rows, row_cls=v_cls,
+                       empty_state=U.empty("No published videos recorded", "Published videos appear here once YouTube reports them.", ic="film", compact=True))
+        out.append(U.section(ch["name"], f'<div class="stack">{U.grid(U.card(U.kv(conn_kv), title="Connection", ic="link"), U.card(chart, title="Daily views", ic="chart-line", sub="last 28 days" + (" · sample data" if sample else "")), cols=2, cls="g-side")}'
+                             + U.card(vids, title="Published videos", ic="film", flush=True)
+                             + U.card(CH.predicted_vs_actual(pva), title="Predicted against actual", ic="target",
+                                      sub="Ranges are the prediction's own; nothing here is estimated after the fact.") + "</div>",
+                             actions=btns + (" " + U.sample_badge() if sample else "")))
     comps = conn.execute("select id, label, yt_channel_id from competitor order by label").fetchall()
     if comps:
-        out.append("<h2>Competitors</h2><table><tr><th>Competitor</th><th>Observations kept</th>"
-                   "<th>API figures held (each kept 29 days at most)</th></tr>")
+        rows = []
         for c in comps:
             n_obs = conn.execute("select count(*) n from competitor_observation where competitor_id = %s", (c["id"],)).fetchone()["n"]
             stats = competitors.readable_stats(conn, c["id"])
-            oldest = min((s["fetched_at"] for s in stats), default=None)
-            out.append(f"<tr><td>{e(c['label'])}</td><td>{n_obs}</td><td>{len(stats)}"
-                       f"{' (oldest ' + e(str(oldest)) + ')' if oldest else ''}</td></tr>")
-        out.append("</table>")
-    out.append("<p><button onclick=\"act('/auth/logout').then(()=>location='/auth/login')\">Sign out</button></p>")
+            oldest = min((x["fetched_at"] for x in stats), default=None)
+            rows.append([c["label"], U.raw(f'<span class="num">{n_obs}</span>'), U.raw(f'<span class="num">{len(stats)}</span>'
+                                                                                      + (f' <span class="meta">oldest {e(str(oldest)[:16])}</span>' if oldest else ""))])
+        out.append(U.section("Competitors", U.card(U.table(["Competitor", "Observations kept", "API figures held (each kept 29 days at most)"], rows), flush=True)))
     return "".join(out)
 
 

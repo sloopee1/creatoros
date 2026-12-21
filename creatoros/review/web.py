@@ -347,7 +347,8 @@ def mount(app, *, store, person, same_site_post):
         conn, me, uid, ws = who(p)
         from .. import auth
         chans = {c["id"] for c in auth.channels_for(conn, me["user_id"])} | {None}
-        return HTMLResponse(render_inbox(inbox.items(conn, store, ws, channels=chans)))
+        from ..ui.web import render
+        return render(conn, uid, title="Review inbox", body=render_inbox(inbox.items(conn, store, ws, channels=chans)), active="inbox")
 
 
 def _uuid(x) -> bool:
@@ -362,88 +363,107 @@ def e(x):
     return html.escape(str(x if x is not None else ""))
 
 
-INBOX_JS = """<script>
-async function act(t,s,a,extra){const note=prompt('Note for the record ('+a+')','');if(note===null)return;
-const r=await fetch('/api/v1/inbox/decide',{method:'POST',headers:{'X-Requested-With':'CreatorOS','Content-Type':'application/json'},
-body:JSON.stringify({type:t,subject:s,action:a,note:note,detail:extra||{}})});const j=await r.json();
-alert(r.ok?'Recorded':'Refused: '+(j.detail||r.status));if(r.ok)location.reload()}</script>"""
-
-
 def render_inbox(items) -> str:
-    from ..production.web import PAGE
-    out = ["<h1>Approval inbox</h1><p class=muted>Only a person decides here. Every decision is checked by the policy engine"
-           " and written to the audit log. Nothing here publishes.</p>", INBOX_JS,
-           "<table><tr><th>Needs</th><th>Why</th><th>Video</th><th>Status</th><th>Evidence</th><th>Actions</th></tr>"]
+    """The approval inbox: what waits for a person, grouped by urgency, each with its evidence and the allowed actions."""
+    from ..ui import components as U
+    order = {"block": 0, "changes": 1}
+    rows, cls = [], []
     for it in items:
-        extra = json.dumps({"check": it.get("check")} if it.get("check") else {})
-        btns = " ".join(f"<button onclick='act({json.dumps(it['type'])},{json.dumps(it['subject'])},{json.dumps(a)},{extra})'>"
-                        f"{e(a.replace('_', ' '))}</button>" for a in it["actions"] if a not in ("grant_exception", "replace_asset",
-                                                                                                 "update incidents", "change limit"))
+        extra = {"check": it.get("check")} if it.get("check") else {}
+        acts = [a for a in it["actions"] if a not in ("grant_exception", "replace_asset", "update incidents", "change limit")]
+        btns = "".join(U.button(a.replace("_", " ").capitalize(), size="sm", kind="primary" if a in ("approve",) else
+                                ("danger-ghost" if a in ("reject",) else ""), act="/api/v1/inbox/decide",
+                                body={"type": it["type"], "subject": it["subject"], "action": a, "detail": extra},
+                                form={"title": f"{a.replace('_', ' ').capitalize()}: {it['what']}", "body": "The note is kept with the"
+                                      " decision in the audit log.", "fields": [{"name": "note", "label": "Note for the record",
+                                                                                "type": "textarea", "required": a in ("reject", "request_changes")}],
+                                      "danger": a == "reject"}, done="Recorded") for a in acts)
         v = it.get("video") or {}
-        link = f"<a href='/review/{e(v.get('production'))}'>{e(v.get('title') or 'render')}</a>" if v.get("production") else ""
-        out.append(f"<tr><td>{e(it['what'])}</td><td>{e(it['why'])}</td><td>{link}</td><td>{e(it['status'])}</td>"
-                   f"<td class=muted>{e(json.dumps(it['evidence'], default=str)[:400])}</td><td>{btns}</td></tr>")
-    if not items:
-        out.append("<tr><td colspan=6>Nothing is waiting on you.</td></tr>")
-    out.append("</table>")
-    return PAGE.format(title="Inbox", body="".join(out))
+        link = U.link(f"/review/{v.get('production')}", v.get("title") or "render") if v.get("production") else "—"
+        ev = json.dumps(it["evidence"], default=str)
+        rows.append([U.raw(f"<b>{e(it['what'])}</b><div class=meta>{e(it['why'])}</div>"), link, U.status(it["status"]),
+                     U.raw(f'<details><summary class="meta" style="cursor:pointer">evidence</summary><pre>{e(ev[:1200])}</pre></details>'),
+                     U.raw(f'<div class="row">{btns}</div>')])
+        cls.append("row-bad" if it["status"] in ("blocked", "block") else "row-warn" if U.tone_of(it["status"]) == "warn" else "")
+    body = U.table(["Needs", "Video", "Status", "Evidence", "Decide"], rows, row_cls=cls,
+                   empty_state=U.empty("Nothing is waiting on you", "Videos, waivers, exceptions and repairs that need a person appear here"
+                                       " as soon as their checks finish.", ic="inbox"))
+    return (U.header("Approval inbox", lede="Only a person decides here. Every decision is checked by the policy engine and written to the"
+                                            " audit log. Nothing here publishes.", badges=" " + U.badge(f"{len(items)} waiting", "warn" if items else "ok")) +
+            U.card(body, flush=True))
 
 
 def sections(conn, store, ws, pr) -> str:
-    """Phase 5 parts of the review player: readiness, findings with frames, comments, repairs, versions, rights,
-    captions and disclosure, all pinned to times the player can jump to."""
+    """Phase 5 parts of the review player: findings with frames, comments, audio, repairs, versions, rights, disclosure and
+    captions, pinned to times the player can jump to. (Readiness is shown beside the player.)"""
+    from ..ui import components as U
     pid = pr["id"]
-    r = readiness.compute(conn, pid, store, ws)
-    out = [f"<h2>Readiness: <span class={'pass' if r['state'] in ('ready_for_approval', 'approved') else 'fail'}>"
-           f"{e(r['state'].replace('_', ' '))}</span></h2><ul>" + "".join(f"<li>{e(x)}</li>" for x in r["reasons"]) + "</ul>"]
-    out.append("<h3>Findings</h3><table><tr><th>When</th><th>Category</th><th>Severity</th><th>Source</th><th>Finding</th>"
-               "<th>Evidence</th><th>Frames</th><th>Decision</th></tr>")
+    api = f"/api/v1/review/{pid}"
+    f_rows, f_cls = [], []
     for f in findings.status_of(conn, pid):
         t = float(f["at_seconds"]) if f["at_seconds"] is not None else None
-        fr = " ".join(f"<a href='/api/v1/review/frames/{x}' target=_blank><img src='/api/v1/review/frames/{x}' height=40></a>"
-                      for x in f["frame_ids"])
-        out.append(f"<tr class=seg {'onclick=seek(' + str(t) + ')' if t is not None else ''}><td>{'' if t is None else f'{t:.1f} s'}"
-                   f" {e(f['beat_id'] or '')} {e(f['segment_id'] or '')}</td><td>{e(f['category'])}</td><td>{f['severity']}</td>"
-                   f"<td>{f['source']}{' (' + e(f['model']) + ')' if f['model'] else ''}, {f['certainty']}</td><td>{e(f['finding'])}"
-                   f"<br><span class=muted>{e(f['suggested_correction'])}</span></td><td class=muted>"
-                   f"{e(json.dumps(f['evidence'], default=str)[:220])}</td><td>{fr}</td><td>{e(f['decision'] or '—')}</td></tr>")
-    out.append("</table><h3>Comments</h3><table><tr><th>When</th><th>Beat</th><th>Segment</th><th>Severity</th><th>By</th>"
-               "<th>Comment</th></tr>")
-    for c in conn.execute("select * from review_comment where production_id = %s order by created_at", (pid,)):
-        when = "" if c["at_seconds"] is None else f"{float(c['at_seconds']):.1f} s"
-        out.append(f"<tr><td>{when}</td><td>{e(c['beat_id'] or '')}</td><td>{e(c['segment_id'] or '')}</td><td>{c['severity']}</td>"
-                   f"<td>{e(c['author_ref'][:8])}</td><td>{e(c['body'])}</td></tr>")
+        fr = " ".join(f"<a href='/api/v1/review/frames/{x}' target=_blank><img src='/api/v1/review/frames/{x}' alt='frame' height=40"
+                      f" style='border-radius:4px;border:1px solid var(--line)'></a>" for x in f["frame_ids"])
+        when = U.raw(f'<a href="#" onclick="seek({t});return false" class="num">{t:.1f} s</a>') if t is not None else "—"
+        decide = "" if f["decision"] else U.raw(
+            U.button("Confirm", size="sm", act=f"/api/v1/review/findings/{f['id']}/decision", body={"decision": "confirmed"}, done="Confirmed") +
+            U.button("Reject", size="sm", kind="ghost", act=f"/api/v1/review/findings/{f['id']}/decision", body={"decision": "rejected"},
+                     form={"title": "Reject this finding?", "fields": [{"name": "note", "label": "Why is it wrong?", "type": "textarea", "min": 3}]},
+                     done="Rejected"))
+        f_rows.append([when, U.raw(f"<code>{e(f['beat_id'] or '')}</code> <code>{e(f['segment_id'] or '')}</code>"), f["category"].replace("_", " "),
+                       U.sev(f["severity"]), f"{f['source']}{' (' + f['model'] + ')' if f['model'] else ''}, {f['certainty']}",
+                       U.raw(f"{e(f['finding'])}<div class=meta>{e(f['suggested_correction'])}</div>"), U.raw(fr or "—"),
+                       U.status(f["decision"]) if f["decision"] else decide])
+        f_cls.append("row-bad" if f["severity"] == "critical" and f["decision"] != "rejected" else "row-warn" if f["severity"] == "major" else "")
+    findings_html = U.table(["When", "Where", "Category", "Severity", "Source", "Finding", "Frames", "Decision"], f_rows, row_cls=f_cls,
+                            empty_state=U.empty("No findings", "Run the checks to analyse this render; findings are tied to a beat, segment or time.",
+                                                ic="search", compact=True, actions=U.button("Run checks", size="sm", act=f"{api}/run", done="Checks ran")))
+    c_rows = [[U.raw(f'<span class="num">{float(c["at_seconds"]):.1f} s</span>') if c["at_seconds"] is not None else "—", c["beat_id"] or "—",
+               c["segment_id"] or "—", U.sev(c["severity"]), U.short_id(c["author_ref"]), c["body"]]
+              for c in conn.execute("select * from review_comment where production_id = %s order by created_at", (pid,))]
+    comment_btn = U.button("Add comment", ic="plus", size="sm", act=f"{api}/comments", form={"title": "Add a review comment", "fields": [
+        {"name": "body", "label": "Comment", "type": "textarea"}, {"name": "severity", "label": "Severity", "type": "select",
+                                                                 "options": [["note", "Note"], ["minor", "Minor"], ["major", "Major"], ["critical", "Critical"]]},
+        {"name": "beat_id", "label": "Beat (optional)", "required": False, "placeholder": "b03"}]}, done="Comment added")
+    comments_html = U.table(["When", "Beat", "Segment", "Severity", "By", "Comment"], c_rows,
+                            empty_state=U.empty("No comments", "Comments from reviewers appear here with the time they refer to.", compact=True))
     plan = C.plan(conn, store, ws, pid)
-    out.append("</table><h3>Audio</h3><table><tr><th>When</th><th>Kind</th><th>Beat</th><th>Length</th></tr>")
-    for a in sorted((plan or {}).get("audio", []), key=lambda x: x["t"]):
-        out.append(f"<tr class=seg onclick='seek({a['t']})'><td>{a['t']:.2f} s</td><td>{'narration' if a['kind'] == 'vo' else 'clip sound'}"
-                   f"</td><td>{e(a['beat'])}</td><td>{a['dur']:.2f} s</td></tr>")
-    out.append("</table><h3>Repairs (this video)</h3><table><tr><th>Raised on</th><th>Target</th><th>Where</th><th>Problem</th>"
-               "<th>Change</th><th>Status</th><th>Fixed in</th></tr>")
-    for rp in repairs.for_video(conn, pid):
-        out.append(f"<tr><td>{str(rp['production_id'])[:8]}</td><td>{rp['target']}</td><td>{e(rp['beat_id'] or '')}"
-                   f" {e(rp['segment_id'] or '')}</td><td>{e(rp['problem'])}</td><td>{e(rp['requested_change'])}</td>"
-                   f"<td>{rp['status']}</td><td>{str(rp['fixed_in'] or '')[:8]}</td></tr>")
-    out.append("</table><h3>Render versions</h3><table><tr><th>Render</th><th>Made</th><th>Status</th><th>Segments rendered /"
-               " reused</th></tr>")
+    audio_rows = [[U.raw(f'<a href="#" onclick="seek({a_["t"]});return false" class="num">{a_["t"]:.2f} s</a>'),
+                   "narration" if a_["kind"] == "vo" else "clip sound", a_["beat"], U.raw(f'<span class="num">{a_["dur"]:.2f} s</span>')]
+                  for a_ in sorted((plan or {}).get("audio", []), key=lambda x: x["t"])]
+    rp_rows = [[U.short_id(rp["production_id"]), rp["target"].replace("_", " "), f"{rp['beat_id'] or ''} {rp['segment_id'] or ''}".strip() or "—",
+                rp["problem"], rp["requested_change"], U.status(rp["status"]), U.short_id(rp["fixed_in"])] for rp in repairs.for_video(conn, pid)]
+    repair_btn = U.button("Request repair", ic="plus", size="sm", act=f"{api}/repairs", form={"title": "Request a repair", "body":
+        "A repair re-renders only the segments it changes; the current version is kept.", "fields": [
+        {"name": "target", "label": "What to repair", "type": "select", "options": [[x, x.replace("_", " ")] for x in (
+            "script_beat", "narration", "visual_treatment", "asset", "timeline", "audio", "captions", "segment", "packaging")]},
+        {"name": "severity", "label": "Severity", "type": "select", "options": [["major", "Major"], ["critical", "Critical"], ["minor", "Minor"]]},
+        {"name": "problem", "label": "The problem", "type": "textarea", "min": 3},
+        {"name": "requested_change", "label": "The change you want", "type": "textarea", "min": 3},
+        {"name": "beat_id", "label": "Beat (optional)", "required": False}]}, done="Repair requested")
+    v_rows = []
     for v in C.lineage(conn, pid):
         st = repairs.rerender_stats(conn, v["id"])
-        out.append(f"<tr><td><a href='/review/{v['id']}'>{str(v['id'])[:8]}</a>{' (this one)' if v['id'] == pid else ''}</td>"
-                   f"<td>{v['created_at']:%d %b %H:%M}</td><td>{v['status']}</td><td>{st['segments_rendered']} /"
-                   f" {st['segments_reused']}</td></tr>")
+        v_rows.append([U.raw(f'<a href="/review/{v["id"]}"><code>{str(v["id"])[:8]}</code></a>' + (" " + U.badge("this one", "info") if v["id"] == pid else "")),
+                       U.time_rel(v["created_at"]), U.status(v["status"]), U.raw(f'<span class="num">{st["segments_rendered"]} / {st["segments_reused"]}</span>')])
     comp = rights.compliance(conn, store, ws, pid)
-    out.append("</table><h3>Rights</h3><table><tr><th>Asset</th><th>Problem</th><th>Severity</th><th>Exception</th></tr>")
-    for x in comp["problems"]:
-        out.append(f"<tr><td>{e(x['title'])}</td><td>{e(x['why'])}</td><td>{x['severity']}</td><td>{e(x.get('exception') or '')}"
-                   f"</td></tr>")
-    if not comp["problems"]:
-        out.append(f"<tr><td colspan=4 class=pass>{comp['assets']} asset(s), no rights problems</td></tr>")
-    out.append("</table><h3>Disclosure</h3><table><tr><th>Category</th><th>Assessment</th><th>Platform setting</th>"
-               "<th>Decision</th><th>Basis</th></tr>")
-    for d in disclosure.latest(conn, pid):
-        out.append(f"<tr><td>{e(d['category'])}</td><td>{d['assessment']}</td><td>{e(d['platform_setting'])}</td>"
-                   f"<td>{e(d['decision'] or 'waiting for a person')}</td><td class=muted>{e(d['basis'])}</td></tr>")
+    r_rows = [[x["title"], x["why"], U.sev(x["severity"]), x.get("exception") or "—"] for x in comp["problems"]]
+    rights_html = (U.table(["Asset", "Problem", "Severity", "Exception"], r_rows) if r_rows else
+                   U.callout(f"{comp['assets']} asset(s), no rights problems", "Every asset has a rights basis that allows this use.", tone="ok"))
+    d_rows = [[d["category"].replace("_", " "), U.status(d["assessment"]), d["platform_setting"], d["decision"] or U.badge("waiting for a person", "warn"),
+               U.raw(f'<span class="meta">{e(d["basis"])}</span>')] for d in disclosure.latest(conn, pid)]
     caps = C.captions(conn, store, ws, pid)
-    out.append("</table><h3>Captions</h3><pre style='max-height:180px;overflow:auto;background:#f6f6f6;padding:6px'>"
-               f"{e(caps or 'No captions on this render')}</pre>")
-    return "".join(out)
+    grid = (U.card(findings_html, title="Findings", ic="search", flush=True, actions=U.button("Run checks", size="sm", ic="refresh-cw", act=f"{api}/run", done="Checks ran"))
+            + U.grid(U.card(comments_html, title="Comments", ic="file-text", flush=True, actions=comment_btn),
+                     U.card(U.table(["When", "Kind", "Beat", "Length"], audio_rows, dense=True, empty_state=U.empty("No audio",
+                            "No narration or clip sound in the plan.", compact=True)), title="Audio", level=3, ic="mic", flush=True), cols=2)
+            + U.card(U.table(["Raised on", "Target", "Where", "Problem", "Change", "Status", "Fixed in"], rp_rows,
+                             empty_state=U.empty("No repairs", "Repairs requested on any version of this video appear here.", compact=True)),
+                     title="Repairs (this video)", ic="refresh-cw", flush=True, actions=repair_btn)
+            + U.grid(U.card(U.table(["Render", "Made", "Status", "Segments rendered / reused"], v_rows), title="Render versions", ic="history", flush=True),
+                     U.card(rights_html, title="Rights", ic="shield-check", flush=not r_rows), cols=2)
+            + U.card(U.table(["Category", "Assessment", "Platform setting", "Decision", "Basis"], d_rows,
+                             empty_state=U.empty("Not assessed", "Run the checks to assess what YouTube's realistic-content disclosure needs.", compact=True)),
+                     title="Disclosure", ic="info", flush=True)
+            + U.card(f"<pre>{e(caps or 'No captions on this render')}</pre>", title="Captions", ic="captions"))
+    return f'<div class="stack">{grid}</div>'

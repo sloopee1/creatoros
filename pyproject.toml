@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 include = ["creatoros*"]
 
 [tool.setuptools.package-data]
-creatoros = ["db/migrations/*.sql", "production/pipelines/*.json"]
+creatoros = ["db/migrations/*.sql", "production/pipelines/*.json", "ui/static/*", "ui/static/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -274,39 +274,60 @@ def mount(app, *, store, person, same_site_post, need, worker_session):
         conn, _ = p
         rows = conn.execute("select p.id, p.title, p.status, p.readiness, p.created_at, d.name, d.version from production p"
                             " join pipeline_definition d on d.id = p.pipeline_id order by p.created_at desc limit 100").fetchall()
-        body = "".join(f"<tr><td><a href='/review/{r['id']}'>{html.escape(r['title'])}</a></td><td>{r['name']} v{r['version']}</td>"
-                       f"<td>{r['status']}</td><td>{r['readiness']}</td></tr>" for r in rows)
-        return HTMLResponse(PAGE.format(title="Productions", body=f"<h1>Productions</h1><table><tr><th>Video</th><th>Pipeline</th>"
-                                                                   f"<th>Status</th><th>Readiness</th></tr>{body}</table>"))
+        from ..ui.web import render
+        return render(conn, str(_["user_id"]), title="Productions", body=render_productions(conn, rows), active="productions")
 
     @app.get("/review/{pid}", response_class=HTMLResponse)
     def review(pid: str, p=Depends(person, scope="function")):
         conn, me = p
         pr = _prod(conn, pid)
-        return HTMLResponse(render_review(conn, store, me["workspace_id"], pr))
+        from ..ui.web import render
+        return render(conn, str(me["user_id"]), title="Review: " + pr["title"], body=render_review(conn, store, me["workspace_id"], pr),
+                      active="productions", crumbs=[(pr["title"], "")])
 
 
-PAGE = """<!doctype html><meta charset=utf-8><title>{title}</title>
-<style>body{{font:14px system-ui;margin:20px;max-width:1280px}}table{{border-collapse:collapse;margin:6px 0 18px;width:100%}}
-td,th{{border:1px solid #ccc;padding:3px 6px;text-align:left;vertical-align:top}}.fail{{color:#a40;font-weight:600}}
-.pass{{color:#286}}.muted{{color:#777}}tr.seg:hover{{background:#f4f1ea;cursor:pointer}}tr.cur{{background:#fff2cc}}
-.grid{{display:grid;grid-template-columns:640px 1fr;gap:18px}}video{{width:640px;background:#000}}
-.bar{{position:relative;height:26px;background:#eee;margin:6px 0}}.bar div{{position:absolute;top:0;height:26px;
-border-right:1px solid #fff;font-size:10px;overflow:hidden;color:#fff}}</style>
-<script>
-function seek(t){{const v=document.querySelector('video');v.currentTime=t;v.play()}}
-async function note(kind){{const f=document.getElementById('nf');const v=document.querySelector('video');
-const b={{kind:kind,body:f.body.value,beat_id:f.beat.value||null,segment_id:f.seg.value||null,at_seconds:v?v.currentTime:null}};
-const r=await fetch(location.pathname.replace('/review/','/api/v1/productions/')+'/notes',{{method:'POST',headers:{{
-'X-Requested-With':'CreatorOS','Content-Type':'application/json'}},body:JSON.stringify(b)}});
-alert(r.ok?'Saved':'Refused: '+r.status);if(r.ok)location.reload()}}
-</script>{body}"""
+COLOURS = {"footage": "#3d7a5a", "bite": "#1f7fa6", "title_card": "#444", "text_on_screen": "#666", "generated_image": "#358",
+           "still_image": "#538", "stock_image": "#835", "chart": "#8a5a00"}
 
-COLOURS = {"footage": "#486", "bite": "#1f7fa6", "title_card": "#444", "text_on_screen": "#666", "generated_image": "#358",
-           "still_image": "#538", "stock_image": "#835", "chart": "#a70"}
+
+def render_productions(conn, rows) -> str:
+    from ..ui import components as U
+    from ..ui.icons import icon
+    counts = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    runs = conn.execute("select production_id, count(*) filter (where status in ('done', 'reused')) as done, count(*) as total,"
+                        " coalesce(sum(wall_ms), 0) as wall, count(*) filter (where status = 'reused') as reused from step_run group by"
+                        " production_id").fetchall()
+    st = {r["production_id"]: r for r in runs}
+    cost = {r["run_ref"]: r["s"] for r in conn.execute("select run_ref, sum(amount_micros) as s from cost_entry group by run_ref")}
+    body = []
+    for r in rows:
+        x = st.get(r["id"])
+        prog = U.raw(f'{U.progress(float(x["done"]) / float(x["total"]) if x["total"] else 0, tone="ok" if r["status"] == "done" else "bad" if r["status"] in ("failed", "blocked") else "")}'
+                     f'<div class="meta num">{x["done"]}/{x["total"]} steps · {x["reused"]} reused</div>') if x else U.raw('<span class="meta">no steps yet</span>')
+        body.append([U.raw(f'<a href="/review/{r["id"]}"><b>{html.escape(r["title"])}</b></a>'), f"{r['name']} v{r['version']}", U.status(r["status"]),
+                     U.raw(f'<div style="min-width:140px">{prog}</div>'), U.status(r["readiness"]),
+                     U.raw(f'<span class="num">{(float(x["wall"] or 0) / 1000 if x else 0):,.1f} s</span>'),
+                     U.raw(f'<span class="num">US${float(cost.get(str(r["id"]), 0) or 0) / 1e6:,.2f}</span>'), U.time_rel(r["created_at"])])
+    cls = ["row-bad" if r["status"] in ("failed", "blocked") else "" for r in rows]
+    summary = " ".join(U.badge(f"{k} {n}", None) for k, n in sorted(counts.items()))
+    return (U.header("Productions", lede="Every render the universal engine has made or is making: its pipeline version, progress through"
+                                         " its steps (reused steps come from the segment cache), checks, work time and cost.",
+                     badges=" " + summary) +
+            U.card(U.table(["Video", "Pipeline", "Status", "Steps", "Readiness", "Work time", "Cost", "Started"], body, row_cls=cls,
+                           filter_placeholder="Filter productions",
+                           empty_state=U.empty("No productions yet", "Productions start from an approved idea or a pipeline in the editor.",
+                                               ic="clapperboard", actions=U.button("Open pipelines", href="/pipelines", size="sm"))), flush=True))
 
 
 def render_review(conn, store, ws, pr) -> str:
+    """The review player: the video and its timeline, readiness with blocking problems apart from warnings, the person's
+    decision, and every check, finding, note, repair, version, rights record, disclosure and caption behind it."""
+    from ..review import readiness as RD
+    from ..review.web import sections
+    from ..ui import components as U
+    from ..ui.icons import icon
     e = html.escape
     pid = str(pr["id"])
     plan_row = conn.execute("select sha256 from artefact where production_id = %s and node_id = 'timeline' and slot = 'plan'"
@@ -324,62 +345,131 @@ def render_review(conn, store, ws, pr) -> str:
             for loc in c["location"] or []:
                 if isinstance(loc, dict) and loc.get("segment"):
                     flagged.setdefault(loc["segment"], []).append(c["check_id"])
-    out = [f"<h1>{e(pr['title'])}</h1>",
-           f"<p>Pipeline <b>{e(pdef['name'])} v{pdef['version']}</b> · status <b>{e(pr['status'])}</b> · readiness "
-           f"<b class={'pass' if pr['readiness'] == 'production_ready' else 'fail'}>{e(pr['readiness'].replace('_', ' '))}</b>"
-           f" · render version: production {pid[:8]}{' (revision of ' + str(pr['parent_id'])[:8] + ')' if pr['parent_id'] else ''}"
-           f" · <a href='/api/v1/productions/{pid}/timeline.otio'>timeline (OpenTimelineIO)</a>"
-           " · publishing is switched off</p>"]
-    if pr["readiness_reasons"]:
-        out.append("<ul>" + "".join(f"<li class=fail>{e(r)}</li>" for r in pr["readiness_reasons"]) + "</ul>")
+    rd = RD.compute(conn, pid, store, ws) if pr["status"] == "done" else None
+    readiness_word = pr["readiness"].replace("_", " ")
+    # -- header and decision
+    api = f"/api/v1/review/{pid}"
+    note_form = lambda t, lab, need=False: {"title": t, "body": "Your note is kept with the decision in the audit log.",  # noqa: E731
+                                           "fields": [{"name": "note", "label": lab, "type": "textarea", "required": need, "min": 3 if need else 0}]}
+    can_approve = rd is not None and rd["state"] == "ready_for_approval"
+    decision = (U.button("Approve", ic="circle-check", kind="primary", act=f"{api}/decision", body={"decision": "approve"},
+                         form=note_form("Approve this video?", "Note (optional)"), done="Approved",
+                         disabled=not can_approve, title=None if can_approve else "Approval opens when readiness says ready for approval")
+                + U.menu(icon("chevron-down", 15), [
+                    U.raw(U.button("Request changes", kind="ghost", act=f"{api}/decision", body={"decision": "request_changes"},
+                                   form=note_form("Request changes", "What needs to change?", True), done="Changes requested",
+                                   attrs=' role="menuitem"')),
+                    U.raw(U.button("Defer", kind="ghost", act=f"{api}/decision", body={"decision": "defer"},
+                                   form=note_form("Defer the decision", "Why defer?", True), done="Deferred", attrs=' role="menuitem"')),
+                    None,
+                    U.raw(U.button("Reject", kind="ghost danger-ghost", act=f"{api}/decision", body={"decision": "reject"},
+                                   form={**note_form("Reject this video?", "Why is it rejected?", True), "danger": True,
+                                         "confirmLabel": "Reject"}, done="Rejected", attrs=' role="menuitem"'))],
+                    kind="", size="", title="More decisions"))
+    actions = (U.button("Run checks", ic="refresh-cw", act=f"{api}/run", done="Review checks ran",
+                        title="Run the analysers, similarity, disclosure and readiness again") +
+               U.button("Timeline", ic="external-link", href=f"/api/v1/productions/{pid}/timeline.otio",
+                        title="Download the timeline (OpenTimelineIO)") + decision)
+    badges = " " + U.status(pr["status"]) + (" " + U.status(rd["state"]) if rd else "")
+    out = [U.header(pr["title"], eyebrow=f"Review · {pdef['name']} v{pdef['version']}", badges=badges, actions=actions,
+                    lede=U.raw(f'Render <code>{pid[:8]}</code>' + (f' · revision of <a href="/review/{pr["parent_id"]}"><code>{str(pr["parent_id"])[:8]}</code></a>'
+                                                                    if pr["parent_id"] else "") +
+                               f' · production readiness: <b>{e(readiness_word)}</b> · <a href="/api/v1/productions/{pid}/timeline.otio">'
+                               'timeline (OpenTimelineIO)</a> · <span title="Publishing is locked workspace-wide">publishing is switched off</span>'))]
     if pr["status_reason"]:
-        out.append(f"<p class=fail>{e(pr['status_reason'])}</p>")
+        out.append(U.callout(f"The render is {pr['status']}", pr["status_reason"], tone="bad" if pr["status"] in ("failed", "blocked") else "warn"))
+    # -- readiness summary
+    if rd:
+        groups = [("Blocking", rd["blocked_by"], "bad", "octagon-alert"), ("Needs changes", rd["changes"], "warn", "triangle-alert"),
+                  ("Waiting for a person", rd["pending"], "info", "clock")]
+        lists = "".join(f'<div style="margin-top:10px"><div class="sev {"critical" if t == "bad" else "major" if t == "warn" else "note"}">'
+                        f'{icon(ic, 13)}{e(lab)} · {len(items)}</div><ul class="small" style="margin:6px 0 0;padding-left:18px">'
+                        + "".join(f"<li>{e(x)}</li>" for x in items[:12]) + (f"<li class=faint>and {len(items) - 12} more</li>" if len(items) > 12 else "")
+                        + "</ul></div>" for lab, items, t, ic in groups if items)
+        ready_card = U.card(f'<div class="row" style="justify-content:space-between"><span>Readiness: <b>{e(rd["state"].replace("_", " "))}</b></span>'
+                            f'{U.status(rd["state"])}</div>' + (lists or '<p class="small" style="margin-top:10px">Nothing blocks or waits.'
+                                                                   ' A person may approve.</p>')
+                            + '<p class="meta" style="margin-top:12px">Only a person approves. Every decision is checked by the policy engine'
+                              ' and written to the audit log.</p>',
+                            title="Readiness", ic="badge-check", cls="attn" if rd["blocked_by"] else ("warn" if rd["changes"] else ""))
+    else:
+        ready_card = U.card(U.empty("No readiness yet", "Readiness is worked out once the render finishes.", ic="clock", compact=True),
+                            title="Readiness", ic="badge-check")
+    # -- player, timeline, notes
     if plan:
         D = plan["duration"] or 1
-        bar = "".join(f"<div title='{e(s['id'] + ' ' + s['beat'] + ' ' + s['treatment'])}' onclick='seek({s['t0']})' style='left:{100 * s['t0'] / D:.3f}%;"
-                      f"width:{100 * (s['t1'] - s['t0']) / D:.3f}%;background:{'#c00' if s['id'] in flagged else COLOURS.get(s['treatment'], '#777')}'>{s['id']}</div>"
-                      for s in plan["segments"])
-        out.append(f"<div class=grid><div><video controls preload=metadata src='/api/v1/productions/{pid}/video'></video>"
-                   f"<div class=bar>{bar}</div><p class=muted>Segments in time order; red = a check failed there. Click to jump.</p>"
-                   "<form id=nf onsubmit='return false'><p><textarea name=body rows=3 cols=70 placeholder='Note or repair request'></textarea><br>"
-                   "Beat <input name=beat size=5> Segment <input name=seg size=5> "
-                   "<button onclick=\"note('note')\">Add note</button> <button onclick=\"note('repair_request')\">Request repair</button>"
-                   " <span class=muted>(time is taken from the player)</span></p></form></div><div>")
-        out.append("<h3>Beats</h3><table><tr><th>Beat</th><th>When</th><th>Treatment</th><th>Words</th><th>Sources</th></tr>")
-        for b in plan["beats"]:
-            out.append(f"<tr class=seg onclick='seek({b['t0']})'><td>{b['id']}</td><td>{b['t0']:.1f}–{b['t1']:.1f}</td>"
-                       f"<td>{e(b['treatment'])}</td><td>{e(b['text'][:160])}</td><td>{e(', '.join(b.get('sources', [])))}</td></tr>")
-        out.append("</table></div></div><h3>Segments</h3><table><tr><th>Segment</th><th>Beat</th><th>When</th><th>Frames</th>"
-                   "<th>Treatment</th><th>Asset</th><th>Rights</th><th>Render</th><th>Checks</th></tr>")
-        for s in plan["segments"]:
-            src = s["media"].get("src") or s["media"].get("image")
-            a = by_sha.get(src) if src else None
-            if a is None and src:
-                a = conn.execute("select * from asset where sha256 = %s order by created_at desc limit 1", (src,)).fetchone()
-            rights = ("own work (no external asset)" if not src else
-                      f"{a['rights_basis']}, {a['verification']}" + (f" — {', '.join(w for _, w in engine.rights_problems(a))}"
-                                                                     if engine.rights_problems(a) else "") if a else "NOT REGISTERED")
-            r = runs.get(s["id"], {})
-            out.append(f"<tr class=seg onclick='seek({s['t0']})'><td>{s['id']}</td><td>{s['beat']}</td><td>{s['t0']:.2f}–{s['t1']:.2f}</td>"
-                       f"<td>{s['frames']}</td><td>{e(s['treatment'])} {e(s['params'].get('motion', ''))}</td>"
-                       f"<td>{e(a['title'] if a else '—')}{(' @' + str(s['params'].get('in'))) if 'in' in s['params'] else ''}</td>"
-                       f"<td class={'fail' if src and (not a or engine.rights_problems(a)) else 'pass'}>{e(rights)}</td>"
-                       f"<td>{e(r.get('status', '?'))}{(' ' + str(r['wall_ms']) + ' ms') if r.get('wall_ms') else ''}</td>"
-                       f"<td class={'fail' if s['id'] in flagged else 'pass'}>{e(', '.join(flagged.get(s['id'], [])) or 'ok')}</td></tr>")
-        out.append("</table>")
-    out.append("<h3>Checks</h3><table><tr><th>Check</th><th>Source</th><th>Result</th><th>Severity</th><th>Where</th><th>Evidence</th><th>Repair</th></tr>")
-    for c in checks:
-        out.append(f"<tr><td>{e(c['check_id'])}</td><td>{c['source']}</td><td class={c['result']}>{c['result']}</td><td>{c['severity']}</td>"
-                   f"<td>{e(json.dumps(c['location'])[:160])}</td><td class=muted>{e(json.dumps(c['evidence'])[:260])}</td><td>{e(c['repair'])}</td></tr>")
-    out.append("</table><h3>Review notes</h3><table><tr><th>Kind</th><th>Beat</th><th>Segment</th><th>At</th><th>Note</th><th>Status</th></tr>")
-    for n in notes:
-        out.append(f"<tr><td>{n['kind']}</td><td>{e(n['beat_id'] or '')}</td><td>{e(n['segment_id'] or '')}</td>"
-                   f"<td>{float(n['at_seconds']):.1f}</td><td>{e(n['body'])}</td><td>{n['status']}</td></tr>" if n['at_seconds'] is not None else
-                   f"<tr><td>{n['kind']}</td><td>{e(n['beat_id'] or '')}</td><td>{e(n['segment_id'] or '')}</td><td></td><td>{e(n['body'])}</td><td>{n['status']}</td></tr>")
-    out.append("</table>")
-    from ..review.web import sections               # Phase 5: readiness, findings, frames, repairs, versions, rights
-    out.append(sections(conn, store, ws, pr))
-    return PAGE.format(title="Review: " + e(pr["title"]), body="".join(out))
+        tl = "".join(f'<a href="#" onclick="seek({s["t0"]});return false" data-tip-h="<b>{e(s["id"])}</b> · {e(s["beat"])}<br>{e(s["treatment"])}'
+                     f' · {s["t0"]:.1f}-{s["t1"]:.1f} s{"<br>failed: " + e(", ".join(flagged[s["id"]])) if s["id"] in flagged else ""}"'
+                     f' class="{"flag" if s["id"] in flagged else ""}" style="left:{100 * s["t0"] / D:.3f}%;width:{100 * (s["t1"] - s["t0"]) / D:.3f}%;'
+                     f'background:{COLOURS.get(s["treatment"], "#5d6676")}" aria-label="Jump to {e(s["id"])} at {s["t0"]:.1f} seconds">{e(s["id"])}</a>'
+                     for s in plan["segments"])
+        used = sorted({s["treatment"] for s in plan["segments"]})
+        legend = "".join(f'<span><i style="background:{COLOURS.get(t, "#5d6676")}"></i>{e(t.replace("_", " "))}</span>' for t in used) + \
+            '<span><i style="background:var(--surface);box-shadow:inset 0 -3px 0 var(--bad-solid)"></i>a check failed here</span>'
+        player = (f'<div class="video-frame"><video controls preload="metadata" src="/api/v1/productions/{pid}/video"></video></div>'
+                  f'<div style="margin-top:10px" class="tline">{tl}</div><div class="legend">{legend}</div>')
+    else:
+        player = U.empty("Not rendered yet", "The player and timeline appear when the render finishes.", ic="film")
+    note_box = (f'<form id="nf" onsubmit="return false" class="card" style="padding:12px;margin-top:12px">'
+                f'<label class="label" for="nf-body">Note or repair request</label>'
+                f'<textarea class="input" id="nf-body" name="body" rows="2" placeholder="What did you notice? The time is taken from the player."></textarea>'
+                f'<div class="row" style="margin-top:8px"><label class="small">Beat <input class="input sm" name="beat" style="width:72px"></label>'
+                f'<label class="small">Segment <input class="input sm" name="seg" style="width:72px"></label><span class="grow"></span>'
+                f'<button type="button" class="btn sm" onclick="note(\'note\', this)">Add note</button>'
+                f'<button type="button" class="btn sm primary" onclick="note(\'repair_request\', this)">Request repair</button></div></form>')
+    beats_tbl = U.table(["Beat", "When", "Treatment", "Words", "Sources"], [
+        [U.raw(f'<a href="#" onclick="seek({b["t0"]});return false"><code>{e(b["id"])}</code></a>'), U.raw(f'<span class="num">{b["t0"]:.1f}-{b["t1"]:.1f}</span>'),
+         b["treatment"].replace("_", " "), b["text"][:160], ", ".join(b.get("sources", [])) or "—"] for b in (plan or {}).get("beats", [])],
+        dense=True, empty_state=U.empty("No beats", "Beats appear once the timeline is planned.", compact=True))
+    out.append(f'<div class="grid g-main"><div>{player}{note_box}</div><div class="stack">{ready_card}</div></div>'
+               f'<div class="section">{U.card(beats_tbl, title="Beats", ic="list-todo", flush=True)}</div>')
+    # -- detail tabs
+    seg_rows, seg_cls = [], []
+    for s in (plan or {}).get("segments", []):
+        src = s["media"].get("src") or s["media"].get("image")
+        a = by_sha.get(src) if src else None
+        if a is None and src:
+            a = conn.execute("select * from asset where sha256 = %s order by created_at desc limit 1", (src,)).fetchone()
+        probs = engine.rights_problems(a) if a else []
+        rights = ("own work (no external asset)" if not src else
+                  (f"{a['rights_basis']}, {a['verification']}" + (f" — {', '.join(w for _, w in probs)}" if probs else "")) if a else "NOT REGISTERED")
+        r = runs.get(s["id"], {})
+        seg_rows.append([U.raw(f'<a href="#" onclick="seek({s["t0"]});return false"><code>{e(s["id"])}</code></a>'), s["beat"],
+                         U.raw(f'<span class="num">{s["t0"]:.2f}-{s["t1"]:.2f}</span>'), U.num(s["frames"]),
+                         f"{s['treatment']} {s['params'].get('motion', '')}".strip(),
+                         (a["title"] if a else "—") + ((" @" + str(s["params"].get("in"))) if "in" in s["params"] else ""),
+                         U.badge(rights, "bad" if src and (not a or probs) else "ok", ic="shield-check"),
+                         U.raw(f'{U.status(r.get("status", "unknown"))} <span class="meta num">{str(r["wall_ms"]) + " ms" if r.get("wall_ms") else ""}</span>'),
+                         U.badge(", ".join(flagged[s["id"]]), "bad") if s["id"] in flagged else U.badge("ok", "ok")])
+        seg_cls.append("row-bad" if s["id"] in flagged else "")
+    seg_html = U.table(["Segment", "Beat", "When", "Frames", "Treatment", "Asset", "Rights", "Render", "Checks"], seg_rows, row_cls=seg_cls,
+                       dense=True, empty_state=U.empty("No segments", "Segments appear when the timeline is planned.", compact=True))
+    chk_rows = [[U.raw(f"<b>{e(c['check_id'])}</b>"), c["source"], U.status(c["result"]), U.sev(c["severity"]),
+                 U.raw(f'<span class="meta">{e(json.dumps(c["location"])[:120])}</span>'), U.raw(f'<span class="meta">{e(json.dumps(c["evidence"])[:200])}</span>'),
+                 c["repair"] or "—"] for c in checks]
+    chk_cls = ["row-bad" if c["result"] == "fail" and c["severity"] == "critical" else "row-warn" if c["result"] == "fail" else "" for c in checks]
+    chk_html = U.table(["Check", "Source", "Result", "Severity", "Where", "Evidence", "Repair"], chk_rows, row_cls=chk_cls,
+                       empty_state=U.empty("No checks yet", "The render's quality checks appear when it finishes.", compact=True))
+    note_rows = [[U.status(n["kind"]), n["beat_id"] or "—", n["segment_id"] or "—",
+                  U.raw(f'<span class="num">{float(n["at_seconds"]):.1f} s</span>') if n["at_seconds"] is not None else "—", n["body"], U.status(n["status"])]
+                 for n in notes]
+    notes_html = U.table(["Kind", "Beat", "Segment", "At", "Note", "Status"], note_rows,
+                         empty_state=U.empty("No notes", "Notes and repair requests you add from the player appear here.", ic="file-text", compact=True))
+    fails = sum(1 for c in checks if c["result"] == "fail")
+    out.append(U.section("Details", U.tabs([
+        ("review", "Review", sections(conn, store, ws, pr), None),
+        ("segments", "Segments", U.card(seg_html, flush=True), len(seg_rows)),
+        ("checks", "Checks", U.card(chk_html, flush=True), f"{fails} failed" if fails else len(checks)),
+        ("notes", "Notes", U.card(notes_html, flush=True), len(notes)),
+    ], id="review")))
+    js = """<script>
+function seek(t){const v=document.querySelector('video');if(!v)return;v.currentTime=t;v.play()}
+async function note(kind,btn){const f=document.getElementById('nf');const v=document.querySelector('video');
+if(!f.body.value.trim()){CreatorOS.toast('bad','Write the note first');f.body.focus();return}
+const b={kind:kind,body:f.body.value,beat_id:f.beat.value||null,segment_id:f.seg.value||null,at_seconds:v?v.currentTime:null};
+CreatorOS.run(btn,location.pathname.replace('/review/','/api/v1/productions/')+'/notes',b,{done:kind==='note'?'Note added':'Repair requested'})}
+</script>"""
+    return "".join(out) + js
 
 
 __all__ = ["mount", "render_review", "Jsonb", "db"]

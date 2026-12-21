@@ -170,12 +170,15 @@ def mount(app, *, store, person, same_site_post):
     def index(p=Depends(person, scope="function")):
         conn, actor = who(p)
         ED.seed_templates(conn)
-        return HTMLResponse(render_index(conn))
+        from ..ui.web import render
+        return render(conn, actor[1], title="Pipelines", body=render_index(conn), active="pipelines")
 
     @app.get("/pipelines/{name}/edit", response_class=HTMLResponse)
     def page(name: str, production: str | None = None, version: int | None = None, p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return HTMLResponse(render_editor(conn, name, production=production, version=version))
+        from ..ui.web import render
+        return render(conn, actor[1], title=f"Pipeline {name}", body=render_editor(conn, name, production=production, version=version),
+                      active="pipelines", crumbs=[(name, "")])
 
 
 # -- data for the page -------------------------------------------------------------------------------
@@ -243,7 +246,7 @@ def e(x):
     return html.escape(str(x if x is not None else ""))
 
 
-COLOURS = {"done": "#d8f0de", "running": "#fff2cc", "error": "#f6d3cf", None: "#ffffff"}
+COLOURS = {"done": "#d8f0de", "running": "#e3eefc", "error": "#fbe1e1", None: "#ffffff"}
 
 
 def svg_graph(body, rep, status=None) -> str:
@@ -254,9 +257,9 @@ def svg_graph(body, rep, status=None) -> str:
     ncols = max([c for c, _ in pos.values()] or [0]) + 1
     nrows = max([r for _, r in pos.values()] or [0]) + 1
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{ncols * gx + 20}" height="{nrows * gy + 30}" '
-           'style="background:#fbfaf7;border:1px solid #ddd">',
+           'class="pipe-graph" role="group" aria-label="Pipeline graph: steps and their connections">',
            '<defs><marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
-           '<path d="M0,0L10,5L0,10z" fill="#777"/></marker></defs>']
+           '<path d="M0,0L10,5L0,10z" fill="#8a93a3"/></marker></defs>']
 
     def xy(k):
         c, r = pos[k]
@@ -273,56 +276,61 @@ def svg_graph(body, rep, status=None) -> str:
                 x2, y2 = xy(n["id"])
                 x1, y1, y2 = x1 + W, y1 + H / 2, y2 + H / 2
                 mx = (x1 + x2) / 2
-                out.append(f'<path d="M{x1},{y1} C{mx},{y1} {mx},{y2} {x2},{y2}" fill="none" stroke="#999" '
-                           f'stroke-width="1.3" marker-end="url(#ar)"><title>{e(ref)} -> {e(n["id"])}.{e(slot)}</title></path>')
+                out.append(f'<path d="M{x1},{y1} C{mx},{y1} {mx},{y2} {x2},{y2}" fill="none" stroke="#b4bbc7" '
+                           f'stroke-width="1.5" marker-end="url(#ar)"><title>{e(ref)} -> {e(n["id"])}.{e(slot)}</title></path>')
     for k in body.get("inputs", {}):
         x, y = xy(f"input.{k}")
-        out.append(f'<rect x="{x}" y="{y}" width="{W}" height="{H}" rx="27" fill="#eef3fb" stroke="#7a9cc6"/>'
-                   f'<text x="{x + 12}" y="{y + 22}" font-size="13" font-weight="600">input: {e(k)}</text>'
-                   f'<text x="{x + 12}" y="{y + 40}" font-size="11" fill="#555">{e(body["inputs"][k])}</text>')
+        out.append(f'<rect x="{x}" y="{y}" width="{W}" height="{H}" rx="27" fill="#eef4fd" stroke="#257de0"/>'
+                   f'<text x="{x + 14}" y="{y + 22}" font-size="12.5" font-weight="600" fill="#11151c">input: {e(k)}</text>'
+                   f'<text x="{x + 14}" y="{y + 40}" font-size="11" fill="#5b6472" font-family="JetBrains Mono, monospace">{e(body["inputs"][k])}</text>')
     for n in body.get("nodes", []):
         if n["id"] not in pos:
             continue
         x, y = xy(n["id"])
         st = (status or {}).get(n["id"], {}).get("state")
-        stroke = "#c0392b" if n["id"] in bad else ("#d68910" if n["id"] in warned else "#555")
-        sw = 3 if n["id"] in bad or n["id"] in warned else 1.2
+        stroke = "#d83a3b" if n["id"] in bad else ("#c98a00" if n["id"] in warned else "#9aa2af")
+        sw = 2.5 if n["id"] in bad or n["id"] in warned else 1.2
         dash = ' stroke-dasharray="5,3"' if n.get("when") else ""
         spec = STEPS.get(n.get("step", ""))
         sub = (spec.name if spec else "NOT REGISTERED") + (" · each" if n.get("foreach") else "")
-        out.append(f'<g class="node" data-node="{e(n["id"])}" onclick="pick(\'{e(n["id"])}\')" style="cursor:pointer">'
-                   f'<rect x="{x}" y="{y}" width="{W}" height="{H}" rx="6" fill="{COLOURS.get(st, "#fff")}" stroke="{stroke}"'
-                   f' stroke-width="{sw}"{dash}/><text x="{x + 10}" y="{y + 21}" font-size="13" font-weight="600">{e(n["id"])}</text>'
-                   f'<text x="{x + 10}" y="{y + 39}" font-size="10.5" fill="#555">{e(sub if len(sub) <= 28 else sub[:27] + "…")}'
+        out.append(f'<g class="node" data-node="{e(n["id"])}" onclick="pick(\'{e(n["id"])}\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){{event.preventDefault();pick(\'{e(n["id"])}\')}}" tabindex="0" role="button">'
+                   f'<rect x="{x}" y="{y}" width="{W}" height="{H}" rx="8" fill="{COLOURS.get(st, "#fff")}" stroke="{stroke}"'
+                   f' stroke-width="{sw}"{dash}/><text x="{x + 12}" y="{y + 22}" font-size="12.5" font-weight="600" fill="#11151c" font-family="JetBrains Mono, monospace">{e(n["id"])}</text>'
+                   f'<text x="{x + 12}" y="{y + 40}" font-size="11" fill="#5b6472">{e(sub if len(sub) <= 28 else sub[:27] + "…")}'
                    f'<title>{e(sub)}</title></text></g>')
     out.append("</svg>")
     return "".join(out)
 
 
 def render_index(conn) -> str:
-    from .web import PAGE
-    s = summary(conn)
-    rows = "".join(f'<tr><td><a href="/pipelines/{e(x["name"])}/edit">{e(x["name"])}</a></td><td>{e(x["active"] or "—")}</td>'
-                   f'<td>{x["versions"]}</td><td>{"yes" if x["draft"] else ""}</td>'
-                   f'<td class=muted>{e(", ".join(f"v{k}: {v}" for k, v in x["states"].items()))}</td></tr>' for x in s["pipelines"])
-    tp = "".join(f'<tr><td>{e(t["title"])}</td><td class=muted>{e(t["description"])}</td><td>{e(", ".join(t["treatments"]))}</td>'
-                 f'<td><button onclick="fromTpl(\'{e(t["id"])}\')">Use</button></td></tr>' for t in ED.templates(conn))
-    js = """<script>
-async function api(path, body){const r=await fetch(path,{method:'POST',headers:{'X-Requested-With':'CreatorOS',
-'Content-Type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json();if(!r.ok){alert(j.detail||r.status);
-throw j}return j}
-async function fromTpl(t){const n=prompt('Name for the new pipeline (lower case, digits, _)');if(!n)return;
-await api('/api/v1/pipelines/from-template',{template:t,name:n});location='/pipelines/'+n+'/edit'}
-</script>"""
-    body = (f"<h1>Pipelines</h1><table><tr><th>Pipeline</th><th>Active version</th><th>Versions</th><th>Draft</th><th>States</th>"
-            f"</tr>{rows}</table><h2>Templates</h2><p class=muted>A template is an editable pipeline definition. Using one makes"
-            f" a draft you can change, validate and save as a new pipeline.</p><table><tr><th>Template</th><th>What it makes</th>"
-            f"<th>Treatments</th><th></th></tr>{tp}</table>{js}")
-    return PAGE.format(title="Pipelines", body=body)
+    """Pipelines and the templates a new one can start from. Returns a page body for the shell."""
+    from ..ui import components as U
+    sm = summary(conn)
+    rows = [[U.raw(f'<a href="/pipelines/{e(x["name"])}/edit"><b>{e(x["name"])}</b></a>'), U.raw(f'<span class="num">{e(x["active"] or "—")}</span>'),
+             U.raw(f'<span class="num">{x["versions"]}</span>'), U.badge("draft open", "info") if x["draft"] else "—",
+             U.raw(" ".join(U.badge(f"v{k} {v}", U.tone_of(v)) for k, v in x["states"].items()))] for x in sm["pipelines"]]
+    pipes = U.card(U.table(["Pipeline", "Active version", "Versions", "Draft", "Versions by state"], rows,
+                           empty_state=U.empty("No pipelines yet", "Start one from a template below.", ic="workflow", compact=True)),
+                   title="Pipelines", ic="workflow", flush=True)
+    tpl = []
+    for t in ED.templates(conn):
+        tpl.append(U.card(f'<p class="muted small">{e(t["description"])}</p><div class="row wrap" style="gap:6px">'
+                          + "".join(U.badge(x.replace("_", " "), "idle") for x in t["treatments"]) + "</div>",
+                          title=t["title"], ic="layers", foot=U.button("Use this template", size="sm", ic="plus", act="/api/v1/pipelines/from-template",
+                                                                       body={"template": t["id"]}, go="/pipelines/{name}/edit",
+                                                                       form={"title": f"New pipeline from {t['title']}", "body": "This makes a draft"
+                                                                             " you can change, validate and save. Nothing runs until you save it.",
+                                                                             "fields": [{"name": "name", "label": "Name", "help": "Lower case, digits and _",
+                                                                                         "placeholder": "my_pipeline", "min": 2}]}, done="Draft created")))
+    templates = U.section("Templates", U.grid(*tpl, cols=3) if tpl else U.empty("No templates", ic="layers"),
+                          sub="A template is an editable pipeline definition. Using one makes a draft you can change, validate and save as a new pipeline.")
+    return U.header("Pipelines", lede="The steps a production runs, as a versioned graph. Every change is validated before it can be saved, and"
+                                      " a version only runs after a person makes it active.") + pipes + templates
 
 
 def render_editor(conn, name, *, production=None, version=None) -> str:
-    from .web import PAGE
+    """The pipeline editor. Returns a page body for the shell; every edit goes through the editor API and is validated there."""
+    from ..ui import components as U
     d = conn.execute("select * from pipeline_draft where name = %s", (name,)).fetchone()
     if version is not None or d is None:
         v = version or ED.runnable_version(conn, name)
@@ -341,81 +349,89 @@ def render_editor(conn, name, *, production=None, version=None) -> str:
         st = (status or {}).get(n["id"])
         issues = [x for x in rep["errors"] + rep["warnings"] if x.get("node") == n["id"]]
         cfg = spec.config if spec else {}
+        nid = e(n["id"])
+        acts = ("" if not editable else '<div class="row wrap" style="gap:6px;margin-top:12px">'
+                + U.button("Change a setting", size="sm", onclick=f"conf('{nid}')") + U.button("Connect an input", size="sm", onclick=f"conn_('{nid}')")
+                + U.button("Condition", size="sm", onclick=f"cond('{nid}')") + U.button("Move", size="sm", onclick=f"move('{nid}')")
+                + U.button("Remove step", size="sm", kind="danger-ghost", onclick=f"rm('{nid}')") + "</div>")
         details.append(
-            f'<div class="det" id="det-{e(n["id"])}" style="display:none"><h3>{e(n["id"])} — {e(spec.name if spec else n.get("step"))}</h3>'
-            f'<p class=muted>{e(spec.description if spec else "This step is not registered and cannot run.")}</p>'
-            f'<table><tr><th>Input</th><th>Type</th><th>Connected to</th></tr>' +
-            "".join(f'<tr><td>{e(k)}</td><td>{e(t)}</td><td>{e(n.get("in", {}).get(k, "—"))}</td></tr>' for k, t in (spec.inputs if spec else {}).items()) +
-            '</table><table><tr><th>Output</th><th>Type</th></tr>' +
-            "".join(f'<tr><td>{e(k)}</td><td>{e(t)}</td></tr>' for k, t in (spec.outputs if spec else {}).items()) +
-            '</table><table><tr><th>Setting</th><th>Value</th><th>Default</th><th>Allowed</th></tr>' +
-            "".join(f'<tr><td>{e(k)}</td><td>{e(json.dumps(n.get("config", {}).get(k, "")))}</td><td>{e(f.default)}</td>'
-                    f'<td>{e(", ".join(map(str, f.choices)) if f.choices else f.type.__name__)}</td></tr>' for k, f in cfg.items()) +
-            "</table>" + (f'<p>For each: {e(n.get("foreach"))}</p>' if n.get("foreach") else "") +
-            (f'<p>Only when: {e(n.get("when"))}</p>' if n.get("when") else "") +
-            ("".join(f'<p class={"fail" if x["severity"] == "critical" else "muted"}>{e(x["severity"])}: {e(x["message"])}</p>'
-                     for x in issues)) +
-            (f'<p>Execution: {e(st)}</p>' if st else "") +
-            (f'<p><button onclick="ed(\'remove_step\',{{node_id:\'{e(n["id"])}\',disconnect:true}})">Remove step</button> '
-             f'<button onclick="move(\'{e(n["id"])}\')">Move to position…</button> '
-             f'<button onclick="conf(\'{e(n["id"])}\')">Change a setting…</button> '
-             f'<button onclick="conn_(\'{e(n["id"])}\')">Connect an input…</button> '
-             f'<button onclick="cond(\'{e(n["id"])}\')">Condition…</button></p>' if editable else "") + "</div>")
+            f'<div class="det" id="det-{nid}" hidden><h3>{nid} <span class="muted">— {e(spec.name if spec else n.get("step"))}</span></h3>'
+            f'<p class="muted small">{e(spec.description if spec else "This step is not registered and cannot run.")}</p>'
+            + "".join(U.callout(x["severity"], x["message"], tone="bad" if x["severity"] == "critical" else "warn") for x in issues)
+            + U.table(["Input", "Type", "Connected to"], [[k, U.raw(f"<code>{e(t)}</code>"), str(n.get("in", {}).get(k, "—"))]
+                                                         for k, t in (spec.inputs if spec else {}).items()], dense=True)
+            + U.table(["Output", "Type"], [[k, U.raw(f"<code>{e(t)}</code>")] for k, t in (spec.outputs if spec else {}).items()], dense=True)
+            + U.table(["Setting", "Value", "Default", "Allowed"], [[k, U.raw(f"<code>{e(json.dumps(n.get('config', {}).get(k, '')))}</code>"), str(f.default),
+                                                                  ", ".join(map(str, f.choices)) if f.choices else f.type.__name__] for k, f in cfg.items()], dense=True)
+            + (f'<p class="small">For each: <code>{e(n.get("foreach"))}</code></p>' if n.get("foreach") else "")
+            + (f'<p class="small">Only when: <code>{e(n.get("when"))}</code></p>' if n.get("when") else "")
+            + (f'<p class="small">Execution: {U.status((st or {}).get("state"))} <span class="meta">{e(st)}</span></p>' if st else "") + acts + "</div>")
     cat = ED.catalogue()
-    opts = "".join(f'<option value="{e(s["id"])}">{e(s["id"])} — {e(s["name"])}</option>' for s in cat["steps"])
-    topts = "".join(f'<option value="{e(t["id"])}">{e(t["id"])}</option>' for t in cat["treatments"])
+    step_opts = json.dumps([[s_["id"], f'{s_["id"]} — {s_["name"]}'] for s_ in cat["steps"]])
+    tr_opts = json.dumps([[t["id"], t["id"]] for t in cat["treatments"]])
     vs = ED.versions(conn, name)
-    vrows = "".join(f'<tr><td><a href="?version={v["version"]}">v{v["version"]}</a></td><td>{e(v["state"])}</td><td>{e(v["change_summary"])}</td>'
-                    f'<td class=muted>{e(v["author_ref"])[:12]} {e(str(v["created_at"])[:16])}</td><td>'
-                    f'<button onclick="st({v["version"]},\'activate\')">Make active</button> '
-                    f'<button onclick="st({v["version"]},\'rollback\')">Roll back to this</button> '
-                    f'<button onclick="st({v["version"]},\'archive\')">Archive</button> '
-                    f'<button onclick="st({v["version"]},\'restore\')">Restore</button> '
-                    f'<button onclick="st({v["version"]},\'restore-to-draft\')">Copy into draft</button></td></tr>' for v in vs)
-    errs = "".join(f'<li class=fail>{e(x["node"] or "pipeline")}: {e(x["message"])}</li>' for x in rep["errors"])
-    warns = "".join(f'<li class=muted>{e(x["node"] or "pipeline")}: {e(x["message"])}</li>' for x in rep["warnings"])
-    tools = (f'''<p><select id=step>{opts}</select> as <input id=nid size=10 placeholder="step id">
-<button onclick="ed('add_step',{{step:step.value,node_id:nid.value}})">Add step</button>
-&nbsp; <select id=tr>{topts}</select> <button onclick="ed('add_treatment',{{treatment:tr.value}})">Add treatment</button>
-<button onclick="ed('remove_treatment',{{treatment:tr.value}})">Remove treatment</button>
-&nbsp; <button onclick="ren()">Rename</button></p>
-<p><input id=summ size=50 placeholder="What changed (required to save)"> <button onclick="save()">Save as new version</button>
-<button onclick="if(confirm('Discard the draft?'))api(base+'/draft/discard').then(()=>location.reload())">Discard draft</button></p>'''
-             if editable else
-             f'<p><button onclick="api(base+\'/draft\').then(()=>location=\'/pipelines/{e(name)}/edit\')">Edit (open a draft)</button>'
-             f' <button onclick="cp()">Copy as a new pipeline</button></p>')
-    js = f"""<script>const base='/api/v1/pipelines/{e(name)}';
-async function api(path, body){{const r=await fetch(path,{{method:'POST',headers:{{'X-Requested-With':'CreatorOS',
-'Content-Type':'application/json'}},body:JSON.stringify(body||{{}})}});const j=await r.json();
-if(!r.ok){{alert((j.detail||r.status)+(j.validation?'\\n'+j.validation.errors.map(x=>(x.node||'')+': '+x.message).join('\\n'):''));throw j}}return j}}
-function pick(n){{document.querySelectorAll('.det').forEach(d=>d.style.display='none');const d=document.getElementById('det-'+n);if(d)d.style.display='block'}}
-async function ed(op,args){{await api(base+'/draft/edit',{{op:op,args:args}});location.reload()}}
-function move(n){{const p=prompt('New position (0 = first)');if(p!==null)ed('move_step',{{node_id:n,position:parseInt(p)}})}}
-function conf(n){{const k=prompt('Setting name');if(!k)return;const v=prompt('Value as JSON (e.g. 24, "text", true, {{"param":"fps"}})');
-if(v!==null)ed('configure',{{node_id:n,key:k,value:JSON.parse(v)}})}}
-function conn_(n){{const s=prompt('Input slot');if(!s)return;const r=prompt('Source as step.output or input.name');if(r)ed('connect',{{node_id:n,slot:s,source:r}})}}
-function cond(n){{const p=prompt('Run only when parameter… (empty to remove)');if(p===null)return;if(!p){{ed('set_condition',{{node_id:n,when:null}});return}}
-const v=prompt('…equals (JSON)');ed('set_condition',{{node_id:n,when:{{param:p,equals:JSON.parse(v)}}}})}}
-function ren(){{const t=prompt('New title');if(t)ed('rename',{{title:t}})}}
-async function save(){{await api(base+'/save',{{summary:summ.value}});location.reload()}}
-async function st(v,a){{const r=prompt('Reason');if(r===null)return;await api(base+'/versions/'+v+'/'+a,{{reason:r}});location.reload()}}
-async function cp(){{const n=prompt('Name for the copy');if(n){{await api(base+'/copy',{{name:n}});location='/pipelines/'+n+'/edit'}}}}
-async function dry(){{const j=await api(base+'/dry-run',{{script:dscript.value||null,version:{('null' if editable else (version or ED.runnable_version(conn, name)))}}});
+    vrows = []
+    for v in vs:
+        menu = U.menu(U.raw(U.icon("ellipsis", 16)), [U.raw(f'<button role="menuitem" onclick="st({v["version"]},\'{a}\')">{lbl}</button>') for a, lbl in (
+            ("activate", "Make active"), ("rollback", "Roll back to this"), ("archive", "Archive"), ("restore", "Restore"),
+            ("restore-to-draft", "Copy into draft"))], kind="ghost", size="sm", title=f"Actions for v{v['version']}")
+        vrows.append([U.raw(f'<a href="?version={v["version"]}" class="num">v{v["version"]}</a>'), U.status(v["state"]), v["change_summary"],
+                      U.raw(f'<span class="meta num">{e(v["author_ref"])[:12]}</span> {U.time_rel(v["created_at"])}'), U.raw(menu)])
+    issues = ([U.callout(f'{x["node"] or "pipeline"}', x["message"], tone="bad") for x in rep["errors"]]
+              + [U.callout(f'{x["node"] or "pipeline"}', x["message"], tone="warn") for x in rep["warnings"]])
+    ok = (U.badge("valid", "ok") if rep["ok"] else U.badge(f'{len(rep["errors"])} critical problem(s): cannot be saved or run', "bad"))
+    if editable:
+        actions = (U.button("Add step", ic="plus", onclick="addStep()") + U.button("Treatments", ic="layers", onclick="treat()")
+                   + U.button("Rename", onclick="ren()") + U.button("Discard draft", kind="danger-ghost", act=f"/api/v1/pipelines/{e(name)}/draft/discard",
+                                                                     confirm="Discard the draft? Saved versions are kept.", done="Draft discarded")
+                   + U.button("Save as new version", kind="primary", ic="check", onclick="save()", disabled=not rep["ok"],
+                              title=None if rep["ok"] else "Fix the critical problems first"))
+    else:
+        actions = (U.button("Edit (open a draft)", kind="primary", act=f"/api/v1/pipelines/{e(name)}/draft", go=f"/pipelines/{e(name)}/edit", done="Draft opened")
+                   + U.button("Copy as a new pipeline", ic="copy", act=f"/api/v1/pipelines/{e(name)}/copy", go="/pipelines/{name}/edit",
+                              form={"title": "Copy as a new pipeline", "fields": [{"name": "name", "label": "Name for the copy", "min": 2}]}, done="Copied"))
+    legend = U.raw('<div class="legend"><span><i style="background:#fff;border:2px solid #d83a3b"></i>critical problem</span>'
+                   '<span><i style="background:#fff;border:2px solid #c98a00"></i>warning</span><span><i style="background:#fff;border:1px dashed #9aa2af"></i>conditional step</span>'
+                   '<span><i style="background:#d8f0de"></i>done or reused</span><span><i style="background:#e3eefc"></i>running</span><span><i style="background:#fbe1e1"></i>failed</span></div>')
+    dry_v = 'null' if editable else str(version or ED.runnable_version(conn, name))
+    js = f"""<script>const base='/api/v1/pipelines/{e(name)}';const STEP_OPTS={step_opts};const TR_OPTS={tr_opts};
+const C=window.CreatorOS;
+function pick(n){{document.querySelectorAll('.det').forEach(d=>d.hidden=true);document.querySelectorAll('.node').forEach(g=>g.classList.toggle('sel',g.dataset.node===n));
+const d=document.getElementById('det-'+n);if(d){{d.hidden=false;document.getElementById('det-hint').hidden=true}}}}
+function why(j){{return j&&j.body&&j.body.validation?j.body.validation.errors.map(x=>(x.node||'pipeline')+': '+x.message).join('; '):''}}
+async function ed(op,args){{try{{await C.api(base+'/draft/edit',{{op:op,args:args}});C.toast('ok','Changed');setTimeout(()=>location.reload(),300)}}
+catch(err){{const [t,b]=C.explain(err);C.toast('bad',t,(b+' '+why(err)).trim())}}}}
+async function addStep(){{const v=await C.dialog({{title:'Add a step',fields:[{{name:'step',label:'Step',type:'select',options:STEP_OPTS}},{{name:'node_id',label:'Step id',placeholder:'e.g. voice2',min:1}}]}});if(v)ed('add_step',v)}}
+async function treat(){{const v=await C.dialog({{title:'Treatments',body:'Add or remove a visual treatment this pipeline can use.',fields:[{{name:'treatment',label:'Treatment',type:'select',options:TR_OPTS}},{{name:'op',label:'Action',type:'select',options:[['add_treatment','Add'],['remove_treatment','Remove']]}}]}});if(v)ed(v.op,{{treatment:v.treatment}})}}
+async function rm(n){{if(await C.confirm({{title:'Remove step '+n+'?',body:'Its connections are removed too. The draft is validated again.',danger:true,confirmLabel:'Remove'}}))ed('remove_step',{{node_id:n,disconnect:true}})}}
+async function move(n){{const v=await C.dialog({{title:'Move '+n,fields:[{{name:'position',label:'New position (0 = first)',type:'number',value:'0'}}]}});if(v)ed('move_step',{{node_id:n,position:parseInt(v.position)}})}}
+async function conf(n){{const v=await C.dialog({{title:'Change a setting on '+n,fields:[{{name:'key',label:'Setting name'}},{{name:'value',label:'Value as JSON',help:'e.g. 24, "text", true, {{"param":"fps"}}'}}]}});
+if(!v)return;let val;try{{val=JSON.parse(v.value)}}catch(_){{C.toast('bad','Not valid JSON','Put text in double quotes. Nothing was changed.');return}}ed('configure',{{node_id:n,key:v.key,value:val}})}}
+async function conn_(n){{const v=await C.dialog({{title:'Connect an input on '+n,fields:[{{name:'slot',label:'Input slot'}},{{name:'source',label:'Source',placeholder:'step.output or input.name'}}]}});if(v)ed('connect',{{node_id:n,slot:v.slot,source:v.source}})}}
+async function cond(n){{const v=await C.dialog({{title:'Run '+n+' only when…',body:'Leave the parameter empty to remove the condition.',fields:[{{name:'param',label:'Parameter',required:false}},{{name:'equals',label:'…equals (JSON)',required:false,placeholder:'true'}}]}});
+if(!v)return;if(!v.param){{ed('set_condition',{{node_id:n,when:null}});return}}let eq;try{{eq=JSON.parse(v.equals)}}catch(_){{C.toast('bad','Not valid JSON','Nothing was changed.');return}}ed('set_condition',{{node_id:n,when:{{param:v.param,equals:eq}}}})}}
+async function ren(){{const v=await C.dialog({{title:'Rename',fields:[{{name:'title',label:'New title'}}]}});if(v)ed('rename',v)}}
+async function save(){{const v=await C.dialog({{title:'Save as a new version',body:'The new version is saved as a candidate. It runs only after a person makes it active.',fields:[{{name:'summary',label:'What changed',type:'textarea',min:3}}],confirmLabel:'Save'}});
+if(!v)return;try{{await C.api(base+'/save',v);C.toast('ok','Saved');setTimeout(()=>location.reload(),300)}}catch(err){{const [t,b]=C.explain(err);C.toast('bad',t,(b+' '+why(err)).trim())}}}}
+async function st(v,a){{const r=await C.dialog({{title:a.replace(/-/g,' ')+' v'+v,fields:[{{name:'reason',label:'Reason',min:3}}]}});if(!r)return;
+try{{await C.api(base+'/versions/'+v+'/'+a,r);C.toast('ok','Done');setTimeout(()=>location.reload(),300)}}catch(err){{const [t,b]=C.explain(err);C.toast('bad',t,b)}}}}
+async function dry(btn){{btn.classList.add('busy');try{{const j=await C.api(base+'/dry-run',{{script:dscript.value||null,version:{dry_v}}});
 dout.textContent=j.ok?j.steps.map(s=>s.node+'  '+s.step+'  runs '+(s.runs??'?')+'  ~'+s.estimated_seconds+'s  '+s.cost_kind).join('\\n')+
 '\\nskipped: '+j.skipped_by_condition.join(', ')+'\\ntotal ~'+j.estimated_seconds+'s, paid US$'+j.estimated_paid_usd+'\\n'+j.note:
-'not valid: '+j.validation.errors.map(x=>x.message).join('; ')}}
-async function cmp(){{const r=await fetch(base+'/compare?a='+ca.value+'&b='+cb.value);cout.textContent=JSON.stringify(await r.json(),null,1)}}
+'not valid: '+j.validation.errors.map(x=>x.message).join('; ')}}catch(err){{const [t,b]=C.explain(err);C.toast('bad',t,b)}}finally{{btn.classList.remove('busy')}}}}
+async function cmp(){{const r=await fetch(base+'/compare?a='+encodeURIComponent(ca.value)+'&b='+encodeURIComponent(cb.value));cout.textContent=JSON.stringify(await r.json(),null,1)}}
 </script>"""
-    ok = '<b class=pass>valid</b>' if rep["ok"] else f'<b class=fail>{len(rep["errors"])} critical problem(s): cannot be saved or run</b>'
-    legend = ('<p class=muted>Box border: red = critical problem, orange = warning, dashed = conditional step. '
-              'Fill (with a production chosen): green done or reused, yellow running, red failed.</p>')
-    page = (f'<p><a href="/pipelines">← pipelines</a></p><h1>{e(body.get("title") or name)} <span class=muted>({e(name)}, {e(label)})</span></h1>'
-            f'<p>{ok} · {len(body.get("nodes", []))} steps · treatments: {e(", ".join(body.get("treatments", [])))}</p>'
-            f'{legend}<div style="overflow:auto">{graph}</div>{tools}<div class=grid><div>{"".join(details)}'
-            f'<p class=muted>Click a step to see its inputs, outputs, settings and problems.</p></div><div>'
-            f'<h3>Validation</h3><ul>{errs or "<li class=pass>no critical problems</li>"}{warns}</ul>'
-            f'<h3>Dry run</h3><textarea id=dscript rows=5 cols=60 placeholder="Optional sample script to count runs"></textarea>'
-            f'<br><button onclick="dry()">Dry run</button><pre id=dout></pre></div></div>'
-            f'<h2>Versions</h2><table><tr><th>Version</th><th>State</th><th>Change</th><th>By</th><th></th></tr>{vrows}</table>'
-            f'<p>Compare v<input id=ca size=2> with v<input id=cb size=2> <button onclick="cmp()">Compare</button></p><pre id=cout></pre>{js}')
-    return PAGE.format(title=f"Pipeline {name}", body=page)
+    side = (U.card(("".join(issues) or U.callout("No critical problems", "This definition validates.", tone="ok")), title="Validation", ic="shield-check")
+            + U.card(f'<label class="label" for="dscript">Sample script (optional, to count runs)</label><textarea class="input" id="dscript" rows="4"></textarea>'
+                     f'<div class="row" style="margin-top:8px">{U.button("Dry run", ic="play", size="sm", onclick="dry(this)")}<span class="meta">Estimates steps,'
+                     f' time and paid cost. Nothing renders.</span></div><pre id="dout" class="cmd" style="margin-top:8px;min-height:2em"></pre>', title="Dry run", ic="play"))
+    graph_card = U.card(f'<div class="graph-scroll">{graph}</div>{legend}', title="Graph", ic="workflow",
+                        sub="Click a step (or focus it and press Enter) to see its inputs, outputs, settings and problems.")
+    det_card = U.card("".join(details) + '<p id="det-hint" class="muted small">No step selected.</p>', title="Step", ic="list-checks")
+    compare = (f'<div class="row" style="gap:8px"><label class="small">Compare v<input class="input sm" id="ca" style="width:56px"></label>'
+               f'<label class="small">with v<input class="input sm" id="cb" style="width:56px"></label>{U.button("Compare", size="sm", onclick="cmp()")}</div>'
+               f'<pre id="cout" class="cmd" style="margin-top:8px"></pre>')
+    versions = U.card(U.table(["Version", "State", "Change", "By", ""], vrows) + f'<div class="cb">{compare}</div>', title="Versions", ic="history", flush=True)
+    head = U.header(body.get("title") or name, eyebrow=f"Pipeline · {name}", lede=f"{label} · {len(body.get('nodes', []))} steps · treatments: "
+                    f"{', '.join(body.get('treatments', [])) or 'none'}", badges=" " + ok, actions=actions)
+    return head + graph_card + f'<div class="grid g-main section"><div>{det_card}</div><div class="stack">{side}</div></div>' + versions + js

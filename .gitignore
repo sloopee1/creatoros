@@ -13,3 +13,9 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.pyc
+design/.tmp/
+design/.session
+design/.dsn
+design/shots/raw/
+design/.email
+design/.sub

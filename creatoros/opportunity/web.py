@@ -108,15 +108,16 @@ def mount(app, *, person, same_site_post):
         conn, actor = who(p)
         return _j(comparer.report(conn, actor=actor, save=False))
 
-    def page(title, body):
-        from ..production.web import PAGE
-        nav = ('<p class=muted><a href="/opportunities">Opportunities</a> · <a href="/proposals">Channel proposals</a> · '
-               '<a href="/rules">Launch and stop rules</a> · <a href="/experiments">Experiments</a> · '
-               '<a href="/lessons">Lessons</a> · <a href="/comparer">Comparer accuracy</a></p>')
-        js = """<script>async function act(a,b){const r=await fetch('/api/v1/opportunity/'+a,{method:'POST',headers:{
-'X-Requested-With':'CreatorOS','Content-Type':'application/json'},body:JSON.stringify(b||{})});const j=await r.json();
-if(!r.ok){alert(j.detail||r.status);throw j}return j}</script>"""
-        return HTMLResponse(PAGE.format(title=title, body=nav + body + js))
+    ACTIVE = {"Opportunities": "opportunities", "Compare opportunities": "opportunities", "Opportunity": "opportunities",
+              "Channel proposals": "proposals", "Channel proposal": "proposals", "Launch and stop rules": "rules",
+              "Experiments": "experiments", "Experiment": "experiments", "Lessons": "lessons", "Comparer accuracy": "comparer"}
+    PARENT = {"Opportunity": ("Opportunities", "/opportunities"), "Compare opportunities": ("Opportunities", "/opportunities"),
+              "Channel proposal": ("Channel proposals", "/proposals"), "Experiment": ("Experiments", "/experiments")}
+
+    def page(title, body, conn=None, actor=None):
+        from ..ui.web import render
+        crumbs = [(title, "")] if title in PARENT else None
+        return render(conn, actor[1], title=title, body=body, active=ACTIVE.get(title), crumbs=crumbs)
 
     def guard(fn):
         try:
@@ -127,52 +128,52 @@ if(!r.ok){alert(j.detail||r.status);throw j}return j}</script>"""
     @app.get("/opportunities", response_class=HTMLResponse)
     def dash(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Opportunities", render_dashboard(conn, actor))
+        return page("Opportunities", render_dashboard(conn, actor), conn, actor)
 
     @app.get("/opportunities/compare", response_class=HTMLResponse)
     def cmp(a: str, b: str, p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Compare opportunities", guard(lambda: render_compare(conn, actor, _uuid(a), _uuid(b))))
+        return page("Compare opportunities", guard(lambda: render_compare(conn, actor, _uuid(a), _uuid(b))), conn, actor)
 
     @app.get("/opportunities/{oid}", response_class=HTMLResponse)
     def detail(oid: str, p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Opportunity", guard(lambda: render_opportunity(conn, actor, _uuid(oid))))
+        return page("Opportunity", guard(lambda: render_opportunity(conn, actor, _uuid(oid))), conn, actor)
 
     @app.get("/proposals", response_class=HTMLResponse)
     def props(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Channel proposals", render_proposals(conn, actor))
+        return page("Channel proposals", render_proposals(conn, actor), conn, actor)
 
     @app.get("/proposals/{pid}", response_class=HTMLResponse)
     def prop(pid: str, p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Channel proposal", guard(lambda: render_proposal(conn, actor, _uuid(pid))))
+        return page("Channel proposal", guard(lambda: render_proposal(conn, actor, _uuid(pid))), conn, actor)
 
     @app.get("/rules", response_class=HTMLResponse)
     def rls(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Launch and stop rules", render_rules(conn, actor))
+        return page("Launch and stop rules", render_rules(conn, actor), conn, actor)
 
     @app.get("/experiments", response_class=HTMLResponse)
     def exps(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Experiments", render_trials(conn, actor))
+        return page("Experiments", render_trials(conn, actor), conn, actor)
 
     @app.get("/experiments/{tid}", response_class=HTMLResponse)
     def exp(tid: str, p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Experiment", guard(lambda: render_trial(conn, actor, _uuid(tid))))
+        return page("Experiment", guard(lambda: render_trial(conn, actor, _uuid(tid))), conn, actor)
 
     @app.get("/lessons", response_class=HTMLResponse)
     def les(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Lessons", render_lessons(conn, actor))
+        return page("Lessons", render_lessons(conn, actor), conn, actor)
 
     @app.get("/comparer", response_class=HTMLResponse)
     def acc(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Comparer accuracy", render_comparer(conn, actor))
+        return page("Comparer accuracy", render_comparer(conn, actor), conn, actor)
 
 
 def _uuid(x):
@@ -182,186 +183,247 @@ def _uuid(x):
         raise HTTPException(404, "not found") from None
 
 
-CLS = {"observed": "#286", "calculated": "#286", "confirmed_result": "#286", "qualitative": "#777", "hypothesis": "#a40",
-       "prediction": "#a40"}
+CLS = {"observed": "ok", "calculated": "ok", "confirmed_result": "ok", "qualitative": "idle", "hypothesis": "warn", "prediction": "warn"}
 
 
-def _table(head, rows):
-    return "<table><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr>" + "".join(
-        "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
+def _table(head, rows, empty=None, row_cls=None):
+    """Rows here hold HTML this module has already escaped."""
+    from ..ui import components as U
+    return U.table(head, [[U.raw(str(c)) for c in r] for r in rows], row_cls=row_cls,
+                   empty_state=U.empty(*empty, compact=True) if empty else None)
+
+
+def _when(x):
+    return e(f"{x:%Y-%m-%d %H:%M}") if x else "—"
 
 
 def render_dashboard(conn, actor):
+    from ..ui import components as U
     opps = intel.listing(conn, actor)
     rk = intel.ranking(conn, actor)
-    rows = []
+    rows, cls = [], []
     for o in opps:
         ev = intel.latest_evaluation(conn, o["id"])
         verdict = ev["summary"]["verdict"] if ev else "not evaluated"
-        rows.append([f'<a href="/opportunities/{o["id"]}">{e(o["name"])}</a>', e(o["kind"]),
-                     f'<b>{e(o["status"])}</b>' + (' <span class=fail>(hypothesis: not enough verified evidence)</span>'
-                                                  if o["status"] == "hypothesis" else ""),
-                     o["evidence_n"], e(verdict), e(o["target_audience"])])
-    rank = [[r["rank"], e(r["name"]), f'{r["rank_range"][0]}–{r["rank_range"][1]}',
-             e(r["chance_above_next"]) + (" <b>too close to call</b>" if r["too_close"] else ""), r["comparisons"]]
+        rows.append([f'<a href="/opportunities/{o["id"]}"><b>{e(o["name"])}</b></a><div class=meta>{e(o["target_audience"])}</div>', e(o["kind"]),
+                     U.status(o["status"]) + (' <div class=meta>hypothesis: not enough verified evidence</div>' if o["status"] == "hypothesis" else ""),
+                     f'<span class=num>{o["evidence_n"]}</span>', U.badge(verdict, U.tone_of(verdict.replace(" ", "_")) if ev else "idle")])
+        cls.append("")
+    rank = [[f'<span class=num>{r["rank"]}</span>', f'<b>{e(r["name"])}</b>', f'<span class=num>{r["rank_range"][0]}–{r["rank_range"][1]}</span>',
+             e(r["chance_above_next"]) + (" " + U.badge("too close to call", "warn") if r["too_close"] else ""), f'<span class=num>{r["comparisons"]}</span>']
             for r in rk["order"]]
-    return ("<h1>Opportunities</h1><p class=muted>Every opportunity starts as a hypothesis. It is labelled evidence-backed only"
-            " with two verified supporting items from two sources. Evaluations show components, never one score.</p>" +
-            _table(["Opportunity", "Kind", "Status", "Evidence", "Latest evaluation", "Audience"], rows) +
-            "<h2>Ranking from people's comparisons</h2><p class=muted>" + e(rk["note"]) + "</p>" +
-            _table(["Rank", "Opportunity", "Plausible rank", "Chance above the next", "Comparisons"], rank))
+    hyp = sum(1 for o in opps if o["status"] == "hypothesis")
+    stats = U.grid(U.stat("Opportunities", len(opps), ic="radar"), U.stat("Still hypotheses", hyp, ic="circle-dashed", tone="warn" if hyp else None,
+                                                                          sub="need two verified items from two sources"),
+                   U.stat("Compared by people", sum(1 for r in rk["order"] if r["comparisons"]), ic="scale"), cols=3)
+    new = U.button("New opportunity", ic="plus", kind="primary", act="/api/v1/opportunity/opportunity.create", done="Opportunity added",
+                   form={"title": "New opportunity", "body": "It starts as a hypothesis until verified evidence supports it.", "fields": [
+                       {"name": "name", "label": "Name", "min": 2}, {"name": "kind", "label": "Kind", "type": "select",
+                                                                    "options": [[k, k.replace("_", " ").capitalize()] for k in (
+                                                                        "niche", "new_channel", "existing_channel", "emerging_topic", "audience_need", "format",
+                                                                        "production_advantage", "performance_gap")]},
+                       {"name": "description", "label": "Description", "type": "textarea", "min": 3},
+                       {"name": "target_audience", "label": "Audience", "min": 2},
+                       {"name": "direction", "label": "Proposed niche or content direction", "min": 3}]})
+    return (U.header("Opportunities", lede="Every opportunity starts as a hypothesis. It is labelled evidence-backed only with two verified"
+                                           " supporting items from two sources. Evaluations show components, never one score.", actions=new)
+            + stats + '<div class="section"></div>'
+            + U.card(_table(["Opportunity", "Kind", "Status", "Evidence", "Latest evaluation"], rows,
+                            ("No opportunities yet", "Add one, or let research propose one; each starts as a hypothesis.")), title="All opportunities",
+                     ic="radar", flush=True)
+            + '<div class="section">' + U.card(_table(["Rank", "Opportunity", "Plausible rank", "Chance above the next", "Comparisons"], rank,
+                                                      ("No comparisons yet", "Ranking comes only from people comparing two opportunities.")),
+                                               title="Ranking from people's comparisons", ic="scale", flush=True, sub=rk["note"]) + "</div>")
 
 
 def render_opportunity(conn, actor, oid):
+    from ..ui import components as U
     o = intel.get(conn, oid, actor)
     ev = intel.evidence(conn, oid)
     evl = intel.latest_evaluation(conn, oid)
-    erows = [[f'<span style="color:{CLS[x["classification"]]}">{e(x["classification"])}</span>', e(x["type"]), e(x["component"]),
-              e(x["stance"]), e(x["statement"]), e(x["source"]) + (f'<br><span class=muted>{e(x["source_ref"])}</span>'
-                                                                    if x["source_ref"] else ""),
-              e(f'{x["observed_at"]:%Y-%m-%d}'), e(x["verification"]), e(x["confidence"]),
+    erows = [[U.badge(x["classification"], CLS.get(x["classification"], "idle")), e(x["type"]).replace("_", " "), e(x["component"]),
+              e(x["stance"]), f'<div style="min-width:220px">{e(x["statement"])}</div>', e(x["source"]) + (f'<div class=meta>{e(x["source_ref"])}</div>' if x["source_ref"] else ""),
+              f'<span class=num>{x["observed_at"]:%Y-%m-%d}</span>', U.status(x["verification"]), e(x["confidence"]),
               e(x["retention"]) + (f' until {x["expires_at"]:%Y-%m-%d}' if x["expires_at"] else ""),
-              f'<span class=muted>{e(json.dumps(x["provenance"])[:160])}</span>'] for x in ev]
+              f'<details><summary class=meta style="cursor:pointer">show</summary><pre>{e(json.dumps(x["provenance"])[:600])}</pre></details>'] for x in ev]
     comp = ""
     if evl:
-        comp = (f'<h2>Evaluation ({e(evl["created_at"]):.16})</h2><p><b>{e(evl["summary"]["verdict"])}</b>: '
-                f'{e(evl["summary"]["why"])}. <span class=muted>{e(evl["summary"]["note"])}</span></p>' +
-                _table(["Component", "Question", "Assessment", "Confidence", "Evidence kinds", "Evidence and calculations",
-                        "Missing"], [[e(c["component"]), e(c["question"]), f'<b>{e(c["assessment"])}</b>', e(c["confidence"]),
-                                      e(", ".join(c["evidence_kinds"])),
-                                      "<br>".join(f'{e(i["classification"])}: {e(i["statement"])[:90]} — {e(i["source"])}'
-                                                  for i in c["evidence"]) +
-                                      "<br>".join(f'calculated: {e(x["fact"])}' for x in c["calculated"]) +
-                                      "<br>".join(f'lesson ({e(x["kind"])}): {e(x["statement"])[:90]}' for x in c["lessons"]),
-                                      e("; ".join(c["missing"]))] for c in evl["components"]]))
+        comp_rows = [[f'<b>{e(c["component"])}</b>', e(c["question"]), U.badge(c["assessment"], U.tone_of(c["assessment"])), e(c["confidence"]),
+                      e(", ".join(c["evidence_kinds"])),
+                      "<br>".join(f'{e(i["classification"])}: {e(i["statement"])[:90]} — {e(i["source"])}' for i in c["evidence"]) +
+                      "<br>".join(f'calculated: {e(x["fact"])}' for x in c["calculated"]) +
+                      "<br>".join(f'lesson ({e(x["kind"])}): {e(x["statement"])[:90]}' for x in c["lessons"]),
+                      e("; ".join(c["missing"])) or "—"] for c in evl["components"]]
+        comp = U.card(U.callout(evl["summary"]["verdict"], f'{evl["summary"]["why"]}. {evl["summary"]["note"]}', tone="info", ic="list-checks")
+                      + _table(["Component", "Question", "Assessment", "Confidence", "Evidence kinds", "Evidence and calculations", "Missing"], comp_rows),
+                      title="Evaluation", ic="list-checks", sub=f'{evl["created_at"]:%Y-%m-%d %H:%M}')
     dec = _table(["When", "Rule set", "Recommendation", "Why", "Person"],
-                 [[e(f'{d["created_at"]:%Y-%m-%d %H:%M}'), e(f'{d["rule_set"]}@{d["version"]}'), f'<b>{e(d["recommendation"])}</b>',
-                   e(d["explanation"]) + "<br>" + "<br>".join(f'{e(r["rule"])}: {e(r["result"])} — {e(r["why"])}'
-                                                             for r in d["results"]),
-                   e(d["person_decision"] or "not decided")] for d in rules.decisions(conn, oid)])
-    tr = _table(["Experiment", "Status", "Outcome"], [[f'<a href="/experiments/{t["id"]}">{e(t["name"])}</a>', e(t["status"]),
-                                                       e(t["outcome"])] for t in conn.execute(
-        "select id, name, status, outcome from trial where opportunity_id = %s", (oid,))])
+                 [[_when(d["created_at"]), e(f'{d["rule_set"]}@{d["version"]}'), f'<b>{e(d["recommendation"])}</b>',
+                   e(d["explanation"]) + "<div class=meta>" + "<br>".join(f'{e(r["rule"])}: {e(r["result"])} — {e(r["why"])}' for r in d["results"]) + "</div>",
+                   e(d["person_decision"] or "not decided")] for d in rules.decisions(conn, oid)], ("No recommendations yet", "Check the launch and stop rules to get one."))
+    tr = _table(["Experiment", "Status", "Outcome"], [[f'<a href="/experiments/{t["id"]}">{e(t["name"])}</a>', U.status(t["status"]), e(t["outcome"] or "—")]
+                                                      for t in conn.execute("select id, name, status, outcome from trial where opportunity_id = %s", (oid,))],
+                ("No experiments", "Experiments that test this opportunity appear here."))
     rev = _table(["Amount", "Period", "Scope", "Classification", "Source", "Evidence date"],
-                 [[e(f'{r["amount_micros"] / 1e6:,.2f} {r["currency"]}'), e(f'{r["period_start"]}–{r["period_end"]}'), e(r["scope"]),
-                   f'<b>{e(r["classification"])}</b>', e(r["source"]) + " " + e(r["source_ref"] or r["basis"]), e(r["evidence_date"])]
-                  for r in conn.execute("select * from revenue_figure where subject_type = 'opportunity' and subject_id = %s", (oid,))])
-    return (f'<h1>{e(o["name"])}</h1><p><b>{e(o["status"])}</b> · {e(o["kind"])} · audience: {e(o["target_audience"])} · '
-            f'direction: {e(o["direction"])}</p><p>{e(o["description"])}</p>'
-            f'<p>Assumptions: {e("; ".join(o["assumptions"]) or "none stated")}<br>Risks: {e("; ".join(o["risks"]) or "none stated")}'
-            f'<br>Pipelines: {e(", ".join(o["pipelines"]) or "none")}<br>Next validation step: {e(o["next_validation"] or "not set")}'
-            f'<br>Origin: {e(json.dumps(o["origin"]))}</p>'
-            f'<p><button onclick="act(\'opportunity.evaluate\',{{opportunity_id:\'{o["id"]}\'}}).then(()=>location.reload())">Evaluate'
-            f'</button> <button onclick="act(\'rules.evaluate\',{{subject_type:\'opportunity\',subject_id:\'{o["id"]}\'}}).then(()=>'
-            f'location.reload())">Check launch and stop rules</button></p>'
-            "<h2>Evidence</h2>" + _table(["Class", "Type", "Component", "Stance", "Statement", "Source", "Seen", "Verification",
-                                          "Confidence", "Retention", "Provenance"], erows) + comp +
-            "<h2>Rule recommendations</h2><p class=muted>A recommendation is not an authorisation. Nothing is created or spent"
-            " by accepting one.</p>" + dec + "<h2>Experiments</h2>" + tr + "<h2>Revenue figures</h2>" + rev)
+                 [[f'<span class=num>{float(r["amount_micros"]) / 1e6:,.2f} {e(r["currency"])}</span>', e(f'{r["period_start"]}–{r["period_end"]}'), e(r["scope"]),
+                   U.badge(r["classification"], "ok" if r["classification"] == "actual" else "warn"), e(r["source"]) + " " + e(r["source_ref"] or r["basis"]),
+                   e(r["evidence_date"])]
+                  for r in conn.execute("select * from revenue_figure where subject_type = 'opportunity' and subject_id = %s", (oid,))],
+                 ("No revenue figures", "Only cited figures are recorded here; CreatorOS never estimates revenue on its own."))
+    actions = (U.button("Evaluate", ic="list-checks", act="/api/v1/opportunity/opportunity.evaluate", body={"opportunity_id": str(o["id"])}, done="Evaluated")
+               + U.button("Check launch and stop rules", ic="scale", act="/api/v1/opportunity/rules.evaluate",
+                          body={"subject_type": "opportunity", "subject_id": str(o["id"])}, done="Rules checked"))
+    about = U.kv([("Kind", o["kind"]), ("Audience", o["target_audience"]), ("Direction", o["direction"]),
+                  ("Assumptions", "; ".join(o["assumptions"]) or "none stated"), ("Risks", "; ".join(o["risks"]) or "none stated"),
+                  ("Pipelines", ", ".join(o["pipelines"]) or "none"), ("Next validation step", o["next_validation"] or "not set"),
+                  ("Origin", U.raw(f'<code>{e(json.dumps(o["origin"]))}</code>'))])
+    return (U.header(o["name"], eyebrow="Opportunity", lede=o["description"], badges=" " + U.status(o["status"]), actions=actions)
+            + f'<div class="stack">{U.card(about, title="About", ic="info")}'
+            + U.card(_table(["Class", "Type", "Component", "Stance", "Statement", "Source", "Seen", "Verification", "Confidence", "Retention", "Provenance"],
+                            erows, ("No evidence yet", "Add evidence with its source; unverified items keep this a hypothesis.")), title="Evidence", ic="file-text", flush=True)
+            + comp
+            + U.card(dec, title="Rule recommendations", ic="scale", flush=True, sub="A recommendation is not an authorisation. Nothing is created or spent by accepting one.")
+            + U.grid(U.card(tr, title="Experiments", ic="flask-conical", flush=True), U.card(rev, title="Revenue figures", ic="wallet", flush=True), cols=2)
+            + "</div>")
 
 
 def render_compare(conn, actor, a, b):
+    from ..ui import components as U
     x = intel.explain(conn, a, b, actor)
     oa, ob = intel.get(conn, a, actor), intel.get(conn, b, actor)
     rows = [[e(r["component"]), e(" / ".join(r["x"])), e(" / ".join(r["y"]))] for r in x["component_differences"]]
     direct = [[e(d["winner"]), e(d["reasoning"]), e(d["confidence"])] for d in x["direct"]]
-    return (f'<h1>{e(oa["name"])} (x) vs {e(ob["name"])} (y)</h1><p class=muted>{e(x["note"])}</p><h2>People\'s comparisons</h2>' +
-            _table(["Winner", "Reasoning", "Confidence"], direct) + "<h2>Where their evaluations differ</h2>" +
-            _table(["Component", "x: assessment / confidence", "y: assessment / confidence"], rows))
+    return (U.header(f'{oa["name"]} (x) vs {ob["name"]} (y)', eyebrow="Compare opportunities", lede=x["note"])
+            + U.card(_table(["Winner", "Reasoning", "Confidence"], direct, ("No direct comparisons", "No person has compared these two yet.")),
+                     title="People's comparisons", ic="scale", flush=True)
+            + '<div class="section">' + U.card(_table(["Component", "x: assessment / confidence", "y: assessment / confidence"], rows),
+                                               title="Where their evaluations differ", ic="split", flush=True) + "</div>")
 
 
 def render_proposals(conn, actor):
-    return ("<h1>Channel proposals</h1><p class=muted>Planning artefacts only: no proposal creates, connects or launches a"
-            " channel.</p>" + _table(["Proposal", "Opportunity", "Status", "Pipelines"],
-                                     [[f'<a href="/proposals/{p["id"]}">{e(p["concept"][:80])}</a>', e(p["opportunity"]),
-                                       e(p["status"]), e(", ".join(p["pipelines"]))] for p in proposals.listing(conn, actor)]))
+    from ..ui import components as U
+    rows = [[f'<a href="/proposals/{p["id"]}"><b>{e(p["concept"][:80])}</b></a>', e(p["opportunity"]), U.status(p["status"]),
+             " ".join(U.badge(x, "idle") for x in p["pipelines"]) or "—"] for p in proposals.listing(conn, actor)]
+    return (U.header("Channel proposals", lede="Planning artefacts only: no proposal creates, connects or launches a channel.",
+                     badges=" " + U.badge("planning only", "info", ic="info"))
+            + U.card(_table(["Proposal", "Opportunity", "Status", "Pipelines"], rows,
+                            ("No proposals", "A proposal is written from an evidence-backed opportunity.")), flush=True))
 
 
 def render_proposal(conn, actor, pid):
+    from ..ui import components as U
     p = proposals.get(conn, pid, actor)
     ev = {str(x["id"]): x for x in intel.evidence(conn, p["opportunity_id"])}
-    li = lambda xs: "<ul>" + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>"  # noqa: E731
-    return (f'<h1>Proposal: {e(p["concept"])}</h1><p><b>{e(p["status"])}</b> · audience {e(p["target_audience"])}</p>'
-            f'<p>{e(p["positioning"])}</p><h2>Demand evidence</h2>' +
-            li([f'{ev[i]["classification"]}, {ev[i]["verification"]}: {ev[i]["statement"]} ({ev[i]["source"]})' for i in p["demand_evidence"] if i in ev]) +
-            f'<h2>Differentiation</h2><p>{e(p["differentiation"])}</p><h2>Formats and pipelines</h2>' + li(p["formats"]) +
-            f'<p>{e(", ".join(p["pipelines"]))}</p><h2>Example videos</h2>' + li(p["example_concepts"]) +
-            f'<h2>Workload (estimate)</h2><p>{e(json.dumps(p["workload"]))}</p><h2>Risks</h2>' + li(p["risks"]) +
-            "<h2>Uncertainties</h2>" + li(p["uncertainties"]) + "<h2>Launch conditions</h2>" + li(p["launch_conditions"]) +
-            "<h2>Reasons not to launch</h2>" + li(p["reasons_not_to_launch"]) + "<h2>History</h2>" +
-            _table(["When", "What", "Who"], [[e(f'{h["created_at"]:%Y-%m-%d %H:%M}'), e(h["kind"]), e(h["author_ref"])[:12]]
-                                            for h in proposals.history(conn, pid)]))
+
+    def li(xs):
+        return ("<ul class=\"prose\">" + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>") if xs else '<p class="muted small">None stated.</p>'
+    c = lambda t, b, ic=None: U.card(U.raw(b), title=t, ic=ic)  # noqa: E731
+    return (U.header(p["concept"], eyebrow="Channel proposal", lede=p["positioning"], badges=" " + U.status(p["status"]) + " " + U.badge("planning only", "info"))
+            + U.grid(c("Demand evidence", li([f'{ev[i]["classification"]}, {ev[i]["verification"]}: {ev[i]["statement"]} ({ev[i]["source"]})'
+                                              for i in p["demand_evidence"] if i in ev]), "file-text"),
+                     c("Differentiation", f'<p>{e(p["differentiation"])}</p><p class="meta">Audience: {e(p["target_audience"])}</p>', "target"), cols=2)
+            + U.grid(c("Formats and pipelines", li(p["formats"]) + f'<p class="meta">{e(", ".join(p["pipelines"]))}</p>', "workflow"),
+                     c("Example videos", li(p["example_concepts"]), "film"),
+                     c("Workload (estimate)", f'<pre>{e(json.dumps(p["workload"], indent=1))}</pre>', "clock"), cols=3, cls="section")
+            + U.grid(c("Risks", li(p["risks"]), "triangle-alert"), c("Uncertainties", li(p["uncertainties"]), "circle-dashed"), cols=2, cls="section")
+            + U.grid(c("Launch conditions", li(p["launch_conditions"]), "list-checks"), c("Reasons not to launch", li(p["reasons_not_to_launch"]), "octagon"),
+                     cols=2, cls="section")
+            + '<div class="section">' + U.card(_table(["When", "What", "Who"], [[_when(h["created_at"]), e(h["kind"]), f'<span class="meta num">{e(h["author_ref"])[:12]}</span>']
+                                                                               for h in proposals.history(conn, pid)]), title="History", ic="history", flush=True) + "</div>")
 
 
 def render_rules(conn, actor):
+    from ..ui import components as U
     sets = conn.execute("select * from rule_set order by name, version desc").fetchall()
-    out = ["<h1>Launch and stop rules</h1><p class=muted>Every rule states why it exists. A recommendation is never an"
-           " authorisation to launch or spend.</p>"]
-    for s in sets:
-        out.append(f'<h2>{e(s["name"])} v{s["version"]} <span class=muted>review every {s["review_days"]} days</span></h2>' +
-                   _table(["Rule", "Kind", "Settings", "Why it exists"],
-                          [[e(r["id"]), e(r["kind"]), e(json.dumps({k: v for k, v in r.items() if k not in ("id", "kind", "why")})),
-                            e(r["why"])] for r in s["rules"]]))
+    cards = [U.card(_table(["Rule", "Kind", "Settings", "Why it exists"],
+                           [[f'<code>{e(r["id"])}</code>', e(r["kind"]), f'<code>{e(json.dumps({k: v for k, v in r.items() if k not in ("id", "kind", "why")}))}</code>',
+                             e(r["why"])] for r in st["rules"]]), title=f'{st["name"]} v{st["version"]}', ic="scale", flush=True,
+                    sub=f'review every {st["review_days"]} days') for st in sets]
     ds = conn.execute("select d.*, s.name, s.version from rule_decision d join rule_set s on s.id = d.rule_set_id order by"
                       " d.created_at desc limit 50").fetchall()
-    out.append("<h2>Recent recommendations</h2>" + _table(["When", "Subject", "Recommendation", "Explanation", "Person"],
-               [[e(f'{d["created_at"]:%Y-%m-%d %H:%M}'), e(f'{d["subject_type"]} {str(d["subject_id"])[:8]}'),
-                 f'<b>{e(d["recommendation"])}</b>', e(d["explanation"]), e(d["person_decision"] or "not decided")] for d in ds]))
-    return "".join(out)
+    recent = U.card(_table(["When", "Subject", "Recommendation", "Explanation", "Person"],
+                           [[_when(d["created_at"]), e(f'{d["subject_type"]} {str(d["subject_id"])[:8]}'), f'<b>{e(d["recommendation"])}</b>',
+                             e(d["explanation"]), e(d["person_decision"] or "not decided")] for d in ds],
+                           ("No recommendations yet", "Rules are checked against an opportunity or channel on request.")),
+                    title="Recent recommendations", ic="history", flush=True)
+    return (U.header("Launch and stop rules", lede="Every rule states why it exists. A recommendation is never an authorisation to launch or spend.")
+            + '<div class="stack">' + "".join(cards) + recent + "</div>")
 
 
 def render_trials(conn, actor):
-    return ("<h1>Experiments</h1><p class=muted>Results are computed from cited first-party figures or a linked YouTube"
-            " test; too little data is inconclusive. Running an experiment changes nothing on YouTube.</p>" +
-            _table(["Experiment", "Status", "Predicted", "Outcome", "Confidence", "Rule tested"],
-                   [[f'<a href="/experiments/{t["id"]}">{e(t["name"])}</a>', e(t["status"]), e(t["predicted_outcome"]),
-                     e(t["outcome"]), e(t["confidence"]), e(t["rule_key"])] for t in trials.listing(conn, actor)]))
+    from ..ui import components as U
+    ts = trials.listing(conn, actor)
+    rows = [[f'<a href="/experiments/{t["id"]}"><b>{e(t["name"])}</b></a>', U.status(t["status"]), e(t["predicted_outcome"] or "—"),
+             U.status(t["outcome"]) if t["outcome"] else "—", e(t["confidence"]), f'<code>{e(t["rule_key"])}</code>' if t["rule_key"] else "—"] for t in ts]
+    return (U.header("Experiments", lede="Results are computed from cited first-party figures or a linked YouTube test; too little data is"
+                                         " inconclusive. Running an experiment changes nothing on YouTube.")
+            + U.card(_table(["Experiment", "Status", "Predicted", "Outcome", "Confidence", "Rule tested"], rows,
+                            ("No experiments", "An experiment changes one thing and says in advance what would count as success.")), flush=True))
 
 
 def render_trial(conn, actor, tid):
+    from ..ui import components as U
     t = trials.get(conn, tid, actor)
     rc = trials.rule_confidence(conn, t["rule_key"]) if t["rule_key"] else None
     ev = conn.execute("select * from rule_confidence_event where source_id = %s", (tid,)).fetchall()
-    return (f'<h1>{e(t["name"])}</h1><p><b>{e(t["status"])}</b> · outcome {e(t["outcome"] or "not yet")} · confidence'
-            f' {e(t["confidence"])}</p>' + _table(["Field", "Value"], [
-                ["Hypothesis", e(t["hypothesis"])], ["Reason", e(t["reason"])], ["Changing", e(t["changing"])],
-                ["Held constant", e("; ".join(t["held_constant"]))], ["Success", e(json.dumps(t["success"]))],
-                ["Failure", e(json.dumps(t["failure"]))], ["Sample", e(f'{t["min_observations"]} observations over'
-                                                                       f' {t["observation_days"]} days')],
-                ["Start / end", e(f'{t["start_condition"]} / {t["end_condition"]}')],
-                ["Predicted", e(f'{t["predicted_outcome"]} — {t["prediction_basis"]}')],
-                ["Actual", e(json.dumps(t["actual"]))], ["Interpretation", e(t["interpretation"])],
-                ["Links", e(f'opportunity {t["opportunity_id"]}, idea {t["idea_id"]}, A/B {t["ab_experiment_id"]},'
-                            f' pipeline {t["pipeline"]}, lessons {t["informed_by"]}, predictions {t["prediction_ids"]}')]]) +
-            (f'<h2>Rule {e(t["rule_key"])}</h2><p>{e(rc["label"])}: {e(rc["why"])}</p>' +
-             _table(["Effect", "Before", "After", "Reason"], [[e(x["effect"]), e(x["before"]["label"]), e(x["after"]["label"]),
-                                                              e(x["reason"])] for x in ev]) if rc else "") +
-            "<h2>History</h2>" + _table(["When", "From", "To", "Note", "Who"],
-                                        [[e(f'{h["created_at"]:%Y-%m-%d %H:%M}'), e(h["from_status"]), e(h["to_status"]),
-                                          e(h["note"]), e(h["author_ref"])[:12]] for h in trials.history(conn, tid)]))
+    tid_s = str(t["id"])
+    acts = {"proposed": [("Submit for approval", "trial.submit", "primary")], "awaiting_approval": [("Approve", "trial.approve", "primary")],
+            "approved": [("Start", "trial.start", "primary")]}.get(t["status"], [])
+    actions = "".join(U.button(lbl, kind=k, act=f"/api/v1/opportunity/{a}", body={"trial_id": tid_s}, done="Done",
+                               form={"title": lbl, "fields": [{"name": "note", "label": "Note", "required": False}]} if a != "trial.start" else None)
+                      for lbl, a, k in acts)
+    if t["status"] not in ("completed", "inconclusive", "failed", "cancelled"):
+        actions += U.button("Cancel", kind="danger-ghost", act="/api/v1/opportunity/trial.cancel", body={"trial_id": tid_s}, done="Cancelled",
+                            form={"title": "Cancel this experiment?", "danger": True, "fields": [{"name": "note", "label": "Why", "min": 3}]})
+    pred_actual = U.grid(U.stat("Predicted", t["predicted_outcome"] or "—", sub=t["prediction_basis"], ic="target"),
+                         U.stat("Actual", t["outcome"] or "not yet", sub=f'confidence {t["confidence"] or "not stated"}', ic="chart-line",
+                                tone=U.tone_of(t["outcome"]) if t["outcome"] else None), cols=2)
+    plan = U.kv([("Hypothesis", t["hypothesis"]), ("Reason", t["reason"]), ("Changing", t["changing"]), ("Held constant", "; ".join(t["held_constant"])),
+                 ("Success", U.raw(f'<code>{e(json.dumps(t["success"]))}</code>')), ("Failure", U.raw(f'<code>{e(json.dumps(t["failure"]))}</code>')),
+                 ("Sample", f'{t["min_observations"]} observations over {t["observation_days"]} days'),
+                 ("Start / end", f'{t["start_condition"]} / {t["end_condition"]}'), ("Actual figures", U.raw(f'<code>{e(json.dumps(t["actual"]))}</code>')),
+                 ("Interpretation", t["interpretation"] or "—"),
+                 ("Links", U.raw(", ".join(x for x in (
+                     f'<a href="/opportunities/{t["opportunity_id"]}">opportunity</a>' if t["opportunity_id"] else "",
+                     f'idea <code>{e(str(t["idea_id"])[:8])}</code>' if t["idea_id"] else "",
+                     f'A/B test <code>{e(str(t["ab_experiment_id"])[:8])}</code>' if t["ab_experiment_id"] else "",
+                     f'pipeline <code>{e(t["pipeline"])}</code>' if t["pipeline"] else "",
+                     f'{len(t["informed_by"] or [])} lesson(s)' if t["informed_by"] else "",
+                     f'{len(t["prediction_ids"] or [])} prediction(s)' if t["prediction_ids"] else "") if x) or "none"))])
+    rule = (U.card(U.callout(rc["label"], rc["why"], tone="info") + _table(["Effect", "Before", "After", "Reason"],
+                   [[e(x["effect"]), e(x["before"]["label"]), e(x["after"]["label"]), e(x["reason"])] for x in ev]),
+                   title=f'Rule {t["rule_key"]}', ic="scale") if rc else "")
+    hist = U.card(_table(["When", "From", "To", "Note", "Who"], [[_when(h["created_at"]), e(h["from_status"]), e(h["to_status"]), e(h["note"]),
+                                                                  f'<span class="meta num">{e(h["author_ref"])[:12]}</span>'] for h in trials.history(conn, tid)]),
+                  title="History", ic="history", flush=True)
+    return (U.header(t["name"], eyebrow="Experiment", badges=" " + U.status(t["status"]), actions=actions)
+            + pred_actual + f'<div class="stack section">{U.card(plan, title="Design", ic="flask-conical")}{rule}{hist}</div>')
 
 
 def render_lessons(conn, actor):
-    return ("<h1>Lessons</h1><p class=muted>Confirmed needs two or more agreeing trials; workspace-wide needs three trials on"
-            " two channels. One video never becomes a rule.</p>" +
-            _table(["Lesson", "Kind", "Scope", "Status", "Confidence", "Evidence", "Record when used"],
-                   [[e(x["statement"]), e(x["kind"]), e(x["scope"]), f'<b>{e(x["status"])}</b>', e(x["confidence"]),
-                     e(f'{len(x["trial_ids"])} trial(s), {len(x["legacy_lesson_ids"])} Phase 4 lesson(s)'),
-                     e("helped {} / did not help {}".format(*lessons.lesson_record(conn, x["id"])))]
-                    for x in lessons.library(conn, actor)]))
+    from ..ui import components as U
+    rows = [[e(x["statement"]), e(x["kind"]), e(x["scope"]), U.status(x["status"]), e(x["confidence"]),
+             e(f'{len(x["trial_ids"])} trial(s), {len(x["legacy_lesson_ids"])} Phase 4 lesson(s)'),
+             e("helped {} / did not help {}".format(*lessons.lesson_record(conn, x["id"])))] for x in lessons.library(conn, actor)]
+    return (U.header("Lessons", lede="Confirmed needs two or more agreeing trials; workspace-wide needs three trials on two channels."
+                                     " One video never becomes a rule.")
+            + U.card(_table(["Lesson", "Kind", "Scope", "Status", "Confidence", "Evidence", "Record when used"], rows,
+                            ("No lessons yet", "Lessons are proposed from completed experiments and reviewed by a person.")), flush=True))
 
 
 def render_comparer(conn, actor):
+    from ..ui import components as U
     r = comparer.report(conn, actor=actor, save=False)
-    s = lambda d: f'{d["correct"]} of {d["scored"]} right ({d["accuracy"]}), {d["inconclusive"]} inconclusive, {d["verdict"]}'  # noqa: E731
-    return ("<h1>Comparer accuracy</h1><p class=muted>" + e(r["note"]) + f'. Fewer than {r["min_resolved"]} scored'
-            " comparisons is insufficient evidence.</p>" +
-            _table(["Judge", "Result"], [[k, e(s(v))] for k, v in r["by_judge"].items()]) + "<h2>Calibration</h2>" +
-            _table(["Confidence", "Stated", "Observed", "Scored", "Finding"],
-                   [[e(c["band"]), e(c["stated"]), e(c["observed"]), c["scored"], e(c["finding"])] for c in r["calibration"]]) +
-            "<h2>Assistant factors</h2>" + _table(["Factor", "Action", "Weight", "Why"],
-                                                  [[e(x["factor"]), e(x["action"]), e(x["weight"]), e(x["why"])]
-                                                   for x in r["recommendations"]]) +
-            "<h2>Comparisons</h2>" + _table(["Pair", "Judge", "Predicted", "Actual", "Correct", "Confidence", "Note"],
-                                            [[e(" vs ".join(map(str, x["pair"]))), e(x["judge"]), e(x["predicted"]), e(x["actual"]),
-                                              e(x["correct"]), e(x["confidence"]), e(x["note"])] for x in r["rows"]]))
+    stats = [U.stat(k.replace("_", " ").capitalize(), f'{v["correct"]} of {v["scored"]}', sub=f'accuracy {v["accuracy"] if v["accuracy"] is not None else "not measurable yet"} · {v["inconclusive"]} inconclusive · {v["verdict"]}',
+                    ic="target", tone="warn" if v["verdict"] == "insufficient evidence" else None) for k, v in r["by_judge"].items()]
+    return (U.header("Comparer accuracy", lede=f'{r["note"]}. Fewer than {r["min_resolved"]} scored comparisons is insufficient evidence.')
+            + (U.grid(*stats, cols=min(4, max(1, len(stats)))) if stats else U.empty("Nothing scored yet", "Comparisons are scored once real results exist.", ic="target"))
+            + '<div class="stack section">'
+            + U.card(_table(["Confidence", "Stated", "Observed", "Scored", "Finding"], [[e(c["band"]), e(c["stated"]), e(c["observed"]), c["scored"], e(c["finding"])]
+                                                                                       for c in r["calibration"]]), title="Calibration", ic="gauge", flush=True)
+            + U.card(_table(["Factor", "Action", "Weight", "Why"], [[e(x["factor"]), e(x["action"]), e(x["weight"]), e(x["why"])] for x in r["recommendations"]],
+                            ("No factor changes suggested", "")), title="Assistant factors", ic="cpu", flush=True)
+            + U.card(_table(["Pair", "Judge", "Predicted", "Actual", "Correct", "Confidence", "Note"],
+                            [[e(" vs ".join(map(str, x["pair"]))), e(x["judge"]), e(x["predicted"]), e(x["actual"]), e(x["correct"]), e(x["confidence"]), e(x["note"])]
+                             for x in r["rows"]], ("No comparisons scored", "")), title="Comparisons", ic="scale", flush=True)
+            + "</div>")

@@ -232,7 +232,8 @@ def mount(app, *, store, person, same_site_post, google):
     @app.get("/publishing", response_class=HTMLResponse)
     def page(p=Depends(person, scope="function")):
         conn, me, uid, ws = who(p)
-        return HTMLResponse(render(conn))
+        from ..ui.web import render as shell
+        return shell(conn, uid, title="Publishing", body=render(conn), active="publishing")
 
 
 def e(x):
@@ -240,31 +241,71 @@ def e(x):
 
 
 def render(conn) -> str:
-    from ..production.web import PAGE
+    """Publishing: the lock first and unmissable, then the queue, what a person must do by hand, packages and consents,
+    and today's API quota. There is deliberately no unlock control on this page."""
+    from ..ui import components as U
+    from ..ui.icons import icon
     lk = controls.locked(conn)
-    out = [f"<h1>Publishing</h1><p class={'pass' if lk else 'fail'}><b>Real publishing is "
-           f"{'LOCKED' if lk else 'UNLOCKED'}.</b> {'Only the owner can unlock it, and only after a real publishing connection exists.' if lk else ''}</p>"]
-    out.append("<h2>Upload queue</h2><table><tr><th>Video</th><th>Target</th><th>Status</th><th>Goes out</th><th>YouTube id</th>"
-               "<th>Thumbnail</th><th>Captions</th><th>Playlist</th><th>Why</th></tr>")
+    last = conn.execute("select state, reason, created_at, author_ref from publishing_lock order by created_at desc limit 1").fetchone()
+    if lk:
+        hero = (f'<div class="lock-hero" role="status"><div class="big">{icon("lock", 22)}</div><div class="grow">'
+                f'<h2>Real publishing is LOCKED</h2><p>Nothing can be uploaded, scheduled or made public on YouTube. Only the owner can unlock'
+                f' it, by typing a confirmation phrase, and only after a real publishing connection exists. Simulator runs still work.</p>'
+                + (f'<p class="num">Locked {e(str(last["created_at"])[:16])} · {e(last["reason"])}</p>' if last else "") + '</div>'
+                f'{U.badge("LOCKED", "locked")}</div>')
+    else:
+        hero = U.callout("Real publishing is UNLOCKED", "Every upload still goes through the policy engine and a person's consent. Lock it again"
+                         " at any time.", tone="bad", ic="octagon-alert",
+                         actions=U.button("Lock publishing", kind="danger", ic="lock", act="/api/v1/publishing/lock",
+                                          form={"title": "Lock real publishing", "fields": [{"name": "reason", "label": "Reason", "min": 3}]},
+                                          done="Publishing locked"))
+    q_rows, q_cls = [], []
     for j in conn.execute("select j.*, p.title, p.publish_at, p.display_timezone, p.visibility from upload_job j join"
                           " publish_package p on p.id = j.package_id order by j.created_at desc limit 100"):
-        st = j["steps"]
+        st = j["steps"] or {}
         when = PK.local_time(j) if j["publish_at"] else j["visibility"]
-        out.append(f"<tr><td>{e(j['title'])}</td><td>{j['target']}</td><td>{j['status']}</td><td>{e(when)}</td>"
-                   f"<td>{e(j['yt_video_id'] or '')}</td>" + "".join(f"<td>{e((st.get(k) or {}).get('status', '—'))}</td>"
-                                                                      for k in ("thumbnail", "captions", "playlist")) +
-                   f"<td class=muted>{e(j['status_reason'])}</td></tr>")
-    out.append("</table><h2>Manual steps</h2><table><tr><th>Task</th><th>Why</th><th>What to do</th><th>Status</th></tr>")
-    for s in conn.execute("select * from manual_step where status in ('open', 'in_progress') order by created_at"):
-        out.append(f"<tr><td>{e(s['task'])}</td><td>{e(s['reason'])}</td><td>{e(s['instructions'])}</td><td>{s['status']}</td></tr>")
-    q = gateway.report(conn)
-    out.append("</table><h2>YouTube API quota today (Pacific time)</h2><table><tr><th>Bucket</th><th>Used</th><th>Limit</th>"
-               "<th>Left</th><th>Limit from</th></tr>")
-    for b, v in q["buckets"].items():
-        out.append(f"<tr><td>{b}</td><td>{v['used']}</td><td>{v['limit']} {v['unit']}</td><td>{v['remaining']}</td>"
-                   f"<td class=muted>{e(v['limit_source'])}</td></tr>")
-    out.append("</table><p class=muted>" + e(q["note"]) + "</p>")
-    return PAGE.format(title="Publishing", body="".join(out))
+        live = j["status"] not in ("done", "cancelled", "failed", "published", "refused")
+        cancel = U.button("Cancel", size="sm", kind="ghost", act=f"/api/v1/publishing/jobs/{j['id']}/cancel", body={"reason": ""},
+                          confirm="Cancel this upload job? Nothing already on YouTube is touched.", done="Cancelled") if live else ""
+        q_rows.append([U.raw(f"<b>{e(j['title'])}</b><div class=meta>{e(j['status_reason'] or '')}</div>"),
+                       U.badge(j["target"], "idle" if j["target"] == "simulator" else "warn", ic="server" if j["target"] == "simulator" else "send"),
+                       U.status(j["status"]), when or "—", U.raw(f"<code>{e(j['yt_video_id'])}</code>") if j["yt_video_id"] else "—",
+                       U.raw(" ".join(U.badge(f"{k}: {(st.get(k) or {}).get('status', '—')}", U.tone_of((st.get(k) or {}).get("status")))
+                                      for k in ("thumbnail", "captions", "playlist"))), U.raw(cancel)])
+        q_cls.append("row-bad" if j["status"] in ("failed", "refused") else "")
+    queue = U.card(U.table(["Video", "Target", "Status", "Goes out", "YouTube id", "Steps", ""], q_rows, row_cls=q_cls,
+                           empty_state=U.empty("The upload queue is empty", "An approved package with a person's consent becomes a job here."
+                                               " While the lock is on, only simulator jobs can run.", ic="send", compact=True)),
+                   title="Upload queue", ic="send", flush=True)
+    m_rows = []
+    for s_ in conn.execute("select * from manual_step where status in ('open', 'in_progress') order by created_at"):
+        done = U.button("Mark done", size="sm", act=f"/api/v1/publishing/manual-steps/{s_['id']}", body={"status": "done"}, done="Marked done",
+                        form={"title": f"Done: {s_['task']}", "fields": [{"name": "evidence", "label": "What you did and how you checked it",
+                                                                           "type": "textarea", "min": 5}, {"name": "note", "label": "Note",
+                                                                                                         "required": False}]})
+        m_rows.append([U.raw(f"<b>{e(s_['task'])}</b><div class=meta>{e(s_['reason'])}</div>"), s_["instructions"], U.status(s_["status"]), U.raw(done)])
+    manual = U.card(U.table(["Task", "What to do", "Status", ""], m_rows, empty_state=U.empty("No manual steps", "Steps YouTube's API cannot do"
+                                                                                          " (for example some Studio settings) appear here for a person.", compact=True)),
+                    title="Manual steps", ic="hand", flush=True)
+    p_rows = []
+    for pk in conn.execute("select p.*, (select count(*) from publish_consent_item i join publish_consent c on c.id = i.consent_id"
+                           " where i.package_id = p.id and c.revoked_at is null and c.expires_at > now()) as consents"
+                           " from publish_package p order by created_at desc limit 50"):
+        p_rows.append([U.raw(f"<b>{e(pk['title'])}</b> <span class=meta>v{pk['version']}</span>"), pk["visibility"],
+                       "yes" if pk["made_for_kids"] else "no", U.status(pk["status"]),
+                       U.badge(f"{pk['consents']} active", "ok") if pk["consents"] else U.badge("none", "idle"), U.time_rel(pk["created_at"])])
+    packages = U.card(U.table(["Package", "Visibility", "Made for kids", "Status", "Consent", "Made"], p_rows,
+                              empty_state=U.empty("No packages", "A package fixes the exact render, title, description, thumbnail and"
+                                                  " disclosure that would be uploaded.", compact=True)), title="Packages", ic="layers", flush=True)
+    qr = gateway.report(conn)
+    b_rows = [[b, U.raw(f'<div style="min-width:120px">{U.progress(min(1, (v["used"] / v["limit"]) if v["limit"] else 0))}</div>'),
+               U.raw(f'<span class="num">{v["used"]} / {v["limit"]} {e(v["unit"])}</span>'), U.raw(f'<span class="num">{v["remaining"]}</span>'),
+               U.raw(f'<span class="meta">{e(v["limit_source"])}</span>')] for b, v in qr["buckets"].items()]
+    quota = U.card(U.table(["Bucket", "", "Used", "Left", "Limit from"], b_rows), title="YouTube API quota today (Pacific time)", ic="gauge",
+                   flush=True, foot=qr["note"])
+    return (U.header("Publishing", lede="Every route here calls the same functions the worker uses, so a direct API call meets exactly the"
+                                        " same policy decisions as this page.", badges=" " + U.badge("LOCKED" if lk else "UNLOCKED", "locked" if lk else "bad"))
+            + hero + f'<div class="stack">{queue}{manual}{packages}{quota}</div>')
 
 
 __all__ = ["mount", "render", "db"]

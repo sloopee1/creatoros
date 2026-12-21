@@ -812,7 +812,8 @@ def test_the_dashboard_offers_consent_connect_and_fetch(conn, dsn, ws, g, app_g)
     with TestClient(api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False, google=app_g,
                                    google_http=g.client()), follow_redirects=False) as c:
         sign_in(c, idp)
-        assert c.get("/").headers["location"] == "/measure"
+        home = c.get("/")                                # the control-room dashboard replaced the old redirect to /measure
+        assert home.status_code == 200 and "Control room" in home.text
         page = c.get("/measure").text
         assert "I have done the security checklist" in page and "Connect YouTube (read-only)" in page
         c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True})
