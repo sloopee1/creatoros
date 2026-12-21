@@ -103,36 +103,54 @@ def import_new(run: Run, api: GoogleAPI, token: str, channel_id, youtube_channel
         page = res.get("nextPageToken")
         if not page:
             break
-    done = {r["google_report_id"] for r in conn.execute("select google_report_id from reach_report where reach_job_id = %s",
-                                                        (j["id"],))}
-    files = 0
+    # a file imported before its contents were recorded (file_bytes null) is checked again
+    seen = {r["google_report_id"]: r for r in conn.execute(
+        "select id, google_report_id, file_bytes from reach_report where reach_job_id = %s", (j["id"],))}
+    files = rechecked = 0
     for rep in sorted(reports, key=lambda r: r["createTime"]):
-        if rep["id"] in done:
+        old = seen.get(rep["id"])
+        if old is not None and old["file_bytes"] is not None:
             continue
         text = api.get(rep["downloadUrl"], {}, token=token, raw=True)["text"]
-        stored = skipped = 0
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        stored = skipped = unmatched = 0
         for row in csv.DictReader(io.StringIO(text)):
             if row.get("channel_id") != youtube_channel_id or not row.get("video_id"):
                 skipped += 1
                 continue
             day = dt.datetime.strptime(row["date"], "%Y%m%d").date()
+            got = 0
             for col, metric in COLUMNS.items():
                 if row.get(col) not in (None, ""):
                     store(run, channel_id=channel_id, yt_video_id=row["video_id"], grain="day", start=day, end=day,
                           metric=metric, value=float(row[col]), source=SOURCE)
                     stored += 1
+                    got += 1
+            if not got:
+                unmatched += 1                    # a row for this channel whose columns we do not recognise
+        info = (len(text.encode()), (lines[0][:500] if lines else ""), max(0, len(lines) - 1), unmatched)
+        if old is not None:
+            conn.execute("update reach_report set rows_stored = %s, rows_skipped = %s, file_bytes = %s, header = %s,"
+                         " data_lines = %s, rows_unmatched = %s where id = %s", (stored, skipped, *info, old["id"]))
+            rechecked += 1
+            continue
         conn.execute("insert into reach_report (workspace_id, reach_job_id, google_report_id, start_time, end_time,"
-                     " google_created, rows_stored, rows_skipped, author_kind, author_ref) values (app_workspace(),"
-                     " %s, %s, %s, %s, %s, %s, %s, 'step', 'reach')",
-                     (j["id"], rep["id"], _t(rep["startTime"]), _t(rep["endTime"]), _t(rep["createTime"]), stored, skipped))
+                     " google_created, rows_stored, rows_skipped, file_bytes, header, data_lines, rows_unmatched,"
+                     " author_kind, author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+                     " 'step', 'reach')",
+                     (j["id"], rep["id"], _t(rep["startTime"]), _t(rep["endTime"]), _t(rep["createTime"]), stored, skipped, *info))
         files += 1
-    return {"files": files}
+    return {"files": files, "rechecked": rechecked}
 
 
 def status(conn, channel_id) -> dict:
     j = job(conn, channel_id)
     if j is None:
         return {"on": False}
-    last = conn.execute("select max(end_time) as upto, count(*) as files from reach_report where reach_job_id = %s",
-                        (j["id"],)).fetchone()
-    return {"on": True, "since": j["created_at"], "files": last["files"], "data_up_to": last["upto"]}
+    last = conn.execute("select max(end_time) as upto, count(*) as files, count(*) filter (where rows_stored > 0) as with_rows,"
+                        " count(*) filter (where file_bytes is not null and data_lines = 0) as empty,"
+                        " count(*) filter (where file_bytes is null) as unchecked, coalesce(sum(rows_unmatched), 0) as unmatched"
+                        " from reach_report where reach_job_id = %s", (j["id"],)).fetchone()
+    return {"on": True, "since": j["created_at"], "files": last["files"], "data_up_to": last["upto"],
+            "files_with_figures": last["with_rows"], "empty_files": last["empty"], "unchecked_files": last["unchecked"],
+            "unrecognised_rows": last["unmatched"]}

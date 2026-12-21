@@ -16,7 +16,8 @@ import datetime as dt
 from . import analytics
 from .youtube import DATA_API, GoogleAPI, NeedsReauth, OAuthApp, QuotaExhausted, YouTubeError, access_token
 
-TRACK_HOURS = 168          # first week
+TRACK_HOURS = 168          # first week: hourly
+LATER_EVERY_HOURS = 6      # after that: every 6 hours
 SOURCE = "YouTube Data API v3 (public counters, read with the channel's own grant)"
 
 
@@ -29,10 +30,12 @@ def snapshot(conn, app: OAuthApp, api: GoogleAPI, channel_id, *, now: dt.datetim
         return run.finish("no active read connection for this channel")
     now = now or dt.datetime.now(dt.timezone.utc)
     bucket = now.replace(minute=0, second=0, microsecond=0)
+    # Every hour in a video's first week (the launch curve); after that every 6 hours, so the near-live view count
+    # stays current for older videos too. One API call covers 50 videos.
     vids = [r["yt_video_id"] for r in conn.execute(
         "select yt_video_id from publication where channel_id = %s and tracking = 'tracking' and yt_video_id is not null"
-        " and published_at <= %s and published_at > %s - make_interval(hours => %s)",
-        (channel_id, now, now, TRACK_HOURS))]
+        " and published_at <= %s and (published_at > %s - make_interval(hours => %s) or %s)",
+        (channel_id, now, now, TRACK_HOURS, bucket.hour % LATER_EVERY_HOURS == 0))]
     try:
         token = access_token(conn, app, grant) if vids else None
         for i in range(0, len(vids), 50):
@@ -112,3 +115,22 @@ def compare(conn, yt_video_ids: list[str], metric: str = "views") -> dict:
     return {"metric": metric, "horizon_hours": horizon, "hours": hours, "series": series, "excluded": excluded,
             "skipped_hours": [h for h in range(0, horizon + 1) if h not in hours],
             "status": "ok", "note": "Only hours measured for every video are compared; nothing is interpolated."}
+
+
+def live_views(conn, channel_id) -> list[dict]:
+    """Near-live public view counts per published video, from the hourly and 6-hourly snapshots. These are YouTube's
+    public counters (what the watch page shows), not settled analytics: they can run ahead of the daily figures."""
+    out = []
+    for p in conn.execute("select yt_video_id, title, published_at from publication where channel_id = %s and yt_video_id is not null"
+                          " and published_at is not null order by published_at desc", (channel_id,)).fetchall():
+        rows = conn.execute("select taken_at, views from stat_snapshot where yt_video_id = %s and views is not null and"
+                            " taken_at > now() - interval '7 days' order by taken_at", (p["yt_video_id"],)).fetchall()
+        if not rows:
+            out.append({**p, "views": None, "taken_at": None, "change_24h": None, "series": []})
+            continue
+        last = rows[-1]
+        before = [r for r in rows if r["taken_at"] <= last["taken_at"] - dt.timedelta(hours=23)]
+        out.append({**p, "views": last["views"], "taken_at": last["taken_at"],
+                    "change_24h": (last["views"] - before[-1]["views"]) if before else None,
+                    "series": [r["views"] for r in rows]})
+    return out

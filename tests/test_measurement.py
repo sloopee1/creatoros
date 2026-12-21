@@ -279,6 +279,56 @@ def test_reach_report_switch_on_import_and_off(conn, ws, g, app_g):
         assert acts == ["youtube.reach.on", "youtube.reach.off"]
 
 
+def test_reach_files_record_what_they_held_and_old_imports_are_checked_again(conn, ws, g, app_g):
+    """An empty file, a file in an unknown format and a file imported before contents were recorded can be told apart."""
+    from creatoros import reach
+    connect(conn, ws, g, app_g)
+    _seed(g, youtube.today_pt())
+    yd = lambda d: d.strftime("%Y%m%d")
+    d1, d2, d3 = (youtube.today_pt() - dt.timedelta(days=n) for n in (6, 5, 4))
+    g.add_reach_file(d1, [(yd(d1), g.channel, EP02, 300, 0.04)])
+    g.add_reach_file(d2, [])                                                       # YouTube sent no rows
+    g.add_reach_file(d3, [(yd(d3), g.channel, EP02, 7, 0.1)], header="date,channel_id,video_id,impr,ctr")   # unknown columns
+    with db.tenant(conn, ws["ws"]):
+        reach.switch_on(conn, app_g, _api(conn, g), ws["ct"], user=ws["user"])
+        analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        rows = {r["google_report_id"]: r for r in conn.execute("select * from reach_report")}
+        assert (rows["r1"]["rows_stored"], rows["r1"]["data_lines"]) == (2, 1)
+        assert (rows["r2"]["data_lines"], rows["r2"]["rows_stored"]) == (0, 0) and rows["r2"]["file_bytes"] > 0
+        assert rows["r3"]["rows_unmatched"] == 1 and rows["r3"]["header"].endswith("impr,ctr")
+        st = reach.status(conn, ws["ct"])
+        assert (st["files_with_figures"], st["empty_files"], st["unrecognised_rows"], st["unchecked_files"]) == (1, 1, 1, 0)
+        # files imported before the contents were recorded are downloaded again, and their figures stored
+        conn.execute("update reach_report set file_bytes = null, rows_stored = 0 where google_report_id = 'r1'")
+        conn.execute("delete from metric_value where metric like 'videoThumbnail%%'")
+        assert reach.status(conn, ws["ct"])["unchecked_files"] == 1
+        analytics.ingest_channel(conn, app_g, _api(conn, g), ws["ct"])
+        assert conn.execute("select rows_stored, file_bytes from reach_report where google_report_id = 'r1'").fetchone()["rows_stored"] == 2
+        assert conn.execute("select value from metric_value where metric = 'videoThumbnailImpressions' and period_start = %s",
+                            (d1,)).fetchone()["value"] == 300
+        assert conn.execute("select count(*) n from reach_report").fetchone()["n"] == 3      # checked again, not duplicated
+
+
+def test_older_videos_keep_a_live_view_count_every_six_hours(conn, ws, g, app_g):
+    connect(conn, ws, g, app_g)
+    base = dt.datetime.now(UTC).replace(minute=10, second=0, microsecond=0) - dt.timedelta(hours=30)
+    old_pub = base - dt.timedelta(days=20)
+    g.add_video("vidOLDOLDOLD", "old video", old_pub)
+    with db.tenant(conn, ws["ws"]):
+        analytics.discover_uploads(analytics.Run(conn, ws["ct"], "t", "t"), _api(conn, g),
+                                   youtube.access_token(conn, app_g, youtube.live_read_grant(conn, ws["ct"])), ws["ct"])
+        taken = []
+        for h in range(0, 30):
+            t = base + dt.timedelta(hours=h)
+            g.counters["vidOLDOLDOLD"] = {"viewCount": str(1000 + 10 * h)}
+            if launch.snapshot(conn, app_g, _api(conn, g), ws["ct"], now=t)["inserted"]:
+                taken.append(t.hour)
+        assert taken and all(x % launch.LATER_EVERY_HOURS == 0 for x in taken)          # past its first week: every 6 h
+        lv = {x["yt_video_id"]: x for x in launch.live_views(conn, ws["ct"])}["vidOLDOLDOLD"]
+        assert lv["views"] == 1000 + 10 * max(h for h in range(30) if (base + dt.timedelta(hours=h)).hour % 6 == 0)
+        assert lv["change_24h"] == 240 and len(lv["series"]) == len(taken)
+
+
 def test_switching_on_reuses_a_reach_job_already_on_the_channel(conn, ws, g, app_g):
     from creatoros import reach
     connect(conn, ws, g, app_g)

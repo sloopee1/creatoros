@@ -30,10 +30,10 @@ class FakeGoogle:
         self.reach_jobs = {}  # Reporting API job id -> {"reportTypeId", "name"}
         self.reach_files = []  # {"id", "start", "end", "created", "rows": [(yyyymmdd, channel, video, impr, ctr)]}
 
-    def add_reach_file(self, day: dt.date, rows, created: dt.datetime | None = None):
+    def add_reach_file(self, day: dt.date, rows, created: dt.datetime | None = None, header: str | None = None):
         start = dt.datetime.combine(day, dt.time(8), dt.timezone.utc)
         self.reach_files.append({"id": f"r{len(self.reach_files) + 1}", "start": start, "end": start + dt.timedelta(days=1),
-                                 "created": created or start + dt.timedelta(days=2), "rows": rows})
+                                 "created": created or start + dt.timedelta(days=2), "rows": rows, "header": header})
 
     def client(self):
         return httpx.Client(transport=httpx.MockTransport(self.handle))
@@ -146,7 +146,7 @@ class FakeGoogle:
                 for f in self.reach_files]})
         if path.startswith("/v1/media/") and req.method == "GET":
             f = next(x for x in self.reach_files if x["id"] == path.rsplit("/", 1)[1])
-            lines = ["date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr"]
+            lines = [f.get("header") or "date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr"]
             lines += [",".join(str(c) for c in r) for r in f["rows"]]
             return httpx.Response(200, text="\n".join(lines) + "\n")
         return httpx.Response(405)

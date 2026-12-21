@@ -755,14 +755,32 @@ def render_dashboard(conn, me) -> str:
                     "no files yet: YouTube takes up to 2 days for the first ones, then adds the previous 30 days"
                 ob = U.button("Switch off", size="sm", kind="ghost", act=f"/api/v1/channels/{cid}/youtube/reach/off", done="Switched off",
                               confirm="Switch the impressions report off?") if owner else ""
+                chk = (f'{rs["files_with_figures"]} with figures, {rs["empty_files"]} empty'
+                       + (f', {rs["unchecked_files"]} to re-check on the next fetch' if rs["unchecked_files"] else "")
+                       + (f', {rs["unrecognised_rows"]} row(s) in a format CreatorOS did not recognise' if rs["unrecognised_rows"] else ""))
                 conn_kv.append(("Impressions and CTR", U.raw(U.badge(f"on since {when(rs['since'])}", "ok")
-                                                             + f' <span class="meta">{rs["files"]} file(s) imported, {e(upto)}. Fetch now picks up new files.</span> ' + ob)))
+                                                             + f' <span class="meta">{rs["files"]} file(s) from YouTube ({e(chk)}); {e(upto)}.'
+                                                               f' Fetch now picks up new files.</span> ' + ob)))
             last = conn.execute("select status, unavailable, error, created_at from ingest_run where channel_id = %s"
                                 " and kind = 'analytics' order by created_at desc limit 1", (ch["id"],)).fetchone()
             if last:
                 conn_kv.append(("Last fetch", U.raw(f'{e(when(last["created_at"]))} {U.status(last["status"])}'
                                                     + (f'<div class="meta">not available from YouTube: {e(", ".join(last["unavailable"]))}</div>' if last["unavailable"] else "")
                                                     + (f'<div class="meta">{e(last["error"])}</div>' if last["error"] else ""))))
+        upto_day = conn.execute("select max(period_end) as d from metric_value where channel_id = %s and grain = 'day' and"
+                                " not provisional and not is_sample", (ch["id"],)).fetchone()["d"]
+        live = launch.live_views(conn, ch["id"])
+        lv_rows = [[U.raw(f'<b>{e(x["title"])}</b><div class="meta num">{e(x["yt_video_id"])}</div>'),
+                    U.raw(f'<span class="num" style="font-size:16px;font-weight:600">{x["views"]:,}</span>') if x["views"] is not None else
+                    U.badge("not read yet", "idle"),
+                    U.raw(f'<span class="num">{"+" if (x["change_24h"] or 0) >= 0 else ""}{x["change_24h"]:,}</span>') if x["change_24h"] is not None else "—",
+                    U.raw(CH.spark(x["series"])) if len(x["series"]) > 1 else "—",
+                    U.raw(f'<span class="meta">{e(when(x["taken_at"]))}</span>') if x["taken_at"] else "—"] for x in live]
+        live_card = U.card(U.table(["Video", "Views now", "Last 24 h", "Last 7 days", "Read at"], lv_rows,
+                                   empty_state=U.empty("No published videos", "", compact=True)),
+                           title="Views now", ic="activity", flush=True, sub="public counter · near live",
+                           foot="YouTube's public view count, read every hour in a video's first week and every 6 hours after."
+                                " The detailed figures below are settled and arrive 2–3 days later.")
         vals, labels, sample, has = channel_views(conn, ch["id"], 28)
         chart = CH.line([{"name": "views (sample data)" if sample else "views", "values": vals, "slot": 1}],
                         [d.strftime("%-d %b") for d in labels], height=200, title=f"Daily views, {ch['name']}",
@@ -790,7 +808,10 @@ def render_dashboard(conn, me) -> str:
                             "predicted": x["predicted"], "actual": x["actual"], "note": x["status"]})
         vids = U.table(["Video", "Published (source)", "Days settled", "Last data", "Predictions", "Autopsy"], v_rows, row_cls=v_cls,
                        empty_state=U.empty("No published videos recorded", "Published videos appear here once YouTube reports them.", ic="film", compact=True))
-        out.append(U.section(ch["name"], f'<div class="stack">{U.grid(U.card(U.kv(conn_kv), title="Connection", ic="link"), U.card(chart, title="Daily views", ic="chart-line", sub="last 28 days" + (" · sample data" if sample else "")), cols=2, cls="g-side")}'
+        lag = (U.callout(f"Detailed figures up to {upto_day:%-d %b %Y}",
+                         "YouTube releases each day's analytics 2–3 days after it ends, so the newest days are in Studio first."
+                         " Views now (above) is current.", tone="info", ic="clock") if upto_day else "")
+        out.append(U.section(ch["name"], f'<div class="stack">{live_card}{lag}{U.grid(U.card(U.kv(conn_kv), title="Connection", ic="link"), U.card(chart, title="Daily views", ic="chart-line", sub="last 28 days" + (" · sample data" if sample else "")), cols=2, cls="g-side")}'
                              + U.card(vids, title="Published videos", ic="film", flush=True)
                              + U.card(CH.predicted_vs_actual(pva), title="Predicted against actual", ic="target",
                                       sub="Ranges are the prediction's own; nothing here is estimated after the fact.") + "</div>",
