@@ -123,6 +123,18 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         store = storage.LocalStore(os.environ["CREATOROS_FILES_DIR"], os.environ["CREATOROS_FILES_SECRET"].encode())
     app = FastAPI(title="CreatorOS control plane", docs_url=None, redoc_url=None, openapi_url=None)
 
+    from fastapi.exception_handlers import http_exception_handler
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _signin_redirect(request: Request, exc: StarletteHTTPException):
+        # A person opening a page in the browser without a session is sent to sign in, not shown raw JSON.
+        # API calls, workers and scripts still get the plain 401.
+        if (exc.status_code == 401 and request.method == "GET" and not request.url.path.startswith(("/api/", "/auth/"))
+                and "text/html" in request.headers.get("accept", "")):
+            return RedirectResponse("/auth/login", status_code=303)
+        return await http_exception_handler(request, exc)
+
     # Every dependency below holds a database transaction. They are used with scope="function", so
     # the transaction commits before the response leaves: a client is never told "done" for work
     # that is not yet durable. (By default FastAPI would finish them after sending the response.)
