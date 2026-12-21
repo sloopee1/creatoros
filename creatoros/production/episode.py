@@ -1,0 +1,90 @@
+"""Start a real episode on the PC (run inside the CreatorOS container, as the owner).
+
+    python -m creatoros.production.episode import DIR SOURCE_NOTE      register every video in DIR as commentary footage
+    python -m creatoros.production.episode start SCRIPT TITLE CHANNEL [VOICE]
+
+Footage arrives from the separate clip process outside CreatorOS; this only registers files already on the PC.
+Each clip is held on a commentary basis (fair dealing for criticism or review). That basis is never sufficient on
+its own: the video stays blocked from approval until the owner records a documented exception for each clip in the
+review page. Nothing here uploads or publishes.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import re
+import sys
+
+from .. import db
+from ..jobs import _workspaces
+from . import engine, pipeline
+from .demo import _store
+
+VIDEO = {".mp4", ".mkv", ".webm", ".mov"}
+
+
+def _owner(conn):
+    r = conn.execute("select user_id from membership where role = 'owner' and revoked_at is null order by created_at limit 1").fetchone()
+    if r is None:
+        raise SystemExit("no owner in this workspace")
+    return ("person", str(r["user_id"]))
+
+
+def key_for(path: pathlib.Path) -> str:
+    """The script's name for a clip: its file name without extension, letters, digits and _ only."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", path.stem.split(".")[0])
+
+
+def import_dir(dsn, folder: str, note: str) -> dict:
+    store = _store()
+    ws = _workspaces(dsn)[0]
+    out = {}
+    with db.connect(dsn) as conn, db.tenant(conn, ws):
+        actor = _owner(conn)
+        for p in sorted(pathlib.Path(folder).iterdir()):
+            if p.suffix.lower() not in VIDEO:
+                continue
+            from .. import storage
+            sha, _ = storage.sha256_file(str(p))
+            a = conn.execute("select id from asset where sha256 = %s", (sha,)).fetchone()
+            yt = key_for(p) if re.fullmatch(r"[A-Za-z0-9_-]{11}", p.stem.split(".")[0]) else ""
+            out[key_for(p)] = str(a["id"]) if a else str(engine.register_asset(
+                conn, store, ws, str(p), kind="video", title=p.stem, source="show_footage",
+                rights_basis="commentary_claim", source_ref=(f"https://www.youtube.com/watch?v={p.stem.split('.')[0]}" if yt else p.name),
+                creator="rights holder's official upload", restrictions="commentary use only: short clips, credited, with analysis",
+                verified_note=note, actor=actor))
+    pathlib.Path(folder, "assets.json").write_text(json.dumps(out, indent=1))
+    return out
+
+
+def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None) -> str:
+    store = _store()
+    ws = _workspaces(dsn)[0]
+    script = pathlib.Path(script_path).read_text()
+    assets = json.loads(pathlib.Path(assets_json or pathlib.Path(script_path).with_name("assets.json")).read_text())
+    used = set(re.findall(r"from=([A-Za-z0-9_]+)", script))
+    missing = used - set(assets)
+    if missing:
+        raise SystemExit(f"the script names clips that were not imported: {sorted(missing)}")
+    with db.connect(dsn) as conn, db.tenant(conn, ws):
+        actor = _owner(conn)
+        ch = conn.execute("select id from channel where lower(name) = lower(%s)", (channel,)).fetchone()
+        if ch is None:
+            raise SystemExit(f"no channel called {channel!r}")
+        engine.save_pipeline(conn, pipeline.load_builtin("clip_commentary"), actor=("step", "pc-kit"))
+        pid = engine.start(conn, store, ws, pipeline="clip_commentary", title=title, script=script,
+                           assets={k: assets[k] for k in used}, params={"voice_provider": voice}, channel_id=ch["id"], actor=actor)
+    return f"started: http://localhost:8000/review/{pid}"
+
+
+if __name__ == "__main__":
+    dsn = os.environ["CREATOROS_DSN"]
+    a = sys.argv[1:]
+    if a[:1] == ["import"] and len(a) >= 3:
+        r = import_dir(dsn, a[1], " ".join(a[2:]))
+        print(f"registered {len(r)} clips; keys: {', '.join(r)}")
+    elif a[:1] == ["start"] and len(a) >= 4:
+        print(start(dsn, a[1], a[2], a[3], *(a[4:5])))
+    else:
+        sys.exit(__doc__)

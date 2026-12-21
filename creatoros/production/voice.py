@@ -1,19 +1,33 @@
 """Voice providers behind one interface, so the production voice can be switched later.
 
-No production voice is chosen: the blind voice test (Phase 0 test D) is not approved. The only
-provider that runs here is a placeholder (espeak-ng, offline, free). Its output is marked as a
-placeholder, and a video that uses it can never be marked production-ready.
-
-- placeholder_espeak: runs locally. Engineering use only.
-- elevenlabs: paid. Refused while the monthly cap is zero (the engine checks before dispatch), and
-  the handler itself needs CREATOROS_ELEVENLABS_ENABLED=1, which nothing sets.
+- placeholder_espeak: runs locally, free. Engineering use only; a video that uses it can never be production-ready.
+- elevenlabs_prepaid: the owner's current ElevenLabs voice, paid for only with credits already bought on his plan
+  (approved by Hamdan, 21 Dec 2026). Before every line the worker reads the plan's remaining characters and refuses
+  the line if voicing it would go past them or if any overage is already on the account, so it can never create a
+  new charge. It runs only on a worker where the owner entered the key himself (SET-ELEVENLABS-KEY.cmd on the PC).
+- elevenlabs: pay-as-you-go use. Refused while the monthly cap is zero.
 - openvoice: local, candidate only. Refused until the model is installed and approved.
 """
 from __future__ import annotations
 
+import base64
 import os
+import re
 import shutil
 import subprocess
+import tempfile
+
+import httpx
+
+EL_API = "https://api.elevenlabs.io"
+EL_RESERVE_CHARS = 500          # always leave this many characters unused on the plan
+EL_DEFAULT_VOICE = "Mark - Natural Conversations"
+EL_MODEL = "eleven_multilingual_v2"
+EL_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True, "speed": 1.0}
+
+
+def _http():                    # replaced in tests
+    return httpx.Client(timeout=120)
 
 PROVIDERS = {
     "placeholder_espeak": {"cost": {"kind": "local_compute", "usd_per_run_estimate": "0", "basis": "own hardware"},
@@ -21,6 +35,10 @@ PROVIDERS = {
     "elevenlabs": {"cost": {"kind": "paid_api", "usd_per_run_estimate": "0.02",
                             "basis": "estimate: about 150 characters a line at list price; not metered"},
                    "placeholder": False, "quality": "production candidate (current channel voice)"},
+    "elevenlabs_prepaid": {"cost": {"kind": "prepaid_credits", "usd_per_run_estimate": "0",
+                                    "basis": "credits already paid on the owner's ElevenLabs plan; a line is refused if it would go"
+                                             " past the plan's remaining characters, so no new charge is possible"},
+                           "placeholder": False, "quality": "production (the channel's current voice)"},
     "openvoice": {"cost": {"kind": "local_compute", "usd_per_run_estimate": "0", "basis": "own hardware"},
                   "placeholder": False, "quality": "candidate, pending blind test"},
 }
@@ -50,6 +68,8 @@ def synthesize(provider: str, text: str, voice: str, out_wav: str, rate_wpm: int
         if r.returncode:
             raise VoiceUnavailable("ffmpeg failed on the voice file: " + r.stderr[-200:])
         return {"provider": provider, "placeholder": True}
+    if provider == "elevenlabs_prepaid":
+        return _elevenlabs_prepaid(text, voice, out_wav)
     if provider == "elevenlabs":
         if os.environ.get("CREATOROS_ELEVENLABS_ENABLED") != "1":
             raise VoiceUnavailable("ElevenLabs is not enabled for CreatorOS (paid; monthly cap is zero)")
@@ -57,3 +77,105 @@ def synthesize(provider: str, text: str, voice: str, out_wav: str, rate_wpm: int
     if provider == "openvoice":
         raise VoiceUnavailable("OpenVoice is not installed or approved (blind voice test pending)")
     raise VoiceUnavailable(f"unknown voice provider {provider}")
+
+
+# -- ElevenLabs on already-paid credits --------------------------------------------------------
+
+def credit_check(c: httpx.Client, key: str, need: int) -> dict:
+    """Refuse unless the plan's remaining characters cover this line plus a reserve, and no overage exists."""
+    r = c.get(EL_API + "/v1/user/subscription", headers={"xi-api-key": key})
+    if r.status_code != 200:
+        raise VoiceUnavailable(f"could not read the ElevenLabs plan (HTTP {r.status_code}); nothing was voiced")
+    s = r.json()
+    used, limit = int(s.get("character_count") or 0), int(s.get("character_limit") or 0)
+    over = s.get("current_overage") or {}
+    try:
+        over_amt = float(over.get("amount") or 0)
+    except (TypeError, ValueError):
+        over_amt = 1.0
+    if over_amt > 0:
+        raise VoiceUnavailable("the ElevenLabs account already shows overage charges; nothing was voiced")
+    left = limit - used
+    if need + EL_RESERVE_CHARS > left:
+        raise VoiceUnavailable(f"refused to avoid new charges: this line needs {need} characters and the plan has {left} left"
+                               f" (CreatorOS keeps {EL_RESERVE_CHARS} in reserve); nothing was voiced")
+    return {"characters_left_before": left, "plan_limit": limit, "resets_at_unix": s.get("next_character_count_reset_unix")}
+
+
+def _voice_id(c: httpx.Client, key: str, voice: str) -> str:
+    if re.fullmatch(r"[A-Za-z0-9]{20}", voice or ""):
+        return voice
+    if not voice or "+" in voice or voice.startswith("en-"):   # an espeak voice name: use the channel voice
+        voice = EL_DEFAULT_VOICE
+    name = voice.strip().lower()
+    r = c.get(EL_API + "/v1/voices", headers={"xi-api-key": key})
+    if r.status_code != 200:
+        raise VoiceUnavailable(f"could not list ElevenLabs voices (HTTP {r.status_code})")
+    for v in r.json().get("voices", []):
+        if (v.get("name") or "").strip().lower() == name:
+            return v["voice_id"]
+    raise VoiceUnavailable(f"the voice {voice!r} is not in the ElevenLabs account's voice list")
+
+
+def word_times(alignment: dict | None) -> list:
+    """Word start and end times from ElevenLabs' character alignment."""
+    if not alignment:
+        return []
+    ch, st, en = alignment.get("characters") or [], alignment.get("character_start_times_seconds") or [], \
+        alignment.get("character_end_times_seconds") or []
+    out, cur, t0, t1 = [], "", None, None
+    for c_, a, b in zip(ch, st, en):
+        if c_.isspace():
+            if cur:
+                out.append([cur, round(t0, 3), round(t1, 3)])
+            cur, t0 = "", None
+            continue
+        if t0 is None:
+            t0 = a
+        cur, t1 = cur + c_, b
+    if cur:
+        out.append([cur, round(t0, 3), round(t1, 3)])
+    return out
+
+
+def parse_voice(spec: str) -> tuple[str, str, dict]:
+    """A channel's voice as 'ID or name;model=eleven_v4;stability=0.4;style=0.25;speed=1.0' (all but the first optional)."""
+    parts = [x.strip() for x in (spec or "").split(";")]
+    voice, model, settings = parts[0], os.environ.get("CREATOROS_ELEVENLABS_MODEL", EL_MODEL), dict(EL_SETTINGS)
+    for kv in parts[1:]:
+        if "=" not in kv:
+            continue
+        k, v = (x.strip() for x in kv.split("=", 1))
+        if k == "model":
+            model = v
+        elif k in ("stability", "similarity_boost", "style", "speed"):
+            settings[k] = float(v)
+    return voice, model, settings
+
+
+def _elevenlabs_prepaid(text: str, voice: str, out_wav: str) -> dict:
+    key = os.environ.get("CREATOROS_ELEVENLABS_API_KEY", "")
+    if os.environ.get("CREATOROS_ELEVENLABS_PREPAID") != "1" or not key:
+        raise VoiceUnavailable("ElevenLabs is not set up on this worker (the owner runs SET-ELEVENLABS-KEY.cmd on the PC)")
+    need = len(text)
+    with _http() as c:
+        before = credit_check(c, key, need)
+        name, model, settings = parse_voice(voice)
+        vid = _voice_id(c, key, name)
+        r = c.post(EL_API + f"/v1/text-to-speech/{vid}/with-timestamps", params={"output_format": "mp3_44100_192"},
+                   headers={"xi-api-key": key}, json={"text": text, "model_id": model, "voice_settings": settings, "seed": 1234})
+        if r.status_code != 200:
+            raise VoiceUnavailable(f"ElevenLabs refused the line (HTTP {r.status_code}): {r.text[:200]}")
+        body = r.json()
+    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
+        f.write(base64.b64decode(body["audio_base64"]))
+        mp3 = f.name
+    try:
+        # 48 kHz mono like every other voice; no trimming, so the alignment times stay true
+        p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp3, "-ar", "48000", "-ac", "1", out_wav], capture_output=True, text=True)
+        if p.returncode:
+            raise VoiceUnavailable("ffmpeg failed on the ElevenLabs audio: " + p.stderr[-200:])
+    finally:
+        os.unlink(mp3)
+    return {"provider": "elevenlabs_prepaid", "placeholder": False, "voice_id": vid, "model": model, "characters": need,
+            "characters_left_before": before["characters_left_before"], "word_times": word_times(body.get("alignment"))}

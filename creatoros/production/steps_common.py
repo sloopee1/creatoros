@@ -120,7 +120,10 @@ def s_collect(ctx: Ctx):
             d = speak * (len(w) + 1) / total
             wt.append([w, round(t, 3), round(t + d, 3)])
             t += d
-        out[it["id"]] = {"dur": round(dur, 4), "sha": x.sha, "words": wt, "word_times": "estimated",
+        real = x.meta.get("word_times")
+        if real:                                  # the provider returned real alignment: use it
+            wt = [[w, float(a), float(b)] for w, a, b in real]
+        out[it["id"]] = {"dur": round(dur, 4), "sha": x.sha, "words": wt, "word_times": "provider" if real else "estimated",
                          "placeholder": bool(x.meta.get("placeholder"))}
     return {"timing": Out(json={"lines": out})}
 

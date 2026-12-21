@@ -23,7 +23,8 @@ AI_RULE = ("YouTube: disclose meaningfully altered or synthetic content that see
 PAID_RULE = "YouTube Studio 'Includes paid promotion'; CreatorOS has no sponsorship record, so a person confirms"
 CREDIT_RULE = "Licence attribution terms, and Hamdan's fair-dealing rule (credit show and creator) of 19 Dec 2026"
 # How realistic each provider's output is. Unknown providers are treated as uncertain, never as unrealistic.
-VOICE_REALISM = {"placeholder_espeak": "not_realistic", "elevenlabs": "realistic", "openvoice": "realistic"}
+VOICE_REALISM = {"placeholder_espeak": "not_realistic", "elevenlabs": "realistic", "elevenlabs_prepaid": "realistic",
+                 "openvoice": "realistic"}
 VISUAL_REALISM = {"procedural": "not_realistic", "paid_image_api": "realistic"}
 
 

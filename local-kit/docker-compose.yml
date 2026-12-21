@@ -42,6 +42,9 @@ services:
   worker:
     build: .
     command: ["sh", "/app/worker.sh"]
+    env_file:                    # ElevenLabs key, entered by the owner with SET-ELEVENLABS-KEY.cmd; worker only
+      - path: elevenlabs.env
+        required: false
     environment:
       CREATOROS_URL: http://app:8000
       CREATOROS_LEASE_SECONDS: "60"
