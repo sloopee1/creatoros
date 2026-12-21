@@ -53,7 +53,7 @@ def test_channel_setup_saves_settings_targets_and_ideas_once(pc):
     assert rows["Benny Rewinds"]["status"] == "planned"                      # never created or activated here
     assert rows["Marlo Does Lore"]["profile"]["creatoros"]["voice"].startswith("TWUKKXAylkYxxlPe4gx0;model=eleven_v4")
     assert "audience" in rows["Marlo Does Lore"]["profile"]                  # the imported profile is kept
-    assert "voice" not in rows["Character Trial"]["profile"]["creatoros"]     # not guessed: waits for Hamdan
+    assert rows["Character Trial"]["profile"]["creatoros"]["voice"].startswith("UgBBYS2sOqTuMpoF3BR0;")
 
 
 def test_an_episode_imports_clips_as_commentary_and_needs_a_channel_voice(pc):
@@ -74,9 +74,9 @@ def test_an_episode_imports_clips_as_commentary_and_needs_a_channel_voice(pc):
     with pytest.raises(SystemExit, match="not imported"):
         episode.start(dsn, str(clips / "script.txt"), "Test", "Character Trial")
     (clips / "script.txt").write_text("TITLE: t\nN[footage from=abcdefghijk]: A first line.\n")
-    channel_setup.run(dsn, str(ROOT / "phase10/channels/setup.json"))
-    with pytest.raises(SystemExit, match="no voice chosen"):                  # Character Trial's voice isn't set yet
+    with pytest.raises(SystemExit, match="no voice chosen"):                  # before setup no channel has a voice
         episode.start(dsn, str(clips / "script.txt"), "Test", "Character Trial")
+    channel_setup.run(dsn, str(ROOT / "phase10/channels/setup.json"))
     msg = episode.start(dsn, str(clips / "script.txt"), "Test", "Benny Rewinds")
     pid = msg.rsplit("/", 1)[1]
     p = _q(dsn, "select params, channel_id, author_kind from production where id = %s", pid)[0]

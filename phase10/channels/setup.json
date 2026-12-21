@@ -12,8 +12,9 @@
     "thumbnails": "One face + one judgement word",
     "cadence": "3 a week: Mon 02:00, Wed 02:00, Sat 12:00 Sydney",
     "uploads_per_week_now": 3,
-    "voice_note": "Voice not set in CreatorOS yet: Hamdan to confirm which ElevenLabs voice Character Trial uses now",
-    "source": "claude/channels/character-trial/BRIEF.md and scripts-v2.md, prepared by Claude 22 Dec 2026"
+    "source": "claude/channels/character-trial/BRIEF.md and scripts-v2.md, prepared by Claude 22 Dec 2026",
+    "voice": "UgBBYS2sOqTuMpoF3BR0;model=eleven_multilingual_v2;stability=0.5;style=0;speed=1.0",
+    "voice_source": "Mark - Natural Conversations: the owner preference recorded in machine/05-voice-sound.md (plain read, normal speed). Set 22 Dec by Claude; Hamdan can change it"
    },
    "ideas": [
     {
