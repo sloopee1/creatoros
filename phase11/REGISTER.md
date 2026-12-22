@@ -41,7 +41,7 @@ States: not started, searching, candidate found, rights verification, approved, 
 
 ## Deviations
 
-1. **Blueprint v2 said CreatorOS writes a fetch list for official YouTube uploads.** The brief says an official upload is not permission. CreatorOS therefore writes no YouTube links at all; the fetcher serves only lines the owner adds.
+1. **Blueprint v2 said CreatorOS writes a fetch list for official YouTube uploads.** The brief says an official upload is not permission. CreatorOS therefore writes no YouTube links at all; the fetcher serves only lines the owner adds. **Update 23 Dec 2026:** Hamdan restored the 17 Dec rule for show clips. Official uploads may again be used as commentary, labelled "commentary use" and signed off by him for each video. The show-clip code was not changed by the 22 Dec work, so no code change was needed. CreatorOS writing the fetch list was never built and still is not. No workarounds, as before.
 2. **Rights "verified by a person" can now be verified by rule** for outside files (`policy:acquisition.rights@1`), as the brief asks. Commentary clips still need the owner.
 3. **New policy rule `sourcing.run`**: the system may start a production only to carry out a sourcing run a person asked for, on the same channel, while the run is open. Without a run the old rule stands. Review and approval are unchanged.
 4. **The clip recorder made on 22 Dec was withdrawn.** It played YouTube in a browser to capture what the downloader had been refused, which is a workaround. It never ran.
