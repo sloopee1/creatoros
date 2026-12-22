@@ -114,16 +114,23 @@ def _text(x) -> str:
 
 class Commons:
     id, label, media = "wikimedia_commons", "Wikimedia Commons", ("video", "image")
+    last: dict = {}                                # shape of the newest answer, for the self-test
     terms = "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia"
 
     def search(self, terms: list[str], media: str) -> list[dict]:
         kind = "filetype:video" if media == "video" else "filetype:bitmap"
         j = _json("https://commons.wikimedia.org/w/api.php", {
             "action": "query", "format": "json", "formatversion": "2", "generator": "search", "gsrnamespace": "6", "gsrlimit": "20",
-            "gsrsearch": f"{kind} {' '.join(terms)}", "prop": "videoinfo", "viprop": "url|size|mime|extmetadata"})
+            "gsrsearch": f"{kind} {' '.join(terms)}", "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata"})
+        self.last = {"keys": sorted(j), "warnings": str(j.get("warnings") or "")[:300], "pages": len((j.get("query") or {}).get("pages") or [])}
+        if "error" in j:                           # Wikimedia reports faults with HTTP 200
+            e = j["error"]
+            code = str(e.get("code", ""))
+            raise SourceError("rate_limited" if code == "ratelimited" else "server_error" if code in ("maxlag", "readonly") or code.startswith("internal_api") else "bad_request",
+                              f"{code}: {e.get('info', '')}"[:300])
         out = []
         for p in sorted((j.get("query") or {}).get("pages") or [], key=lambda p: p.get("index", 0)):
-            i = (p.get("videoinfo") or [{}])[0]
+            i = (p.get("imageinfo") or [{}])[0]
             x = {k: _text((v or {}).get("value")) for k, v in (i.get("extmetadata") or {}).items()}
             mime = i.get("mime", "")
             if not i.get("url") or not (mime.startswith("video/") or mime == "application/ogg" if media == "video" else mime in ("image/jpeg", "image/png")):

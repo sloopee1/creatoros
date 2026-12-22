@@ -51,10 +51,11 @@ class World:
                 return httpx.Response(what)
         q = dict(urllib.parse.parse_qsl(req.url.query.decode()))
         if req.url.host == "commons.wikimedia.org":
+            assert q.get("prop") == "imageinfo" and "extmetadata" in q["iiprop"]
             media = "video" if "filetype:video" in q["gsrsearch"] else "image"
             want = [w.lower() for w in q["gsrsearch"].split()[1:]]
             pages = [{"pageid": n + 1, "ns": 6, "title": f"File:{f['title']}.webm" if media == "video" else f"File:{f['title']}.jpg", "index": n + 1,
-                      "videoinfo": [{"size": f["size"], "width": f["w"], "height": f["h"], **({"duration": f["seconds"]} if media == "video" else {}), "url": f["url"],
+                      "imageinfo": [{"size": f["size"], "width": f["w"], "height": f["h"], **({"duration": f["seconds"]} if media == "video" else {}), "url": f["url"],
                                      "descriptionurl": f"https://commons.wikimedia.org/wiki/File:{f['ref']}", "mime": "video/webm" if media == "video" else "image/jpeg",
                                      "extmetadata": {k: {"value": v, "source": "commons-desc-page"} for k, v in {
                                          "LicenseShortName": f["lic_name"], "LicenseUrl": f["lic_url"], "Artist": f"<a href=\"//x\">{f['owner']}</a>", "Restrictions": f["restrictions"],

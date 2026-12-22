@@ -85,7 +85,12 @@ Tests are in `tests/test_acquisition.py` and `tests/test_clip_fetcher.py`. "Stan
 
 Safety and recovery rules broken on purpose: 21. The tests caught 20 first time; the missing one (never download a file twice) now has a test and is caught.
 
-**Not proven:** no file has been fetched from the real Commons or Openverse. This workspace cannot reach them. `UPDATE.cmd` runs one real search and download from each on the PC and saves `sourcing-selftest.txt`.
+**First run on Hamdan's PC, 23 Dec 2026, 00:36 Sydney:**
+- Test 1 proven for real: yt-dlp 2026.12.12, a winget install at `AppData\Local\Microsoft\WinGet\Packages\yt-dlp.yt-dlp_...\yt-dlp.exe`, the only copy, with Deno 2.9.9. The release check worked and it is already the newest version, so the winget update route itself is still untested.
+- So an outdated yt-dlp was not the cause of the bot checks. History shows 58 videos refused that way, the last 15 in a row. The fetcher imported that and paused itself until 25 Dec, 00:31 Sydney. It made no request.
+- Openverse: real search worked (20 found, 13 usable). The one download tried failed with HTTP 502.
+- Wikimedia Commons: 0 found, which is wrong. The cause is not known, because the code ignored error messages Wikimedia sends inside a normal answer.
+- Fixed the same night: Commons is asked through `imageinfo` (the documented, widely used route); such errors are now failures; the self-test tries four files and keeps Wikimedia's raw replies if it finds nothing. **Not yet re-run on the PC, so no real file has been downloaded from either source.**
 
 ## Limits
 

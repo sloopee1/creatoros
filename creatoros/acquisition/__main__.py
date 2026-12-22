@@ -25,13 +25,37 @@ def selftest(term: str = "lighthouse") -> dict:
                 may = [f for f in fit if rights.judge(f)["allowed"]]
                 out[k] = {"found": len(got), "fit": len(fit), "allowed": len(may), "refused": sorted({rights.judge(f)["why"][:90] for f in fit if not rights.judge(f)["allowed"]})[:5]}
                 small = sorted((f for f in may if f["bytes"]), key=lambda f: f["bytes"]) or may
-                if small:
-                    with tempfile.TemporaryDirectory() as d:
-                        p = os.path.join(d, "f")
-                        n = sources.download(small[0]["file_url"], p, media)
-                        out[k].update(downloaded=n, file=runs._probe(p, media), licence=rights.judge(small[0])["licence"], page=small[0]["source_url"])
+                for f in small[:4]:                # one bad file or a passing server fault is not a verdict on the source
+                    try:
+                        with tempfile.TemporaryDirectory() as d:
+                            p = os.path.join(d, "f")
+                            n = sources.download(f["file_url"], p, media)
+                            out[k].update(downloaded=n, file=runs._probe(p, media), licence=rights.judge(f)["licence"], page=f["source_url"])
+                        break
+                    except sources.SourceError as e:
+                        out[k].setdefault("failed_files", []).append(f"{f['file_url'][:120]}: {e}")
+                if not got:
+                    out[k]["answer"] = getattr(s, "last", {})
             except sources.SourceError as e:
                 out.setdefault(k, {})["error"] = str(e)
+    if not any(v.get("found") for k, v in out.items() if k.startswith("wikimedia")):
+        out["wikimedia_raw"] = _raw(term)
+    return out
+
+
+def _raw(term) -> dict:
+    """Wikimedia found nothing: keep what it really says to a few plain requests, so the cause is on record."""
+    base = {"action": "query", "format": "json", "formatversion": "2"}
+    gen = {**base, "generator": "search", "gsrnamespace": "6", "gsrlimit": "2"}
+    out = {}
+    for name, q in {"search only": {**base, "list": "search", "srnamespace": "6", "srlimit": "2", "srsearch": f"filetype:video {term}"},
+                    "imageinfo": {**gen, "gsrsearch": f"filetype:video {term}", "prop": "imageinfo", "iiprop": "url|size|mime"},
+                    "videoinfo": {**gen, "gsrsearch": f"filetype:video {term}", "prop": "videoinfo", "viprop": "url|size|mime"},
+                    "no filetype": {**gen, "gsrsearch": term, "prop": "imageinfo", "iiprop": "url|size|mime"}}.items():
+        try:
+            out[name] = json.dumps(sources._json("https://commons.wikimedia.org/w/api.php", q))[:900]
+        except sources.SourceError as e:
+            out[name] = str(e)
     return out
 
 

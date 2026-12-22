@@ -587,3 +587,25 @@ def test_11_a_file_fetched_before_is_never_downloaded_again(conn, env, world, me
     rid = begin(conn, env, line, title="Second video")
     assert play(conn, env, rid)["status"] == "done"
     assert len(world.requests("upload.wikimedia.org")) == 1 and len(q(conn, env, "select id from asset where source = 'open_licence'")) == 1
+
+
+def test_an_error_sent_with_status_200_is_not_read_as_nothing_found(conn, env, world, media):
+    """Found on the first real run: Wikimedia reports faults inside a normal answer."""
+    world.fail["commons.wikimedia.org"] = json.dumps({"error": {"code": "badvalue", "info": "Unrecognized value"}}).encode()
+    with pytest.raises(sources.SourceError, match="bad_request: badvalue"):
+        sources.SOURCES["wikimedia_commons"].search(["city"], "video")
+    world.fail["commons.wikimedia.org"] = json.dumps({"error": {"code": "ratelimited", "info": "slow down"}}).encode()
+    rid = begin(conn, env, 'N[find="city street"]: The street was empty.\n')
+    play(conn, env, rid)
+    assert q(conn, env, "select state from source_state where source = 'wikimedia_commons'")[0]["state"] == "cooldown"
+
+
+def test_the_live_self_test_tries_another_file_and_explains_an_empty_answer(world, media):
+    from creatoros.acquisition.__main__ import selftest
+    bad = world.add("openverse", "l1", media["still"], title="Lighthouse", kind="image", w=1600, h=900)
+    world.add("openverse", "l2", media["still"], title="Lighthouse two", kind="image", w=1600, h=900)
+    world.fail[bad] = 502
+    world.fail["commons.wikimedia.org"] = b'{"batchcomplete": true}'
+    r = selftest()
+    assert r["openverse/image"]["downloaded"] > 0 and "502" in r["openverse/image"]["failed_files"][0]
+    assert r["wikimedia_commons/video"]["answer"]["keys"] == ["batchcomplete"] and set(r["wikimedia_raw"]) == {"search only", "imageinfo", "videoinfo", "no filetype"}
