@@ -1,10 +1,11 @@
 @echo off
 rem Updates CreatorOS on this PC to the new code in creatoros-src.tar.gz.
-rem 1. saves a copy of the database first, 2. rebuilds and restarts, 3. opens the page.
+rem 1. saves a copy of the database first, 2. rebuilds and restarts, 3. adds channel settings and tries the footage
+rem sources once, 4. puts the clip fetcher in charge of itself. Then it opens the page.
 rem Your data, sign-in and channel connection are kept. Nothing is uploaded to YouTube.
 cd /d "%~dp0"
 if not exist .env (echo Run SETUP.cmd first. & pause & exit /b 1)
-echo Step 1 of 3: saving a copy of the database...
+echo Step 1 of 4: saving a copy of the database...
 docker compose up -d db
 if errorlevel 1 (echo Docker could not start. Is Docker Desktop open? & pause & exit /b 1)
 timeout /t 8 >nul
@@ -12,11 +13,22 @@ docker compose exec -T db pg_dump -U postgres creatoros > backup-before-update.s
 if errorlevel 1 (echo The backup failed, so nothing was changed. Tell Claude. & pause & exit /b 1)
 for %%A in (backup-before-update.sql) do if %%~zA LSS 1000 (echo The backup looks empty, so nothing was changed. Tell Claude. & pause & exit /b 1)
 echo Saved backup-before-update.sql
-echo Step 2 of 3: rebuilding CreatorOS with the new code (a few minutes)...
+echo Step 2 of 4: rebuilding CreatorOS with the new code (a few minutes)...
 docker compose up -d --build
 if errorlevel 1 (echo The rebuild failed. Your data is untouched. Tell Claude. & pause & exit /b 1)
-echo Step 3 of 3: waiting for it to start...
-timeout /t 15 >nul
+echo Step 3 of 4: waiting for it to start...
+set /a tries=0
+:wait
+timeout /t 5 >nul
+set /a tries+=1
+docker compose exec -T app python -c "import urllib.request as u;u.urlopen('http://localhost:8000/healthz')" >nul 2>&1
+if errorlevel 1 if %tries% LSS 36 goto wait
+docker compose exec -T app python -m creatoros.channel_setup /app/phase10/channels/setup.json
+echo Trying each footage source once...
+docker compose exec -T app python -m creatoros.acquisition selftest > sourcing-selftest.txt 2>&1
+if errorlevel 1 (echo The footage sources did not answer. CreatorOS still works. Claude can read sourcing-selftest.txt.) else (echo The footage sources work.)
+echo Step 4 of 4: setting up the clip fetcher...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0clip-fetcher\install.ps1"
 start "" http://localhost:8000
 echo Done. CreatorOS is open in your browser. You can close this window.
 pause

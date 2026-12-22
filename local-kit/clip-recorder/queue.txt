@@ -1,6 +1,0 @@
-# url | folder   (Claude adds lines here; the recorder removes them when done)
-https://www.youtube.com/watch?v=agUdCEmyUpc | dexter-ep03
-https://www.youtube.com/watch?v=khSRj4SruGA | dexter-ep03
-https://www.youtube.com/watch?v=zGfqYh_O2mw | dexter-ep03
-https://www.youtube.com/watch?v=G1QluSgOsaM | dexter-ep03
-https://www.youtube.com/watch?v=nTOf1FIsBcs | dexter-ep03

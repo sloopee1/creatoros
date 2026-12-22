@@ -29,6 +29,7 @@ def pages():
         opp = one("select id from opportunity limit 1")
         tri = one("select id from trial limit 1")
         ch = one("select id from channel order by name limit 1")
+        src = one("select id from acquisition_run order by created_at limit 1")
     p = {"home": "/", "channels": "/channels", "channel": f"/channels/{ch}", "opportunities": "/opportunities",
          "opportunity": f"/opportunities/{opp}", "proposals": "/proposals", "plan": "/plan", "productions": "/productions",
          "review": f"/review/{prod}", "pipelines": "/pipelines", "editor": "/pipelines/narrated_documentary/edit",
@@ -36,7 +37,7 @@ def pages():
          "localisation": "/localisation", "inbox": "/inbox", "publishing": "/publishing", "measure": "/measure",
          "experiments": "/experiments", "experiment": f"/experiments/{tri}", "lessons": "/lessons", "comparer": "/comparer", "rules": "/rules",
          "autonomy": "/autonomy", "run": f"/autonomy/runs/{run_}", "interventions": "/interventions", "activity": "/activity",
-         "assets": "/assets", "settings": "/settings"}
+         "sourcing": "/sourcing", "sourcing_run": f"/sourcing/{src}", "assets": "/assets", "settings": "/settings"}
     return p
 
 

@@ -256,6 +256,25 @@ def _judge_mode(conn, action, ctx):
     return ALLOW, f"supervised mode: {action} authorised ({used + 1} of {a['max_per_day']} today)"
 
 
+def _judge_sourcing_run(conn, action, ctx):
+    """A sourcing run continues a production a person asked for. The system may start its revisions, and nothing else:
+    same channel, run still open, asked for by someone who is still an editor, channel not in manual mode."""
+    rid = ctx.get("acquisition_run_id")
+    if ctx.get("_actor_kind") != "step" or not rid:
+        return None
+    r = conn.execute("select * from acquisition_run where id = %s", (rid,)).fetchone()
+    from .identity import ROLE_RANK
+    if r is None or r["status"] not in ("sourcing", "producing"):
+        return DENY, "no open sourcing run covers this"
+    if str(r["channel_id"]) != str(ctx.get("channel_id")):
+        return DENY, "the sourcing run belongs to another channel"
+    if ROLE_RANK.get(_role_of(conn, r["authorised_by"]) or "", 0) < ROLE_RANK["editor"]:
+        return DENY, "the person who asked for this run is no longer an editor here"
+    if _mode(conn, ctx.get("channel_id"), action) == "manual":
+        return DENY, f"manual mode: only a person may {action}"
+    return ALLOW, "continues a production a person asked for, through its sourcing run"
+
+
 def _judge_batch_consent(conn, action, ctx):
     """Phase 9: inside a supervised run, every consequential step needs a live batch consent that covers it."""
     if ctx.get("_actor_kind") != "step" or not ctx.get("autonomy_run_id") or action not in CONSEQUENTIAL:
@@ -342,6 +361,9 @@ RULES: tuple[Rule, ...] = (
          lambda a: a == "youtube.connect.read", _judge_youtube_read),
     Rule("person.decides", 1, "Approvals, waivers, exceptions, modes and promotions are made by a person with the role.",
          lambda a: a in PERSON_ONLY, _judge_person_only),
+    Rule("sourcing.run", 1, "The system may start a production, or a revision of it, only to carry out a sourcing run a person asked"
+         " for: same channel, run still open, that person still an editor, channel not in manual mode.",
+         lambda a: a == "production.start", _judge_sourcing_run),
     Rule("batch.consent", 1, "Inside a supervised run, a consequential step needs a live batch consent for this channel,"
          " action, pipeline version and unchanged subject, with uses left.", lambda a: a in CONSEQUENTIAL, _judge_batch_consent),
     Rule("operating.mode", 2, "Manual: a person runs each step. Assisted: the system prepares, a person runs consequential"

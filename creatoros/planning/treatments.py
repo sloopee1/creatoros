@@ -31,7 +31,7 @@ CATALOGUE = {
     "still-image sequence": ("still_image", "registered stills with slow camera moves"),
     "licensed stock image": ("stock_image", "registered licensed stills"),
     "generated video": (None, "not available: needs a paid video-generation provider and a renderer for it"),
-    "motion graphics": (None, "not available beyond typography cards and charts"),
+    "motion graphics": ("kinetic_text", "the line's own words in motion; dates on an axis with timeline_graphic"),
     "coded animation": (None, "not available beyond charts and coded illustrations"),
     "character animation": (None, "not available: no character rig or animation renderer yet"),
     "hybrid composition": (None, "not available: no compositor that layers treatments yet"),
@@ -40,7 +40,8 @@ ALTERNATIVE = {"footage": "still_image", "bite": "text_on_screen", "still_image"
                "generated_image": "text_on_screen", "chart": "text_on_screen", "text_on_screen": "title_card",
                "title_card": "text_on_screen"}
 COMPLEXITY = {"title_card": "low", "text_on_screen": "low", "footage": "low", "bite": "low", "still_image": "low",
-              "stock_image": "low", "chart": "medium", "generated_image": "medium"}
+              "stock_image": "low", "chart": "medium", "generated_image": "medium",
+              "kinetic_text": "low", "timeline_graphic": "low"}
 NEEDS_ASSET = {"footage": "from", "bite": "from", "still_image": "image", "stock_image": "image"}
 
 

@@ -656,6 +656,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
     from .production import web as production_web   # Phase 3: production routes and the review player
     production_web.mount(app, store=store, person=person, same_site_post=same_site_post, need=_need,
                          worker_session=session)
+    from .acquisition import web as acquisition_web     # autonomous footage sourcing and recovery
+    acquisition_web.mount(app, person=person, same_site_post=same_site_post)
     from .planning import web as planning_web           # Phase 4: planning and packaging
     planning_web.mount(app, store=store, person=person, same_site_post=same_site_post, need=_need)
     from .review import web as review_web               # Phase 5: review, compliance and gates

@@ -34,7 +34,7 @@ services:
       CREATOROS_GOOGLE_REDIRECT_URI: http://localhost:8000/youtube/callback
       CREATOROS_COOKIE_SECURE: "0"
       CREATOROS_SNAPSHOT: /app/phase1/import/control-room-2026-12-18.jsonl
-    volumes: [files:/data]
+    volumes: ["files:/data", "./downloader-health:/downloader-health:ro"]   # the clip fetcher's status file, read only
     depends_on:
       db: {condition: service_healthy}
       id: {condition: service_started}

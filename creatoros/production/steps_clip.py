@@ -65,6 +65,8 @@ def s_select(ctx: Ctx):
     cfg = ctx.config
     idx = {x.meta["item"]: x.json() for x in ctx.inputs["indexes"]}   # keyed by the asset's key in this production
     if not idx:
+        if not any(b["treatment"] in ("footage", "bite") for b in ctx.inputs["beats"].json()["beats"]):
+            return {"picks": Out(json={"picks": {}, "notes": ["no beat uses source footage"]})}
         raise RuntimeError("no indexed source video")
     lines = ctx.inputs["timing"].json()["lines"]
     used: dict[str, list[tuple[float, float]]] = {k: [] for k in idx}

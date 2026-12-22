@@ -192,6 +192,10 @@ def main(argv: list[str]) -> int:
         elif argv[0] == "serve":     # long-running orchestrator: recovers work, runs the schedules, moves productions
             from .production import driver
             store = driver.store_from_env()
+            if store is not None:
+                import threading                   # sourcing downloads files, so it must not hold up productions
+                from .acquisition import health
+                threading.Thread(target=health.loop, args=(dsn, store), name="sourcing", daemon=True).start()
             while True:
                 if store is not None:
                     try:
