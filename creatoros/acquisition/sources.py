@@ -126,7 +126,7 @@ class Commons:
         if "error" in j:                           # Wikimedia reports faults with HTTP 200
             e = j["error"]
             code = str(e.get("code", ""))
-            raise SourceError("rate_limited" if code == "ratelimited" else "server_error" if code in ("maxlag", "readonly") or code.startswith("internal_api") else "bad_request",
+            raise SourceError("rate_limited" if code == "ratelimited" else "server_error" if code in ("maxlag", "readonly") or re.search("busy|timeout|internal_api|backend", code) else "bad_request",
                               f"{code}: {e.get('info', '')}"[:300])
         out = []
         for p in sorted((j.get("query") or {}).get("pages") or [], key=lambda p: p.get("index", 0)):

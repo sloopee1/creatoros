@@ -90,7 +90,13 @@ Safety and recovery rules broken on purpose: 21. The tests caught 20 first time;
 - So an outdated yt-dlp was not the cause of the bot checks. History shows 58 videos refused that way, the last 15 in a row. The fetcher imported that and paused itself until 25 Dec, 00:31 Sydney. It made no request.
 - Openverse: real search worked (20 found, 13 usable). The one download tried failed with HTTP 502.
 - Wikimedia Commons: 0 found, which is wrong. The cause is not known, because the code ignored error messages Wikimedia sends inside a normal answer.
-- Fixed the same night: Commons is asked through `imageinfo` (the documented, widely used route); such errors are now failures; the self-test tries four files and keeps Wikimedia's raw replies if it finds nothing. **Not yet re-run on the PC, so no real file has been downloaded from either source.**
+- Fixed the same night: Commons is asked through `imageinfo` (the documented, widely used route); such errors are now failures; the self-test tries four files and keeps Wikimedia's raw replies if it finds nothing.
+
+**Second run, 23 Dec 2026, 00:46 Sydney:**
+- Wikimedia video PROVEN against the real source: 20 found, 16 fit, 5 allowed (the others refused as share-alike), and one CC BY 4.0 file downloaded, decoded and judged (1280x720, 9 s). This was the self-test; no whole video has been made from real sources yet.
+- Wikimedia stills: its search answered "too busy". That is temporary, and may also explain the empty first run (not confirmed). It was being treated as final; it is now waited out and retried.
+- Openverse: search works, download still not proven. The self-test only tried one photo, whose Flickr address gives HTTP 502 each time. It now tries four.
+- Both fixes are in the kit and take effect at the next UPDATE.
 
 ## Limits
 

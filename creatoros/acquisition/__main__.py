@@ -24,7 +24,7 @@ def selftest(term: str = "lighthouse") -> dict:
                 fit = [f for f in got if not choose.problems(spec, f)]
                 may = [f for f in fit if rights.judge(f)["allowed"]]
                 out[k] = {"found": len(got), "fit": len(fit), "allowed": len(may), "refused": sorted({rights.judge(f)["why"][:90] for f in fit if not rights.judge(f)["allowed"]})[:5]}
-                small = sorted((f for f in may if f["bytes"]), key=lambda f: f["bytes"]) or may
+                small = sorted(may, key=lambda f: f["bytes"] or float("inf"))     # smallest first; unknown sizes last
                 for f in small[:4]:                # one bad file or a passing server fault is not a verdict on the source
                     try:
                         with tempfile.TemporaryDirectory() as d:

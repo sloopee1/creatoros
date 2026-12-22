@@ -609,3 +609,16 @@ def test_the_live_self_test_tries_another_file_and_explains_an_empty_answer(worl
     r = selftest()
     assert r["openverse/image"]["downloaded"] > 0 and "502" in r["openverse/image"]["failed_files"][0]
     assert r["wikimedia_commons/video"]["answer"]["keys"] == ["batchcomplete"] and set(r["wikimedia_raw"]) == {"search only", "imageinfo", "videoinfo", "no filetype"}
+
+
+def test_a_busy_search_is_waited_out_not_given_up_on(conn, env, world, media):
+    """Seen for real on 23 Dec: Wikimedia's search was briefly too busy."""
+    world.fail["commons.wikimedia.org"] = json.dumps({"error": {"code": "cirrussearch-too-busy-error", "info": "Search is currently too busy."}}).encode()
+    rid = begin(conn, env, 'N[find="city street"]: The street was empty.\n')
+    runs.tick(conn, env["store"], env["ws"])
+    assert beats(conn, env, rid)["b01"]["status"] == "searching"
+    world.fail.clear()
+    city(world, media)
+    with db.tenant(conn, env["ws"]):
+        conn.execute("update footage_requirement set next_at = null")
+    assert play(conn, env, rid)["status"] == "done" and beats(conn, env, rid)["b01"]["status"] == "ready"
