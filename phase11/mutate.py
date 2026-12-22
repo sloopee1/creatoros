@@ -30,7 +30,7 @@ M = [
 ]
 T = {"acq": "tests/test_acquisition.py", "ps": "tests/test_clip_fetcher.py"}
 missed = 0
-todo = [m for m in M if m[3]]
+todo = [m for m in M if m[3] and (len(sys.argv) < 2 or sys.argv[1] in m[1])]
 for path, old, new, t in todo:
     f = ROOT / path
     src = f.read_text()

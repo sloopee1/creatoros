@@ -28,6 +28,15 @@ PHASE 3 TEST (production engine; nothing is uploaded or published)
     productions that render on this PC (a few minutes). Open http://localhost:8000/productions
     and click each one to review it. The voice is a robotic placeholder on purpose.
 
+UPDATES
+ Double-click UPDATE.cmd. It backs up the database, rebuilds, adds the channel settings, tries the footage
+ sources once, and puts the clip fetcher in charge of itself (it then starts whenever you sign in to Windows).
+
+FOOTAGE
+ Make > Footage sourcing takes a script and finds or makes a picture for every line by itself. It uses openly
+ licensed files and original visuals. It never asks YouTube. The clip fetcher is a separate program that works
+ only through your own HQ\tvclips\queue.txt, updates itself, and stops asking when YouTube refuses.
+
 EVERY DAY USE
  START.cmd starts it, STOP.cmd stops it (data is kept). It measures only while it runs.
  In Testing mode Google ends each channel connection after 7 days: click Connect again.

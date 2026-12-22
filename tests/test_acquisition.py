@@ -576,3 +576,14 @@ def test_a_draft_plan_gets_its_pictures_and_still_waits_for_approval(conn, env, 
         p = conn.execute("select id, version, status, author_ref from treatment_plan where idea_id = %s order by version desc limit 1", (i,)).fetchone()
         assert p["version"] == 2 and p["status"] == "draft" and treatments.plan(conn, p["id"])["problems"] == []
         assert conn.execute("select count(*) as n from production").fetchone()["n"] == 0
+
+
+def test_11_a_file_fetched_before_is_never_downloaded_again(conn, env, world, media, monkeypatch):
+    """Even when the library does not offer it, the record of the earlier fetch is enough."""
+    world.add("commons", "street", media["a"], title="City street", lic="cc0")
+    line = 'N[find="city street"]: The street was empty.\n'
+    play(conn, env, begin(conn, env, line))
+    monkeypatch.setattr(runs, "_library", lambda *a: [])
+    rid = begin(conn, env, line, title="Second video")
+    assert play(conn, env, rid)["status"] == "done"
+    assert len(world.requests("upload.wikimedia.org")) == 1 and len(q(conn, env, "select id from asset where source = 'open_licence'")) == 1
