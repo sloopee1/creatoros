@@ -164,13 +164,42 @@ def test_04_a_bot_check_pauses_everything_and_repeated_ones_open_the_breaker(pc)
         pc.run()
     h = pc.health()
     assert h["strikes"] == 3 and h["breaker"] == "open" and h["paused"]
-    assert len(pc.calls()) == 3 and len({c[-1] for c in pc.calls()}) == 3     # each refused video asked once, ever
-    pc.queue("AAAAAAAAAAA", "DDDDDDDDDDD")
+    assert len(pc.calls()) == 3 and len({c[-1] for c in pc.calls()}) == 3     # one ask per pause, a different video each time
     pc.forget_pause()
     pc.plan()
     assert pc.run() == "asked:ok" and pc.calls()[-1][-1].endswith("DDDDDDDDDDD")
     assert pc.health()["breaker"] == "closed" and pc.health()["strikes"] == 0
-    assert "bot_verification: not asked again" in (pc.root / "tvclips/queue-failed.txt").read_text()
+    for _ in range(3):                                             # YouTube answers again: the refused ones are fetched, not written off
+        assert pc.run() == "asked:ok"
+    assert pc.run() == "idle" and not (pc.root / "tvclips/queue-failed.txt").exists()
+
+
+def test_a_video_refused_five_times_is_given_up(pc):
+    pc.queue("AAAAAAAAAAA")
+    pc.plan(**{"*": BOT})
+    for _ in range(5):
+        assert pc.run() == "asked:bot_verification" and pc.run() in ("paused", "idle")
+        pc.forget_pause()
+    pc.queue("AAAAAAAAAAA")
+    assert pc.run() == "idle" and len(pc.calls()) == 5
+    assert "bot_verification" in (pc.root / "tvclips/queue-failed.txt").read_text()
+
+
+def test_links_left_beside_the_fetcher_join_the_queue_once_and_respect_the_pause(pc):
+    pc.queue("AAAAAAAAAAA")
+    pc.plan(**{"AAAAAAAAAAA": BOT})
+    assert pc.run() == "asked:bot_verification"
+    s = pc.state()                                                 # a record made by the earlier version, which called this final
+    s["items"]["AAAAAAAAAAA"] = {"url": "x", "class": "bot_verification", "attempts": 1, "final": True, "from_history": True}
+    (pc.path / "state/state.json").write_text(json.dumps(s))
+    pc.queue()
+    add = pc.path / "add.txt"
+    add.write_text("https://www.youtube.com/watch?v=AAAAAAAAAAA | tvclips/ep/src\nnot a link\n")
+    assert pc.run("once", "-AddFile", str(add)) == "paused" and not add.exists() and pc.health()["queue"] == 1
+    assert len(pc.calls()) == 1
+    pc.forget_pause()
+    pc.plan()
+    assert pc.run("once", "-AddFile", str(add)) == "asked:ok" and pc.health()["queue"] == 0
 
 
 def test_05_no_workaround_exists_in_the_fetcher_or_in_creatoros(pc):

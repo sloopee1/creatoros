@@ -4,8 +4,8 @@
 # What it does: works through the owner's own queue file one line at a time, records the real reason for every
 # failure, keeps its own yt-dlp up to date through the way it was installed, and backs off when YouTube says no.
 # What it never does: cookies, sign-in, browser profiles, proxies, changing address, pretending to be another
-# browser, tokens or token plug-ins. A "confirm you're not a bot" answer is final for that video, and pauses all
-# requests. Pacing exists to limit traffic; it is not a way round a restriction.
+# browser, tokens or token plug-ins. A "confirm you're not a bot" answer pauses all requests. When the pause is over,
+# one video is asked for in the ordinary way; a refusal starts the pause again. A video refused five times is given up. Pacing exists to limit traffic; it is not a way round a restriction.
 #
 #   clip-fetcher.ps1 -Action run        keep watching the queue (what the logon task runs)
 #   clip-fetcher.ps1 -Action once       one pass, then exit
@@ -14,7 +14,7 @@
 param(
   [ValidateSet('run', 'once', 'maintain', 'classify', 'health')] [string]$Action = 'run',
   [string]$Hq = '', [string]$StateDir = '', [string]$HealthCopy = '', [string]$YtDlp = '', [string]$LogFile = '',
-  [string]$ReleaseSource = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', [string]$ConfigFile = ''
+  [string]$ReleaseSource = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', [string]$ConfigFile = '', [string]$AddFile = ''
 )
 $ErrorActionPreference = 'Continue'
 if (-not $StateDir) { $StateDir = Join-Path $PSScriptRoot 'state' }
@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 # -- settings (config.json overrides) ---------------------------------------------------------------------------
 $Cfg = @{
   spacing_seconds = 90; daily_limit = 20; max_attempts = 3; backoff_minutes = 10; poll_seconds = 60
-  bot_cooldown_hours = 24; rate_cooldown_hours = 6; breaker_after = 3; breaker_hours = 72; maintain_hours = 24; min_free_gb = 5
+  bot_cooldown_hours = 24; rate_cooldown_hours = 6; breaker_after = 3; max_refusals = 5; breaker_hours = 72; maintain_hours = 24; min_free_gb = 5
 }
 function ConvertTo-Table($o) {
   if ($null -eq $o) { return $null }
@@ -103,7 +103,7 @@ function Get-ErrorClass([string]$text, [string]$version = '', [string]$latest = 
   if ($line.Length -gt 600) { $line = $line.Substring(0, 600) }
   return @{ class = $class; signals = $signals; error = $line }
 }
-$Final = @('private_video', 'deleted_video', 'age_restricted', 'region_restricted', 'unavailable', 'unsupported_extractor', 'bot_verification', 'po_token_missing')
+$Final = @('private_video', 'deleted_video', 'age_restricted', 'region_restricted', 'unavailable', 'unsupported_extractor', 'po_token_missing')
 
 function Compare-Version([string]$a, [string]$b) {
   $x = @($a -split '[^0-9]+' | Where-Object { $_ } | ForEach-Object { [int64]$_ }); $y = @($b -split '[^0-9]+' | Where-Object { $_ } | ForEach-Object { [int64]$_ })
@@ -206,6 +206,26 @@ function Remove-Line([string]$line, [string]$to, [string]$note) {
   $keep = @(Get-Content $q | Where-Object { $_.Trim() -ne $line })
   Write-Safe $q (($keep -join "`r`n") + "`r`n")
 }
+function Move-ToEnd([string]$line) {         # a refused video waits behind the others
+  $q = Join-Path $Hq 'tvclips/queue.txt'
+  $keep = @(Get-Content $q | Where-Object { $_.Trim() -ne $line -and $_.Trim() -ne '' }) + $line
+  Write-Safe $q (($keep -join "`r`n") + "`r`n")
+}
+function Test-GivenUp($it) {                 # a bot check is about the connection, not the video, so it is not final at once
+  if (-not $it) { return $false }
+  if ($it.class -eq 'bot_verification') { return ([int]$it.refusals -ge $Cfg.max_refusals) }
+  return [bool]$it.final
+}
+function Import-Added {                      # links left in add.txt beside this script join the queue once
+  $a = Join-Path $PSScriptRoot 'add.txt'; if ($AddFile) { $a = $AddFile }
+  if (-not (Test-Path $a)) { return }
+  $new = @(Get-Content $a | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^https?://' -and @(Get-Queue) -notcontains $_ })
+  Move-Item -Force $a "$a.taken"
+  if ($new.Count) {
+    $q = Join-Path $Hq 'tvclips/queue.txt'; $old = @(); if (Test-Path $q) { $old = @(Get-Content $q | Where-Object { $_.Trim() -ne '' }) }
+    Write-Safe $q ((($old + $new) -join "`r`n") + "`r`n")
+  }
+}
 function Import-History {                    # start from what already happened, so old refusals are not repeated
   if ($script:S.seeded) { return }
   $f = Join-Path $Hq 'tvclips/queue-failed.txt'; $l = Join-Path $Hq 'tvclips/fetcher-log.txt'
@@ -259,6 +279,7 @@ function Test-Download([string]$dir, [string]$key) {
 }
 
 function Invoke-Pass {                       # at most one request per call; returns what happened
+  Import-Added
   $day = (Now-Utc).ToString('yyyy-MM-dd'); if ($script:S.day -ne $day) { $script:S.day = $day; $script:S.day_count = 0 }
   foreach ($line in (Get-Queue)) {
     $parts = $line.Split('|'); $url = $parts[0].Trim(); $key = Get-VideoKey $url
@@ -267,7 +288,7 @@ function Invoke-Pass {                       # at most one request per call; ret
     $dest = Join-Path $Hq $folder
     $it = $script:S.items[$key]
     if ((Test-Download $dest $key) -eq '') { Remove-Line $line 'queue-done.txt' '  # already here'; continue }
-    if ($it -and $it.final) { Remove-Line $line 'queue-failed.txt' "  # $($it.class): not asked again"; Add-Record 'attempts.jsonl' @{ key = $key; class = $it.class; skipped = $true }; continue }
+    if (Test-GivenUp $it) { Remove-Line $line 'queue-failed.txt' "  # $($it.class): not asked again"; Add-Record 'attempts.jsonl' @{ key = $key; class = $it.class; skipped = $true }; continue }
     if ((From-Iso $script:S.cooldown_until) -gt (Now-Utc)) { return 'paused' }
     if ($script:S.day_count -ge $Cfg.daily_limit) { return 'daily_limit' }
     if ($it -and (From-Iso $it.next_at) -gt (Now-Utc)) { continue }
@@ -281,7 +302,7 @@ function Invoke-Pass {                       # at most one request per call; ret
     $text = $o.text
     if ($o.code -eq 0) { $bad = Test-Download $dest $key; if ($bad) { $text += "`nERROR: $bad"; $o.code = 1 } }
     if (-not $it) { $it = @{ url = $url; attempts = 0 } }
-    $it.attempts = 1 + [int]$it.attempts
+    if ($o.code -eq 0 -or $text -notmatch 'confirm you.{1,8}re not a bot') { $it.attempts = 1 + [int]$it.attempts }
     if ($o.code -eq 0) {
       $it.class = 'ok'; $it.final = $true; $it.error = ''; $script:S.strikes = 0; $script:S.breaker = 'closed'; $script:S.cooldown_until = $null; $script:S.cooldown_reason = ''
       Remove-Line $line 'queue-done.txt' ''
@@ -289,9 +310,13 @@ function Invoke-Pass {                       # at most one request per call; ret
       $c = Get-ErrorClass $text $script:S.tool.version $script:S.tool.latest
       $it.class = $c.class; $it.error = $c.error; $it.signals = $c.signals
       $it.final = ($Final -contains $c.class) -or ($it.attempts -ge $Cfg.max_attempts)
-      if ($c.class -eq 'bot_verification') { $script:S.strikes++; Set-Pause $c.class (Now-Utc) }
+      if ($c.class -eq 'bot_verification') {
+        $it.refusals = 1 + [int]$it.refusals; $it.final = Test-GivenUp $it
+        $script:S.strikes++; Set-Pause $c.class (Now-Utc)
+      }
       elseif ($c.class -eq 'rate_limited') { Set-Pause $c.class (Now-Utc) }
       if ($it.final) { Remove-Line $line 'queue-failed.txt' "  # $($c.class): $($c.error)" }
+      elseif ($c.class -eq 'bot_verification') { $it.next_at = $null; Move-ToEnd $line }
       else { $it.next_at = Iso ((Now-Utc).AddMinutes($Cfg.backoff_minutes * [Math]::Pow(2, $it.attempts - 1))) }
       if ($c.class -in @('outdated_yt_dlp', 'js_runtime')) { $script:S.last_maintain = $null }     # look at the tool before the next try
     }

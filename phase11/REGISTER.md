@@ -23,7 +23,8 @@ Brief from Hamdan, 22 Dec 2026, 18:35 Sydney. Built the same evening. Spend US$0
 ## Fetcher rules
 
 - One request at a time, 90 s apart, at most 20 a day, at most 3 tries for a technical error with doubling waits.
-- Bot verification: that video is never asked for again; everything pauses 24 h. Three in a row: 72 h. HTTP 429: 6 h.
+- Bot verification: everything pauses 24 h, then one video is asked for in the ordinary way. A refused video waits at the end of the queue and is given up after 5 refusals (changed 23 Dec; it used to be never asked again, but 44 refused attempts in the old log were for videos that downloaded at another time). Three in a row: 72 h, until one works. HTTP 429: 6 h.
+- Links left in `add.txt` beside the script join the queue once.
 - Maintenance once a day: finds the program really used, compares it with the official GitHub release, updates it the way it was installed (winget, pip or its own updater), checks it still starts and knows YouTube, and puts the old one back if not.
 - Every call ignores config files, plug-ins, cookies and proxies, so a setting elsewhere cannot add a workaround.
 
