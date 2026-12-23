@@ -11,11 +11,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 import httpx
 
@@ -46,6 +49,23 @@ PROVIDERS = {
 
 class VoiceUnavailable(RuntimeError):
     pass
+
+
+def _patient(send):
+    """Call ElevenLabs; when it answers 429 (slow down) wait as long as it asks, or 5, 10, 20, 40 s, then try again."""
+    for n in range(5):
+        r = send()
+        if r.status_code != 429 or n == 4:
+            return r
+        try:
+            wait = float(r.headers.get("retry-after", ""))
+        except ValueError:
+            wait = 5 * 2 ** n
+        time.sleep(min(60.0, max(1.0, wait)))
+
+
+_plan: dict = {}                # last plan reading and the characters spent since, so not every line asks again
+PLAN_FRESH_S, PLAN_MARGIN = 120, 20000
 
 
 def synthesize(provider: str, text: str, voice: str, out_wav: str, rate_wpm: int = 165) -> dict:
@@ -83,7 +103,12 @@ def synthesize(provider: str, text: str, voice: str, out_wav: str, rate_wpm: int
 
 def credit_check(c: httpx.Client, key: str, need: int) -> dict:
     """Refuse unless the plan's remaining characters cover this line plus a reserve, and no overage exists."""
-    r = c.get(EL_API + "/v1/user/subscription", headers={"xi-api-key": key})
+    p = _plan.get(key)
+    if p and time.time() - p["read"] < PLAN_FRESH_S and p["left"] - p["spent"] - need > PLAN_MARGIN:
+        p["spent"] += need      # far from the limit and read moments ago: count it here
+        return {**p["info"], "characters_left_before": p["left"] - p["spent"] + need}
+    _plan.pop(key, None)
+    r = _patient(lambda: c.get(EL_API + "/v1/user/subscription", headers={"xi-api-key": key}))
     if r.status_code != 200:
         raise VoiceUnavailable(f"could not read the ElevenLabs plan (HTTP {r.status_code}); nothing was voiced")
     s = r.json()
@@ -99,7 +124,9 @@ def credit_check(c: httpx.Client, key: str, need: int) -> dict:
     if need + EL_RESERVE_CHARS > left:
         raise VoiceUnavailable(f"refused to avoid new charges: this line needs {need} characters and the plan has {left} left"
                                f" (CreatorOS keeps {EL_RESERVE_CHARS} in reserve); nothing was voiced")
-    return {"characters_left_before": left, "plan_limit": limit, "resets_at_unix": s.get("next_character_count_reset_unix")}
+    info = {"characters_left_before": left, "plan_limit": limit, "resets_at_unix": s.get("next_character_count_reset_unix")}
+    _plan[key] = {"read": time.time(), "left": left, "spent": need, "info": info}
+    return info
 
 
 def _voice_id(c: httpx.Client, key: str, voice: str) -> str:
@@ -153,7 +180,42 @@ def parse_voice(spec: str) -> tuple[str, str, dict]:
     return voice, model, settings
 
 
+def saved_key(text: str, voice: str) -> str:
+    name, model, settings = parse_voice(voice)
+    return hashlib.sha256(json.dumps([name, model, settings, text], sort_keys=True).encode()).hexdigest()[:32]
+
+
+def saved_line(text: str, voice: str) -> tuple[str, dict] | None:
+    """A line already voiced and paid for (same words, voice, model and settings), kept in CREATOROS_VOICE_SAVED."""
+    d = os.environ.get("CREATOROS_VOICE_SAVED")
+    if not d:
+        return None
+    base = os.path.join(d, saved_key(text, voice))
+    try:
+        with open(base + ".json") as f:
+            return (base + ".wav", json.load(f)) if os.path.getsize(base + ".wav") > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_line(folder: str, text: str, voice: str) -> dict:
+    """Voice one line into the folder unless it is already there. Used to voice an episode once and reuse it."""
+    base = os.path.join(folder, saved_key(text, voice))
+    if os.path.exists(base + ".json") and os.path.exists(base + ".wav"):
+        with open(base + ".json") as f:
+            return {**json.load(f), "reused": True}
+    info = _elevenlabs_prepaid(text, voice, base + ".wav")
+    with open(base + ".json.part", "w") as f:
+        json.dump(info, f)
+    os.replace(base + ".json.part", base + ".json")
+    return info
+
+
 def _elevenlabs_prepaid(text: str, voice: str, out_wav: str) -> dict:
+    hit = saved_line(text, voice)
+    if hit:
+        shutil.copyfile(hit[0], out_wav)
+        return {**hit[1], "reused": True, "characters": 0}
     key = os.environ.get("CREATOROS_ELEVENLABS_API_KEY", "")
     if os.environ.get("CREATOROS_ELEVENLABS_PREPAID") != "1" or not key:
         raise VoiceUnavailable("ElevenLabs is not set up on this worker (the owner runs SET-ELEVENLABS-KEY.cmd on the PC)")
@@ -162,8 +224,9 @@ def _elevenlabs_prepaid(text: str, voice: str, out_wav: str) -> dict:
         before = credit_check(c, key, need)
         name, model, settings = parse_voice(voice)
         vid = _voice_id(c, key, name)
-        r = c.post(EL_API + f"/v1/text-to-speech/{vid}/with-timestamps", params={"output_format": "mp3_44100_192"},
-                   headers={"xi-api-key": key}, json={"text": text, "model_id": model, "voice_settings": settings, "seed": 1234})
+        r = _patient(lambda: c.post(EL_API + f"/v1/text-to-speech/{vid}/with-timestamps", params={"output_format": "mp3_44100_192"},
+                                    headers={"xi-api-key": key},
+                                    json={"text": text, "model_id": model, "voice_settings": settings, "seed": 1234}))
         if r.status_code != 200:
             raise VoiceUnavailable(f"ElevenLabs refused the line (HTTP {r.status_code}): {r.text[:200]}")
         body = r.json()

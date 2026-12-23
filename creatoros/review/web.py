@@ -78,6 +78,12 @@ class WaiveReq(BaseModel):
     reason: str
 
 
+class CommentaryReq(BaseModel):
+    legal_basis: str
+    credit_text: str
+    analysis_note: str
+
+
 class InboxReq(BaseModel):
     type: str
     subject: str
@@ -258,6 +264,18 @@ def mount(app, *, store, person, same_site_post):
         conn, me, uid, ws = who(p)
         visible(conn, me, pid)
         return run(lambda: decisions.waive_check(conn, pid, body.check, person=uid, reason=body.reason) or {"ok": True})
+
+    @app.post("/api/v1/review/{pid}/commentary", **post)
+    def commentary(pid: str, body: CommentaryReq, p=Depends(person, scope="function")):
+        conn, me, uid, ws = who(p)
+        visible(conn, me, pid)
+
+        def go():
+            out = rights.grant_commentary(conn, store, ws, pid, person=uid, detail=body.model_dump())
+            if store is not None:
+                readiness.record(conn, store, ws, pid, actor=("person", uid))
+            return out
+        return run(go)
 
     @app.get("/api/v1/review/{pid}/rights")
     def rights_report(pid: str, p=Depends(person, scope="function")):
@@ -450,6 +468,16 @@ def sections(conn, store, ws, pr) -> str:
     r_rows = [[x["title"], x["why"], U.sev(x["severity"]), x.get("exception") or "—"] for x in comp["problems"]]
     rights_html = (U.table(["Asset", "Problem", "Severity", "Exception"], r_rows) if r_rows else
                    U.callout(f"{comp['assets']} asset(s), no rights problems", "Every asset has a rights basis that allows this use.", tone="ok"))
+    waiting = [x for x in comp["problems"] if x["code"] == "commentary_claim_unverified" and not x.get("exception")]
+    rights_btn = U.button(f"Sign off {len(waiting)} commentary clip{'s' if len(waiting) != 1 else ''}", size="sm", ic="check", act=f"{api}/commentary",
+                          form={"title": "Sign off commentary use for this video", "body":
+        f"This covers all {len(waiting)} show clips listed under Rights, in this video only. It records your decision to rely on fair dealing"
+        " for criticism or review. It is not a licence, and the rights holder can still claim or strike the video.", "fields": [
+        {"name": "legal_basis", "label": "Legal basis you rely on", "type": "textarea", "min": 10,
+         "value": "Fair dealing for criticism or review (Copyright Act 1968, s 41)"},
+        {"name": "credit_text", "label": "Credit for the description", "type": "textarea", "min": 10,
+         "placeholder": "Show, rights holder and where the clips come from"},
+        {"name": "analysis_note", "label": "How the narration analyses the clips", "type": "textarea", "min": 10}]}, done="Signed off") if waiting else ""
     d_rows = [[d["category"].replace("_", " "), U.status(d["assessment"]), d["platform_setting"], d["decision"] or U.badge("waiting for a person", "warn"),
                U.raw(f'<span class="meta">{e(d["basis"])}</span>')] for d in disclosure.latest(conn, pid)]
     caps = C.captions(conn, store, ws, pid)
@@ -461,7 +489,7 @@ def sections(conn, store, ws, pr) -> str:
                              empty_state=U.empty("No repairs", "Repairs requested on any version of this video appear here.", compact=True)),
                      title="Repairs (this video)", ic="refresh-cw", flush=True, actions=repair_btn)
             + U.grid(U.card(U.table(["Render", "Made", "Status", "Segments rendered / reused"], v_rows), title="Render versions", ic="history", flush=True),
-                     U.card(rights_html, title="Rights", ic="shield-check", flush=not r_rows), cols=2)
+                     U.card(rights_html, title="Rights", ic="shield-check", flush=not r_rows, actions=rights_btn), cols=2)
             + U.card(U.table(["Category", "Assessment", "Platform setting", "Decision", "Basis"], d_rows,
                              empty_state=U.empty("Not assessed", "Run the checks to assess what YouTube's realistic-content disclosure needs.", compact=True)),
                      title="Disclosure", ic="info", flush=True)

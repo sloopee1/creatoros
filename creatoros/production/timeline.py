@@ -109,11 +109,14 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
             for k, x in enumerate(pk):
                 e = t1 if k == len(pk) - 1 else c + max(1, round(x["dur"] * fps)) / fps
                 s = add_seg(b, tr, c, e, {"src": x["sha"]}, {"in": round(x["in"], 3), "motion": motion,
-                                                             "asset": x["key"], "hold_from": x.get("hold_from")})
+                                                             "asset": x["key"], "hold_from": x.get("hold_from"),
+                                                             **({"freeze": True, "ring": x.get("ring")} if x.get("freeze") else {})})
+                if x.get("freeze"):
+                    static.append([round(c, 3), round(e, 3)])
                 ids.append(s["id"])
                 if tr.timing == "source":
                     audio.append({"kind": "bite", "beat": b["id"], "sha": x["sha"], "in": round(x["in"], 3),
-                                  "dur": round(e - c, 4), "t": round(c, 4), "asset": x["key"]})
+                                  "dur": round(e - c, 4), "t": round(c, 4), "asset": x["key"], **({"mute": x["mute"]} if x.get("mute") else {})})
                 c = e
         elif tr.renderer == "still":
             if tr.id == "generated_image":

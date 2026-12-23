@@ -111,3 +111,17 @@ def grant_exception(conn, store, ws, prod_id, asset_id, code, *, person, detail:
     audit.append(conn, actor_kind="person", actor_ref=person, action="rights.exception_granted", subject=str(asset_id),
                  detail={"code": code, "production": str(prod_id), "approval": str(aid)})
     return str(aid)
+
+
+def grant_commentary(conn, store, ws, prod_id, *, person, detail: dict, note: str = "") -> dict:
+    """One decision by the owner covering every commentary clip in one render. It is still recorded clip by clip, each
+    with the same evidence and its own source, so nothing is hidden behind the single form. It covers this render only
+    and only the commentary problem: any other rights problem stays as it is."""
+    open_ = [x for x in compliance(conn, store, ws, prod_id)["problems"]
+             if x["code"] == "commentary_claim_unverified" and x["exceptionable"] and not x["exception"]]
+    if not open_:
+        raise C.ReviewError("this render has no commentary clips waiting for a decision")
+    with conn.transaction():
+        ids = [grant_exception(conn, store, ws, prod_id, x["asset"], x["code"], person=person, detail=detail,
+                               note=note or f"one decision for all {len(open_)} commentary clips in this video") for x in open_]
+    return {"clips": len(ids), "exceptions": ids}

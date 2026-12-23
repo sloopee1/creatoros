@@ -52,6 +52,40 @@ def s_index(ctx: Ctx):
                          meta={"item": a["key"]})}
 
 
+RANGE = re.compile(r"(freeze:)?([A-Za-z0-9_]+)@([\d.]+)(?:-([\d.]+))?(?:\(([\d.]+),([\d.]+),([\d.]+)\))?$")
+
+
+def exact_ranges(spec: str, need: float, idx: dict, beat: str) -> list[dict]:
+    """`ranges=KEY@10.2-13.4,KEY2@55-57,freeze:KEY@80.9-83(0.4,0.3,0.12)`: the exact pictures a person chose for a line,
+    in order, from any of the production's videos. A freeze holds one frame; (x,y,r) draws a ring around that point
+    (fractions of the frame). The last piece is trimmed to the line; too little picture is an error, never a filler."""
+    got, rem = [], need
+    for part in re.split(r",(?![^(]*\))", spec):
+        m = RANGE.match(part.strip())
+        if not m or (not m.group(4)):
+            raise RuntimeError(f"beat {beat}: cannot read the range '{part}'")
+        key, a, e = m.group(2), float(m.group(3)), float(m.group(4))
+        if key not in idx:
+            raise RuntimeError(f"beat {beat}: source '{key}' is not an indexed asset")
+        if not 0 <= a < e or (a if m.group(1) else e) > idx[key]["duration"] + 0.05:
+            raise RuntimeError(f"beat {beat}: {a}-{e} s is outside the {idx[key]['duration']} s source")
+        if rem <= 1e-3:
+            break
+        d = min(rem, e - a)
+        pick = {"key": key, "sha": idx[key]["sha"], "in": a, "dur": round(d, 4), "shot": None}
+        if m.group(1):
+            pick["freeze"] = True
+            if m.group(5):
+                pick["ring"] = [float(m.group(i)) for i in (5, 6, 7)]
+        got.append(pick)
+        rem -= d
+    if rem > 0.02:
+        raise RuntimeError(f"beat {beat}: the chosen ranges are {rem:.2f} s too short for its line")
+    if rem > 0:
+        got[-1]["dur"] = round(got[-1]["dur"] + rem, 4)
+    return got
+
+
 @step("clip.select", name="Choose source ranges",
       description="Assigns source ranges to every footage and bite beat from the script's hints, then fills the "
                   "rest with the next unused, usable shots. Never cuts inside a shot, never reuses a range.",
@@ -86,6 +120,11 @@ def s_select(ctx: Ctx):
     for b in sorted(beats, key=lambda b: b["treatment"] != "bite"):
         p = b.get("params", {})
         key = p.get("from") or next(iter(idx))
+        if b["treatment"] == "footage" and p.get("ranges"):
+            picks[b["id"]] = exact_ranges(p["ranges"], lines[b["id"]]["dur"] + cfg["gap_after_narration"], idx, b["id"])
+            for x in picks[b["id"]]:
+                used[x["key"]].append((x["in"], x["in"] + (0.04 if x.get("freeze") else x["dur"])))
+            continue
         if b["treatment"] in ("footage", "bite") and key not in idx:
             raise RuntimeError(f"beat {b['id']}: source '{key}' is not an indexed asset")
         if b["treatment"] == "bite":
@@ -99,6 +138,8 @@ def s_select(ctx: Ctx):
                 raise RuntimeError(f"beat {b['id']}: range {a}-{e} s is already used")
             used[key].append((a, e))
             picks[b["id"]] = [{"key": key, "sha": idx[key]["sha"], "in": a, "dur": round(e - a, 4), "shot": None}]
+            if p.get("mute"):
+                picks[b["id"]][0]["mute"] = [[float(y) for y in x.split("-")] for x in p["mute"].split(",")]
             continue
         if b["treatment"] != "footage":
             continue

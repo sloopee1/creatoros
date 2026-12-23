@@ -36,6 +36,12 @@ def key_for(path: pathlib.Path) -> str:
     return re.sub(r"[^A-Za-z0-9_]", "_", path.stem.split(".")[0])
 
 
+def youtube_id(path: pathlib.Path) -> str:
+    """The upload a clip was cut from, when its file name says so: ID.mp4 (the video) or ID__part.mp4 (excerpts of it)."""
+    m = re.fullmatch(r"([A-Za-z0-9_-]{11})(?:__.*)?", path.stem.split(".")[0])
+    return m.group(1) if m else ""
+
+
 def import_dir(dsn, folder: str, note: str) -> dict:
     store = _store()
     ws = _workspaces(dsn)[0]
@@ -48,17 +54,18 @@ def import_dir(dsn, folder: str, note: str) -> dict:
             from .. import storage
             sha, _ = storage.sha256_file(str(p))
             a = conn.execute("select id from asset where sha256 = %s", (sha,)).fetchone()
-            yt = key_for(p) if re.fullmatch(r"[A-Za-z0-9_-]{11}", p.stem.split(".")[0]) else ""
+            yt = youtube_id(p)
             out[key_for(p)] = str(a["id"]) if a else str(engine.register_asset(
                 conn, store, ws, str(p), kind="video", title=p.stem, source="show_footage",
-                rights_basis="commentary_claim", source_ref=(f"https://www.youtube.com/watch?v={p.stem.split('.')[0]}" if yt else p.name),
+                rights_basis="commentary_claim", source_ref=(f"https://www.youtube.com/watch?v={yt}" if yt else p.name),
                 creator="rights holder's official upload", restrictions="commentary use only: short clips, credited, with analysis",
                 verified_note=note, actor=actor))
     pathlib.Path(folder, "assets.json").write_text(json.dumps(out, indent=1))
     return out
 
 
-def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None) -> str:
+def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None,
+          params: dict | None = None) -> str:
     """The narration voice comes from the channel's CreatorOS settings (profile.creatoros.voice)."""
     store = _store()
     ws = _workspaces(dsn)[0]
@@ -78,7 +85,7 @@ def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenl
             raise SystemExit(f"{channel} has no voice chosen in its CreatorOS settings; nothing was started")
         engine.save_pipeline(conn, pipeline.load_builtin("clip_commentary"), actor=("step", "pc-kit"))
         pid = engine.start(conn, store, ws, pipeline="clip_commentary", title=title, script=script,
-                           assets={k: assets[k] for k in used}, params={"voice_provider": voice, **({"voice": spec} if spec else {})}, channel_id=ch["id"], actor=actor)
+                           assets={k: assets[k] for k in used}, params={"voice_provider": voice, **({"voice": spec} if spec else {}), **(params or {})}, channel_id=ch["id"], actor=actor)
     return f"started: http://localhost:8000/review/{pid}"
 
 

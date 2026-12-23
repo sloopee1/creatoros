@@ -208,6 +208,9 @@ def s_mix(ctx: Ctx):
             put(vo, _pcm(ctx.file(a["sha"])), a["t"])
         elif a["kind"] == "bite":
             s = _pcm(ctx.file(a["sha"]), a["in"], a["dur"])
+            for x, y in a.get("mute") or []:              # a word the script asks to silence, in source time
+                i, j = (max(0, min(len(s), int(round((z - a["in"]) * SR)))) for z in (x, y))
+                s[i:j] = 0
             f = min(len(s) // 4, int(0.03 * SR))
             if f:
                 s[:f] *= np.linspace(0, 1, f)

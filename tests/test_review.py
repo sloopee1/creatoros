@@ -720,3 +720,25 @@ def test_routes_go_through_the_policy_engine(conn, dsn, E):
                    for r in app.routes if "publish" in r.path)
     with db.tenant(conn, E["ws"]):
         assert conn.execute("select count(*) as n from audit_log where action = 'policy.deny'").fetchone()["n"] >= 2
+
+
+def test_one_sign_off_covers_every_commentary_clip_in_one_video_only(E):
+    c, D = E["conn"], {"legal_basis": "fair dealing for criticism or review", "credit_text": "Show S1, Studio X",
+                       "analysis_note": "each clip is followed by analysis"}
+    with db.tenant(c, E["ws"]):
+        ids = [engine.register_asset(c, E["store"], E["ws"], E["films"][k], kind="video", title=f"Show {k}", source="show_footage",
+                                     rights_basis="commentary_claim", source_ref=f"episode {k}", creator="Studio X") for k in list(E["films"])[:1]]
+    pid = render(E, CLIP, kind="clip", assets={"film": ids[0]})
+    other = render(E, CLIP, kind="clip", assets={"film": ids[0]})
+    with db.tenant(c, E["ws"]):
+        with pytest.raises(policy.PolicyDenied, match="owner"), c.transaction():
+            rights.grant_commentary(c, E["store"], E["ws"], pid, person=E["editor"], detail=D)
+        with pytest.raises(Exception, match="legal_basis"), c.transaction():
+            rights.grant_commentary(c, E["store"], E["ws"], pid, person=E["owner"], detail={**D, "legal_basis": ""})
+        out = rights.grant_commentary(c, E["store"], E["ws"], pid, person=E["owner"], detail=D)
+        assert out["clips"] == 1
+        code = "commentary_claim_unverified"
+        assert not any(x["code"] == code for x in rights.compliance(c, E["store"], E["ws"], pid)["blocking"])
+        assert any(x["code"] == code for x in rights.compliance(c, E["store"], E["ws"], other)["blocking"])   # not the other video
+        with pytest.raises(Exception, match="no commentary clips"):
+            rights.grant_commentary(c, E["store"], E["ws"], pid, person=E["owner"], detail=D)

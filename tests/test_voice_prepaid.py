@@ -111,3 +111,45 @@ def test_a_channel_voice_spec_sets_model_and_settings(el, tmp_path):
     assert info["voice_id"] == "IKne3meq5aSn9XLyUdCD" and info["model"] == "eleven_v4"
     assert f.last["model_id"] == "eleven_v4" and f.last["voice_settings"]["stability"] == 0.4 and f.last["voice_settings"]["style"] == 0.25
     assert not any(p == "/v1/voices" for _, p in f.calls)       # an id needs no lookup
+
+
+@pytest.fixture(autouse=True)
+def _fresh_plan(monkeypatch):
+    voice._plan.clear()
+    monkeypatch.setattr(voice.time, "sleep", lambda s: None)
+
+
+def test_a_line_already_paid_for_is_reused_and_costs_nothing(el, tmp_path, monkeypatch):
+    f = el()
+    d = tmp_path / "saved"
+    d.mkdir()
+    assert voice.save_line(str(d), "Said once.", MARK)["characters"] == 10
+    n = len(f.calls)
+    monkeypatch.setenv("CREATOROS_VOICE_SAVED", str(d))
+    monkeypatch.delenv("CREATOROS_ELEVENLABS_API_KEY")                     # not even a key is needed
+    r = voice.synthesize("elevenlabs_prepaid", "Said once.", MARK, str(tmp_path / "a.wav"))
+    assert r["reused"] and r["characters"] == 0 and r["word_times"] and len(f.calls) == n
+    with pytest.raises(voice.VoiceUnavailable):                              # other words are not
+        voice.synthesize("elevenlabs_prepaid", "Said twice.", MARK, str(tmp_path / "b.wav"))
+
+
+def test_waits_when_told_to_slow_down_and_does_not_read_the_plan_for_every_line(el, tmp_path):
+    f = el()
+    real, n = f.handle, {"429": 2}
+
+    def handle(req):
+        if n["429"]:
+            n["429"] -= 1
+            return httpx.Response(429, headers={"retry-after": "1"})
+        return real(req)
+    voice._http = lambda: httpx.Client(transport=httpx.MockTransport(handle))
+    for t in ("one line here", "another line here"):
+        voice.synthesize("elevenlabs_prepaid", t, MARK, str(tmp_path / "x.wav"))
+    assert [p for _, p in f.calls].count("/v1/user/subscription") == 1
+
+
+def test_near_the_limit_the_plan_is_read_before_every_line(el, tmp_path):
+    f = el(used=131000 - 5000)
+    for t in ("one line here", "another line here"):
+        voice.synthesize("elevenlabs_prepaid", t, MARK, str(tmp_path / "x.wav"))
+    assert [p for _, p in f.calls].count("/v1/user/subscription") == 2

@@ -56,8 +56,44 @@ def r_footage(spec, media, out, work):
     src = media["src"]
     start = float(spec["params"]["in"])
     d = spec["frames"] / spec["fps"]
+    if spec["params"].get("freeze"):
+        return _freeze(spec, src, start, out, work)
     vf = f"fps={spec['fps']},{_motion_scale(spec, w, h)},tpad=stop=-1:stop_mode=clone,setsar=1,format=yuv420p"
     _ff(["-ss", f"{start:.3f}", "-t", f"{d + 0.5:.3f}", "-i", src, "-vf", vf, *encode_args(spec), out])
+
+
+def _freeze(spec, src, start, out, work):
+    """One frame held with a slow push in; a hand-drawn ring closes around the chosen point in the first half second."""
+    from PIL import Image, ImageDraw
+    w, h = spec["size"]
+    png = os.path.join(work, "freeze.png")
+    _ff(["-ss", f"{start:.3f}", "-i", src, "-frames:v", "1", "-vf",
+         f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", png])
+    im = Image.open(png).convert("RGB")
+    ring, n, fps = spec["params"].get("ring"), spec["frames"], spec["fps"]
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+                          "-vf", "format=yuv420p", *encode_args(spec), out], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    lay = None
+    for i in range(n):
+        f = im
+        if ring:
+            k = min(1.0, (i / fps) / 0.45)
+            if k < 1 or lay is None:
+                q = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+                cx, cy, r = ring[0] * w * 2, ring[1] * h * 2, ring[2] * h * 2
+                ImageDraw.Draw(q).arc((cx - r * 1.12, cy - r, cx + r * 1.12, cy + r), -110, -110 + 372 * k, fill=(214, 22, 34, 255), width=max(8, h // 60))
+                q = q.resize((w, h), Image.LANCZOS)
+                lay = q if k == 1 else None
+            f = im.copy()
+            f.paste(q, (0, 0), q)
+        z = 1 + 0.05 * i / max(1, n)
+        cw, ch = w / z, h / z
+        f = f.resize((w, h), Image.BICUBIC, box=((w - cw) / 2, (h - ch) / 2, (w + cw) / 2, (h + ch) / 2))
+        p.stdin.write(f.tobytes())
+    p.stdin.close()
+    err = p.stderr.read().decode()
+    if p.wait() != 0:
+        raise RuntimeError("ffmpeg failed: " + err[-400:])
 
 
 def _card_image(spec, path, w, h):
