@@ -50,6 +50,7 @@ services:
       CREATOROS_LEASE_SECONDS: "60"
       CREATOROS_CACHE_DIR: /tmp/cache
       CREATOROS_WORKER_NAME: this-pc
+      CREATOROS_VOICE_SAVED: /data/voice-saved      # lines already voiced and paid for; reused, never bought twice
     volumes: [files:/data:ro]
     depends_on: [app]
     restart: unless-stopped

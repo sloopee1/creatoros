@@ -1,7 +1,7 @@
 """Start a real episode on the PC (run inside the CreatorOS container, as the owner).
 
     python -m creatoros.production.episode import DIR SOURCE_NOTE      register every video in DIR as commentary footage
-    python -m creatoros.production.episode start SCRIPT TITLE CHANNEL [VOICE]
+    python -m creatoros.production.episode start SCRIPT TITLE CHANNEL [VOICE [1080]]
 
 Footage arrives from the separate clip process outside CreatorOS; this only registers files already on the PC.
 Each clip is held on a commentary basis (fair dealing for criticism or review). That basis is never sufficient on
@@ -71,7 +71,8 @@ def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenl
     ws = _workspaces(dsn)[0]
     script = pathlib.Path(script_path).read_text()
     assets = json.loads(pathlib.Path(assets_json or pathlib.Path(script_path).with_name("assets.json")).read_text())
-    used = set(re.findall(r"from=([A-Za-z0-9_]+)", script))
+    used = set(re.findall(r"from=([A-Za-z0-9_]+)", script)) | {
+        k for r in re.findall(r'ranges="([^"]*)"', script) for k in re.findall(r"([A-Za-z0-9_]+)@", r)}
     missing = used - set(assets)
     if missing:
         raise SystemExit(f"the script names clips that were not imported: {sorted(missing)}")
@@ -96,6 +97,7 @@ if __name__ == "__main__":
         r = import_dir(dsn, a[1], " ".join(a[2:]))
         print(f"registered {len(r)} clips; keys: {', '.join(r)}")
     elif a[:1] == ["start"] and len(a) >= 4:
-        print(start(dsn, a[1], a[2], a[3], *(a[4:5])))
+        size = {"width": 1920, "height": 1080} if a[5:6] == ["1080"] else None
+        print(start(dsn, a[1], a[2], a[3], *(a[4:5]), params=size))
     else:
         sys.exit(__doc__)

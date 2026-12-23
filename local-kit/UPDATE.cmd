@@ -31,4 +31,5 @@ echo Step 4 of 4: setting up the clip fetcher...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0clip-fetcher\install.ps1"
 start "" http://localhost:8000
 echo Done. CreatorOS is open in your browser. You can close this window.
-pause
+if not "%1"=="nopause" pause
+exit /b 0

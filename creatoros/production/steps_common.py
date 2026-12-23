@@ -188,6 +188,16 @@ def _pcm(path, start=None, dur=None) -> np.ndarray:
     return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).copy()
 
 
+def card_hit() -> np.ndarray:
+    """The sound under a card: a low thump that rings out over 1.5 s. Made here from sine waves and seeded noise, so nobody else owns it."""
+    t = np.arange(int(1.5 * SR)) / SR
+    thump = np.sin(2 * np.pi * (52 * t + 38 * (1 - np.exp(-t * 18)) / 18)) * np.exp(-t * 3.2)
+    air = np.convolve(np.random.default_rng(4).standard_normal(len(t)), np.ones(24) / 24, "same") * np.exp(-t * 9)
+    tail = np.sin(2 * np.pi * 104 * t) * np.exp(-t * 2.6) * .25
+    x = (thump + .35 * air + tail) * np.minimum(1, t / .004) * np.minimum(1, (1.5 - t) / .2)
+    return (x / np.abs(x).max()).astype(np.float32)
+
+
 @step("audio.mix", name="Mix the sound",
       description="Places narration lines and source sound on one track, matches source sound to the voice, "
                   "normalises to -14 LUFS with a -1 dB ceiling.",
@@ -223,7 +233,10 @@ def s_mix(ctx: Ctx):
     vr, br = rms(vo), rms(bi)
     if vr and br:
         bi *= min(4.0, vr / br * 0.92)
-    mix = np.clip(vo + bi, -1, 1).astype(np.float32)
+    hit = np.zeros(n, np.float32)
+    for h in plan.get("hits") or []:
+        put(hit, card_hit(), h["t"])
+    mix = np.clip(vo + bi + hit * (1.6 * vr or 0.2), -1, 1).astype(np.float32)
     raw = ctx.out("mix.f32")
     mix.tofile(raw)
     out = ctx.out("mix.wav")

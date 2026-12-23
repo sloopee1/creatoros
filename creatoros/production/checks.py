@@ -143,7 +143,7 @@ def run(video: str, plan: dict, captions_text: str | None, segment_frames: dict 
     for s in plan["segments"]:
         if "src" in s["media"]:
             a = float(s["params"]["in"])
-            b = a + s["frames"] / s["fps"]
+            b = a + (1 if s["params"].get("freeze") else s["frames"]) / s["fps"]      # a freeze shows one frame of its source
             for (src, x, y, sid) in used:
                 if src == s["media"]["src"] and a < y - 0.05 and b > x + 0.05:
                     repeats.append({"segment": s["id"], "repeats": sid, "range": [round(a, 2), round(b, 2)]})

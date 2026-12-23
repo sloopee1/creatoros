@@ -6,7 +6,7 @@ H = pathlib.Path(__file__).parent
 R, X = json.loads((H / "reels.json").read_text()), json.loads((H / "extra.json").read_text())
 DUR = json.loads((H / "durations.json").read_text())
 TEXT = dict(x.split("|", 1) for x in (H / "lines.txt").read_text().splitlines())
-RINGS = {"O253.0": "(0.32,0.42,0.30)", "C800.9": "(0.41,0.84,0.17)", "V649.0": "(0.50,0.52,0.40)", "U690.0": "(0.28,0.45,0.33)"}
+RINGS = {"O253.0": "(0.32,0.42,0.30)", "C800.9": "(0.39,0.84,0.17)", "V649.0": "(0.50,0.52,0.40)", "U690.0": "(0.28,0.45,0.33)"}
 key = lambda i: re.sub(r"[^A-Za-z0-9_]", "_", i)            # noqa: E731
 CUTS = {}
 for k, v in R.items():
@@ -53,7 +53,7 @@ def _footage(i, toks, thin):
         fr = t.startswith("freeze:")
         k, s = T(t.split(":")[-1])
         if fr:
-            P.append({"k": k, "a": reel(k, s), "len": 2.4, "fr": f"{k}{s:.1f}"})
+            P.append({"k": k, "a": reel(k, s), "len": 3.1 if i == "b10" else 2.4, "fr": f"{k}{s:.1f}"})
             continue
         a, b = shot(k, s)
         for x, y in sorted(used.get(k, [])):                 # never show the same moment twice
@@ -66,6 +66,14 @@ def _footage(i, toks, thin):
             notes.append(f"{i}: {t} has only {b - a:.2f} s left, dropped")
             continue
         c = reel(k, s)
+        clash = [p for p in P if p["k"] == k and "fr" not in p and p["a"] < b and p["b"] > a]
+        if clash:                                              # two picks from one shot: split it, or keep only the first
+            p = clash[-1]
+            mid = (p["c"] + c) / 2
+            if len(clash) > 1 or not (p["a"] + .8 < mid < b - .8 and c > p["c"]):
+                notes.append(f"{i}: {t} repeats the shot before it, dropped")
+                continue
+            p["b"], a = mid - .01, mid + .01
         P.append({"k": k, "a": a, "b": b, "c": c})
     fixed = sum(p["len"] for p in P if "fr" in p)
     mv = [p for p in P if "fr" not in p]
@@ -96,15 +104,16 @@ def _footage(i, toks, thin):
 
 
 def bite(i, s):
-    _, k, a, b, mute = s
-    for M in (R, X):
-        for x, y, o in M.get(k, {"map": []})["map"]:
+    _, k, a, b, mute, hold = s
+    for M, k2 in ((R, k), (X, k), (X, k + "2")):
+        for x, y, o in M.get(k2, {"map": []})["map"]:
             if x <= a + 1e-3 and b <= y:
                 f = lambda t: f"{o + t - x:.2f}"             # noqa: E731
                 if M is R:
                     used.setdefault(k, []).append((o + a - x, o + b - x))
                 m = f" mute={f(float(mute.split('-')[0]))}-{f(float(mute.split('-')[1]))}" if mute else ""
-                return f"B[id={i} from={key(M[k]['id'])} at={f(a)}-{f(b)}{m}]: {i[2:]}"
+                m += f" hold={f(hold)}" if hold else ""
+                return f"B[id={i} from={key(M[k2]['id'])} at={f(a)}-{f(b)}{m}]: {i[2:]}"
     raise SystemExit(f"{i} not cut")
 
 
@@ -117,9 +126,9 @@ for i, s in SEQ:
     if s[0] == "footage":
         L[i] = f'N[footage id={i} ranges="{footage(i, s[1])}"]: {TEXT[i]}'
     elif s[0] == "card":
-        L[i] = f"C[title_card id={i} label={q(s[2])}]: {s[1]}"
+        L[i] = f"C[title_card id={i} sound=hit label={q(s[2])}]: {s[1]}"
     elif s[0] == "graphic":
         kv = " ".join(f"{a}={q(b)}" for a, b in s[2].items())
-        L[i] = f"N[{s[1]} id={i} {kv}]: {TEXT[i]}" if i in TEXT else f"C[case_card id={i} {kv}]: {i}"
+        L[i] = f"N[{s[1]} id={i} {kv}]: {TEXT[i]}" if i in TEXT else f"C[case_card id={i} sound=hit {kv}]: {i}"
 (H / "script.txt").write_text("TITLE: Doakes Was Right About Dexter All Along\n" + "\n".join(L[i] for i, _ in SEQ) + "\n")
 print("\n".join(notes))

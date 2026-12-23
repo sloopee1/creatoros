@@ -211,6 +211,45 @@ def save_line(folder: str, text: str, voice: str) -> dict:
     return info
 
 
+def tighten(base: str, longest: float = 0.6, over: float = 0.8) -> float:
+    """Shorten the narrator's dead pauses in one saved line. Words are untouched; their times move with them. Returns seconds removed."""
+    import wave
+
+    import numpy as np
+    with wave.open(base + ".wav") as w:
+        par, x = w.getparams(), np.frombuffer(w.readframes(w.getnframes()), np.int16)
+    if par.sampwidth != 2 or par.nchannels != 1:
+        raise ValueError("tighten expects 16-bit mono")
+    r, h = par.framerate, par.framerate // 100
+    lv = np.abs(x[: len(x) // h * h].reshape(-1, h).astype(np.float32)).max(1) > 330          # -40 dBFS, in 10 ms steps
+    cuts, on = [], np.flatnonzero(lv)
+    for a, b in zip(on[:-1], on[1:]):
+        gap = (b - a - 1) / 100
+        if gap > over:                                       # keep the pause's two ends, drop its middle
+            mid = (a + 1) / 100 + longest / 2
+            cuts.append((mid, mid + gap - longest))
+    if not cuts:
+        return 0.0
+    f = int(.01 * r)
+    y = x.astype(np.float32)
+    for a, b in reversed(cuts):
+        i, j = int(a * r), int(b * r)
+        k = np.linspace(1, 0, f)
+        y = np.concatenate([y[:i], y[i:i + f] * k + y[j - f:j] * (1 - k), y[j:]])
+    with open(base + ".json") as fh:
+        info = json.load(fh)
+    moved = lambda t: round(t - sum(max(0.0, min(t, b - .01) - a) for a, b in cuts), 4)      # noqa: E731
+    if info.get("word_times"):
+        info["word_times"] = [[w_, moved(s_), moved(e_)] for w_, s_, e_ in info["word_times"]]
+    with wave.open(base + ".wav", "wb") as w:
+        w.setparams(par)
+        w.writeframes(np.clip(y, -32768, 32767).astype(np.int16).tobytes())
+    info["pauses_shortened"] = round(info.get("pauses_shortened", 0) + (len(x) - len(y)) / r, 3)
+    with open(base + ".json", "w") as fh:
+        json.dump(info, fh)
+    return (len(x) - len(y)) / r
+
+
 def _elevenlabs_prepaid(text: str, voice: str, out_wav: str) -> dict:
     hit = saved_line(text, voice)
     if hit:

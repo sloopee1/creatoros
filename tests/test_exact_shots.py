@@ -51,3 +51,44 @@ def test_case_graphics_refuse_bad_input(tmp_path):
     for p in (dict(kind="pie"), dict(kind="tally", n="9", items=T), dict(kind="columns", litems="x")):
         with pytest.raises(RuntimeError):
             registry.RENDERERS["case_graphic"]({"fps": 24, "size": [320, 180], "frames": 5, "params": p}, {}, str(tmp_path / "g.mp4"), str(tmp_path))
+
+
+def test_a_held_frame_stops_before_the_source_cuts_away(tmp_path):
+    src = str(tmp_path / "s.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=64x36:r=24:d=1", "-f", "lavfi", "-i", "color=white:s=64x36:r=24:d=1",
+                    "-filter_complex", "concat=n=2", src], check=True)
+    for hold, last in ((0.9, True), (None, False)):
+        out = str(tmp_path / f"o{last}.mp4")
+        p = {"in": 0.0} | ({"hold_from": hold} if hold else {})
+        registry.RENDERERS["footage"]({"fps": 24, "size": [64, 36], "frames": 40, "params": p}, {"src": src}, out, str(tmp_path))
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", out, "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+        f = np.frombuffer(raw, np.uint8).reshape(-1, 36, 64)
+        assert len(f) == 40 and (f[-1].mean() < 40) == last
+
+
+def test_a_card_can_carry_the_studios_own_sound():
+    from creatoros.production.steps_common import SR, card_hit
+    beats = [{"id": "c", "kind": "C", "treatment": "title_card", "text": "The tail", "params": {"sound": "hit"}}]
+    _, plan = timeline.build(beats, {}, {}, {}, {"assets": []}, {"fps": 24, "size": [640, 360]})
+    assert plan["hits"] == [{"beat": "c", "t": 0.0}] and "sound" not in plan["segments"][0]["params"]
+    x = card_hit()
+    assert len(x) == int(1.5 * SR) and abs(x).max() == pytest.approx(1) and np.array_equal(x, card_hit())
+
+
+def test_long_pauses_are_shortened_and_word_times_follow(tmp_path):
+    import json
+    import wave
+    from creatoros.production import voice
+    r = 48000
+    tone = (np.sin(np.arange(r) / 20) * 9000).astype(np.int16)
+    base = str(tmp_path / "x")
+    with wave.open(base + ".wav", "wb") as w:
+        w.setparams((1, 2, r, 0, "NONE", ""))
+        w.writeframes(np.concatenate([tone, np.zeros(int(1.4 * r), np.int16), tone, np.zeros(int(.5 * r), np.int16), tone]).tobytes())
+    with open(base + ".json", "w") as f:
+        json.dump({"word_times": [["a", 0, 1], ["b", 2.4, 3.4], ["c", 3.9, 4.9]]}, f)
+    assert voice.tighten(base) == pytest.approx(.8, abs=.05)
+    with open(base + ".json") as f:
+        b, c = json.load(f)["word_times"][1:]
+    assert b[1] == pytest.approx(1.6, abs=.05) and c[1] == pytest.approx(3.1, abs=.05)
+    assert voice.tighten(base) == 0                                        # a second pass changes nothing

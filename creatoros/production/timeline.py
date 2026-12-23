@@ -38,7 +38,7 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
     gap = cfg.get("gap_after_narration", 0.2)
     keys = {a["key"]: a for a in manifest.get("assets", [])}
     t = 0.0
-    segs, audio, beat_rows, static, silent = [], [], [], [], []
+    segs, audio, beat_rows, static, silent, hits = [], [], [], [], [], []
 
     def add_seg(beat, tr, t0, t1, media, params):
         n = frames_between(t0, t1, fps)
@@ -85,6 +85,8 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
         else:
             dur = float(p.get("seconds", 1.5))
             silent.append([round(t, 3), round(t + dur, 3)])
+            if p.get("sound") == "hit":
+                hits.append({"beat": b["id"], "t": round(t, 4)})
         # Whole frames per beat: every beat starts on the frame grid, so a change to one beat's length
         # moves later beats by whole frames and never changes their frame counts (or their cache keys).
         t1 = t + ceil_frames(dur, fps) / fps
@@ -137,7 +139,7 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
             ids.append(add_seg(b, tr, t, t1, {}, {"motion": "none", "data": p["data"], "title": p.get("title", ""),
                                                   "unit": p.get("unit", ""), "source_note": p.get("source_note", "")})["id"])
         else:
-            ids.append(add_seg(b, tr, t, t1, {}, {"motion": motion, **{k: v for k, v in p.items() if k != "motion"}})["id"])
+            ids.append(add_seg(b, tr, t, t1, {}, {"motion": motion, **{k: v for k, v in p.items() if k not in ("motion", "sound")}})["id"])
         beat_rows.append({"id": b["id"], "kind": b["kind"], "treatment": tr.id, "t0": round(t0, 4), "t1": round(t1, 4),
                           "text": b.get("text", ""), "segments": ids, "sources": b.get("sources", [])})
         t = t1
@@ -146,7 +148,7 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
     files = sorted({f for s in segs for f in s["files"]} | {a["sha"] for a in audio})
     plan = {"fps": fps, "size": size, "frames": total_frames, "duration": round(total_frames / fps, 4),
             "segments": segs, "audio": audio, "beats": beat_rows, "files": files,
-            "static_ranges": static, "planned_silence": silent, "captions_required": bool(cfg.get("captions", True))}
+            **({"hits": hits} if hits else {}), "static_ranges": static, "planned_silence": silent, "captions_required": bool(cfg.get("captions", True))}
     return to_otio(plan, cfg.get("title", "CreatorOS production")), plan
 
 

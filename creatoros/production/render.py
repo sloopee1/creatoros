@@ -59,7 +59,9 @@ def r_footage(spec, media, out, work):
     if spec["params"].get("freeze"):
         return _freeze(spec, src, start, out, work)
     vf = f"fps={spec['fps']},{_motion_scale(spec, w, h)},tpad=stop=-1:stop_mode=clone,setsar=1,format=yuv420p"
-    _ff(["-ss", f"{start:.3f}", "-t", f"{d + 0.5:.3f}", "-i", src, "-vf", vf, *encode_args(spec), out])
+    hold = spec["params"].get("hold_from")           # picture stops here and the last frame stays; the sound goes on
+    take = max(0.04, float(hold) - start) if hold is not None else d + 0.5
+    _ff(["-ss", f"{start:.3f}", "-t", f"{take:.3f}", "-i", src, "-vf", vf, *encode_args(spec), out])
 
 
 def _freeze(spec, src, start, out, work):

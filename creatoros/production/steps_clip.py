@@ -138,6 +138,11 @@ def s_select(ctx: Ctx):
                 raise RuntimeError(f"beat {b['id']}: range {a}-{e} s is already used")
             used[key].append((a, e))
             picks[b["id"]] = [{"key": key, "sha": idx[key]["sha"], "in": a, "dur": round(e - a, 4), "shot": None}]
+            if p.get("hold"):              # keep this frame until the line ends: the source cuts to a slate mid-word
+                h = float(p["hold"])
+                if not a < h < e:
+                    raise RuntimeError(f"beat {b['id']}: hold={h} is outside {a}-{e}")
+                picks[b["id"]][0]["hold_from"] = h
             if p.get("mute"):
                 picks[b["id"]][0]["mute"] = [[float(y) for y in x.split("-")] for x in p["mute"].split(",")]
             continue
