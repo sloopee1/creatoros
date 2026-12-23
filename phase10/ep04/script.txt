@@ -3,7 +3,7 @@ B[id=B_cold from=dd0REuXymA4 at=77.34-83.54]: cold
 N[footage id=h1 ranges="wSysKQ4j8xE@349.77-351.47,wSysKQ4j8xE@358.69-359.84,9OzVZa2PDcU@25.84-27.54"]: For two seasons, Miami Metro treated James Doakes like the department's angry problem.
 N[footage id=h2 ranges="9OzVZa2PDcU@156.08-157.53,wSysKQ4j8xE@64.69-66.14,wSysKQ4j8xE@78.43-79.88"]: The guy who stared too long, shouted too loud, and wouldn't leave the lab geek alone.
 N[footage id=h3 ranges="wSysKQ4j8xE@268.92-270.52,wSysKQ4j8xE@246.25-247.48,wSysKQ4j8xE@259.30-260.90"]: But Doakes wasn't paranoid. He was the only person in that building doing his job.
-N[footage id=h4 ranges="5DmlY5VqYZo@10.26-10.82,5DmlY5VqYZo@18.43-19.59,oHVw40_n2zE@3.78-5.58,g1Iaep9a0vw@79.78-81.58,c74U_PQ8ykI@135.00-136.80"]: He tailed Dexter for weeks. He followed him to an addiction meeting and worked out it was a cover. He found the blood slides.
+N[footage id=h4 ranges="5DmlY5VqYZo@10.26-10.82,5DmlY5VqYZo@18.43-19.59,oHVw40_n2zE@3.78-5.58,g1Iaep9a0vw@79.78-81.58,c74U_PQ8ykI@133.60-135.40"]: He tailed Dexter for weeks. He followed him to an addiction meeting and worked out it was a cover. He found the blood slides.
 N[footage id=h5 ranges="wSysKQ4j8xE@461.00-462.24,wSysKQ4j8xE@464.69-466.54,wSysKQ4j8xE@477.54-479.39"]: And he died in a cabin in the Everglades, with the Bay Harbor Butcher's name pinned on him.
 N[footage id=h6 ranges="9OzVZa2PDcU@220.43-222.28,VNR_h9wTC5c@86.75-87.78,VNR_h9wTC5c@127.68-129.53,yu36lBKCgso@24.61-26.46,1gEQwUUnbBA@33.82-35.67"]: So today, we're putting Doakes's case back on trial: every piece of evidence he had, and why a vault in New York had his name on the wrong box.
 C[title_card id=CH1 sound=hit label="No. 1"]: The man who saw it first
@@ -101,7 +101,7 @@ N[footage id=g9 ranges="5DmlY5VqYZo@45.78-47.68,5DmlY5VqYZo@55.78-57.68,5DmlY5Vq
 N[footage id=g10 ranges="wSysKQ4j8xE@411.88-413.48,wSysKQ4j8xE@414.20-415.80,wSysKQ4j8xE@420.88-421.83,wSysKQ4j8xE@421.85-422.91,wSysKQ4j8xE@425.68-427.16,wSysKQ4j8xE@452.20-453.65,wSysKQ4j8xE@454.20-455.80"]: If Doakes had been a little friendlier, would anyone have listened? Maybe. But Dexter would still have found a way to make him the problem. That's what Dexter does.
 C[title_card id=CH7 sound=hit label="Six counts"]: The verdict
 N[footage id=v1 ranges="9OzVZa2PDcU@273.71-275.26"]: So here's the tally.
-N[footage id=v2 ranges="9OzVZa2PDcU@4.46-7.11,5DmlY5VqYZo@30.76-33.41,VNR_h9wTC5c@184.31-185.59,VNR_h9wTC5c@158.14-160.79,1gEQwUUnbBA@22.81-25.13"]: He saw it first, before anyone. He saw through the cover story. He got suspended for doing his job. He found the proof. He was framed for Dexter's crimes. And the record is still wrong today.
+N[footage id=v2 ranges="9OzVZa2PDcU@4.46-7.21,5DmlY5VqYZo@30.66-33.41,VNR_h9wTC5c@184.31-185.18,VNR_h9wTC5c@158.10-160.85,1gEQwUUnbBA@22.81-25.13"]: He saw it first, before anyone. He saw through the cover story. He got suspended for doing his job. He found the proof. He was framed for Dexter's crimes. And the record is still wrong today.
 B[id=B_surprise from=wSysKQ4j8xE__lines at=11.08-12.98 mute=11.96-12.83]: surprise
 N[case_graphic id=v3 kind="tally" n="6" items="Saw it first|Saw through the cover|Suspended for doing his job|Found the proof|Framed for Dexter's crimes|The record is still wrong" all="1"]: Six counts. And every single one of them points the same way.
 N[case_graphic id=v4 kind="charge" text="PARANOIA" sub="Miami Metro v. Sgt. James Doakes"]: James Doakes, the charge was paranoia.

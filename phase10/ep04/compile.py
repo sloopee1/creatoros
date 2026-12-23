@@ -92,6 +92,7 @@ def _footage(i, toks, thin):
         if "fr" in p:
             out.append(f"freeze:{key(R[p['k']]['id'])}@{p['a']:.2f}-{p['a'] + p['len'] + .6:.2f}{RINGS.get(p['fr'], "")}")
             left -= p["len"] + (.6 if p is P[-1] else 0)
+            used.setdefault(p["k"], []).append((p["a"], p["a"] + .05))
             continue
         d = min(p["b"] - p["a"], cap)
         a = min(max(p["a"], p["c"] - d * .4), p["b"] - d)
