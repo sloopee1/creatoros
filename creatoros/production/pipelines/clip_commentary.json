@@ -1,6 +1,6 @@
 {
   "name": "clip_commentary",
-  "version": 1,
+  "version": 2,
   "description": "Narration over chosen source footage, with show lines (bites) played with their own sound. Ported from the Character Trial engine.",
   "inputs": {
     "script": "script",
@@ -12,7 +12,14 @@
     "height": 720,
     "voice_provider": "placeholder_espeak",
     "captions": true,
-    "voice": "en-us+m3"
+    "voice": "en-us+m3",
+    "finish": false,
+    "accent": "#D62D28",
+    "second": "#285FAC",
+    "paper": "#F4F0E8",
+    "board": true,
+    "music": true,
+    "standin_check": false
   },
   "treatments": [
     "footage",
@@ -140,7 +147,7 @@
       }
     },
     {
-      "id": "assemble",
+      "id": "join",
       "step": "video.assemble",
       "in": {
         "plan": "timeline.plan",
@@ -150,12 +157,44 @@
       }
     },
     {
+      "id": "assemble",
+      "step": "video.finish",
+      "in": {
+        "video": "join.video",
+        "plan": "timeline.plan",
+        "beats": "parse.beats",
+        "timing": "timing.timing",
+        "captions": "captions.captions"
+      },
+      "config": {
+        "on": {
+          "param": "finish"
+        },
+        "accent": {
+          "param": "accent"
+        },
+        "second": {
+          "param": "second"
+        },
+        "paper": {
+          "param": "paper"
+        },
+        "board": {
+          "param": "board"
+        },
+        "music": {
+          "param": "music"
+        }
+      }
+    },
+    {
       "id": "qc",
       "step": "qc.signal",
       "in": {
         "video": "assemble.video",
         "plan": "timeline.plan",
-        "captions": "captions.captions"
+        "captions": "captions.captions",
+        "cut": "join.video"
       }
     }
   ],

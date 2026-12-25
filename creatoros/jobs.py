@@ -84,6 +84,11 @@ def run_autonomy(dsn: str) -> dict:
     return out
 
 
+def run_posting_plan(dsn: str) -> dict:
+    from . import postplan
+    return postplan.tick(dsn)
+
+
 def _dsn():
     return os.environ["CREATOROS_DSN"]
 
@@ -113,11 +118,17 @@ def autonomy_tick(scheduled: dt.datetime, context) -> None:
     run_autonomy(_dsn())
 
 
+@DBOS.workflow()
+def posting_plan_tick(scheduled: dt.datetime, context) -> None:
+    run_posting_plan(_dsn())
+
+
 SCHEDULES = [  # (name, workflow, cron in UTC, catch up missed runs after downtime)
     ("creatoros-hourly-snapshots", hourly_snapshots, "5 * * * *", False),
     ("creatoros-daily-ingest", daily_ingest, "0 4 * * *", True),
     ("creatoros-daily-retention", daily_retention, "0 5 * * *", True),
     ("creatoros-daily-health", daily_health, "0 6 * * *", True),
+    ("creatoros-posting-plan", posting_plan_tick, "*/5 * * * *", False),
     ("creatoros-autonomy-tick", autonomy_tick, "*/10 * * * *", False),
 ]
 
@@ -131,4 +142,4 @@ def install_schedules() -> None:
 if __name__ == "__main__":
     dsn, job = sys.argv[1], sys.argv[2]
     print({"retention": run_retention, "ingest": run_ingest, "snapshot": run_snapshot, "health": run_health,
-           "autonomy": run_autonomy}[job](dsn))
+           "autonomy": run_autonomy, "posting-plan": run_posting_plan}[job](dsn))

@@ -481,7 +481,9 @@ def sections(conn, store, ws, pr) -> str:
     d_rows = [[d["category"].replace("_", " "), U.status(d["assessment"]), d["platform_setting"], d["decision"] or U.badge("waiting for a person", "warn"),
                U.raw(f'<span class="meta">{e(d["basis"])}</span>')] for d in disclosure.latest(conn, pid)]
     caps = C.captions(conn, store, ws, pid)
-    grid = (U.card(findings_html, title="Findings", ic="search", flush=True, actions=U.button("Run checks", size="sm", ic="refresh-cw", act=f"{api}/run", done="Checks ran"))
+    from .. import postplan
+    grid = (postplan.verdict_card(conn, pid)
+            + U.card(findings_html, title="Findings", ic="search", flush=True, actions=U.button("Run checks", size="sm", ic="refresh-cw", act=f"{api}/run", done="Checks ran"))
             + U.grid(U.card(comments_html, title="Comments", ic="file-text", flush=True, actions=comment_btn),
                      U.card(U.table(["When", "Kind", "Beat", "Length"], audio_rows, dense=True, empty_state=U.empty("No audio",
                             "No narration or clip sound in the plan.", compact=True)), title="Audio", level=3, ic="mic", flush=True), cols=2)

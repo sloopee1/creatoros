@@ -23,7 +23,7 @@ from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import auth, db
+from . import auth, db, postplan
 from .production import episode, voice
 
 log = logging.getLogger("creatoros.studio")
@@ -149,6 +149,11 @@ def load(slug: str) -> dict | None:
             "hd": e.get("hd", True) is not False, "script": (d / "script.txt").read_text(encoding="utf-8-sig")}
 
 
+def prepared(ep) -> bool:
+    """Left in the episodes folder for the owner, not written by them on the page."""
+    return ep["dir"].parent != data_dir()
+
+
 def _spec(conn, channel):
     ch = conn.execute("select id, profile from channel where lower(name) = lower(%s)", (channel,)).fetchone()
     return (ch, ((ch["profile"] or {}).get("creatoros") or {}).get("voice")) if ch else (None, None)
@@ -179,10 +184,14 @@ def check(conn, ep, lib=None) -> dict:
         problems.append(f"no channel called {ep['channel'] or '(blank)'}")
     elif not spec:
         problems.append(f"{ep['channel']} has no voice chosen")
+    checked = postplan.verdict(conn, "script", postplan.script_sha(ep["script"]))
+    if prepared(ep) and (checked is None or checked["verdict"] != "GO"):      # your own scripts are yours to make; a prepared one must pass
+        problems.append("the stand-in has not passed this script yet" if checked is None else f"the stand-in wants a fix: {checked['summary']}")
+    silent = [b["id"] for b in beats if b.get("treatment") == "bite" and not b["params"].get("say") and not b["params"].get("say_none")]
     lines = [b["text"] for b in beats if b.get("kind") == "N" and b.get("text")]
     saved = [_p("CREATOROS_VOICE_SAVED", "/data/voice-saved"), ep["dir"] / "voice"]
     new = [t for t in lines if spec and not any((d / f"{voice.saved_key(t, spec)}.wav").is_file() for d in saved)]
-    return {"problems": problems, "files": files, "lines": len(lines), "new_characters": sum(map(len, new)), "new_lines": len(new), "channel_id": ch["id"] if ch else None}
+    return {"problems": problems, "files": files, "lines": len(lines), "new_characters": sum(map(len, new)), "new_lines": len(new), "checked": checked, "silent": silent, "channel_id": ch["id"] if ch else None}
 
 
 def job(slug) -> dict:
@@ -249,7 +258,12 @@ def _state(conn, ep, c):
     if j.get("state") == "started":
         p = conn.execute("select id, status from production where id = %s", (j["production"],)).fetchone()
         if p:
-            word, tone = {"done": ("Made, ready to review", "ok"), **dict.fromkeys(("failed", "blocked", "held"), ("Stopped", "bad"))}.get(p["status"], ("Being made", "info"))
+            if p["status"] == "done":
+                v = postplan.video_state(conn, p["id"])
+                word, tone = (("Made, ready to review", "ok") if v["passed"] or not v["needed"] else ("Stand-in wants fixes", "bad") if v["bad"]
+                              else ("Made, waiting for the stand-in", "info"))
+                return word, tone, f"/review/{p['id']}"
+            word, tone = { **dict.fromkeys(("failed", "blocked", "held"), ("Stopped", "bad"))}.get(p["status"], ("Being made", "info"))
             return word, tone, f"/review/{p['id']}"
     if j.get("state") == "failed" and not c["problems"]:
         return "Did not start", "bad", None
@@ -306,6 +320,11 @@ def episode_body(conn, ep) -> str:
         out += U.callout("Not ready yet", ". ".join(c["problems"]) + ".", tone="warn")
     if j.get("state") == "failed":
         out += U.callout("The last try did not start", j.get("error", ""), tone="bad")
+    if c["silent"]:
+        out += U.callout("Show lines without captions", f"{len(c['silent'])} show line(s) have no words written, so no caption will appear on them: "
+                         + ", ".join(c["silent"][:8]) + ".", tone="warn")
+    if c["checked"]:
+        out += U.callout(f"Stand-in on the script: {c['checked']['verdict']}", c["checked"]["summary"], tone="ok" if c["checked"]["verdict"] == "GO" else "warn")
     out += U.grid(U.stat("Voiced lines", str(c["lines"]), ic="file-text"), U.stat("Clips used", str(len(c["files"])), ic="folder-open"),
                   U.stat("New voice characters", f"{c['new_characters']:,}", sub="from your prepaid ElevenLabs plan", ic="gauge"), cols=3)
     rows = [[k, U.badge("On this PC", "ok") if f else U.badge("Missing", "warn")] for k, f in c["files"].items()]
@@ -353,14 +372,21 @@ def mount(app, *, dsn, store, person, same_site_post):
             raise HTTPException(404, "no such episode")
         return ep
 
+    @app.get("/schedule", response_class=HTMLResponse)
+    def schedule_page(p=Depends(person, scope="function")):
+        conn, me = p
+        return render(conn, str(me["user_id"]), title="Posting plan", body=postplan.page(conn, me), active="schedule")
+
     @app.get("/episodes", response_class=HTMLResponse)
     def episodes_page(p=Depends(person, scope="function")):
         conn, me = p
+        postplan.sync(conn)
         return render(conn, str(me["user_id"]), title="Episodes", body=episodes_body(conn, me), active="episodes")
 
     @app.get("/episodes/{slug}", response_class=HTMLResponse)
     def episode_page(slug: str, p=Depends(person, scope="function")):
         conn, me = p
+        postplan.sync(conn)
         ep = one(conn, me, slug)
         return render(conn, str(me["user_id"]), title=ep["title"], body=episode_body(conn, ep), active="episodes", crumbs=[(ep["title"], None)])
 
@@ -382,6 +408,7 @@ def mount(app, *, dsn, store, person, same_site_post):
     def make_episode(slug: str, p=Depends(person, scope="function")):
         conn, me = p
         need(me, "owner")                               # it can use prepaid voice characters
+        postplan.sync(conn)                             # a verdict that has just arrived counts
         ep = one(conn, me, slug)
         c = check(conn, ep)
         if c["problems"]:

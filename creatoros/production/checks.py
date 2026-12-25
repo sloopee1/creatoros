@@ -173,6 +173,24 @@ def _clipped_samples(video: str) -> int:
     return int((np.abs(a) >= 0.999).sum())
 
 
+def finished(video: str, plan: dict, captions_text: str | None, cut: list[dict], report: dict) -> list[dict]:
+    """The checks for a video that went through the finishing edit. What only the plain cut can show (a stalled or
+    repeated shot, a missing line of sound under the music) keeps its result from the cut; what a viewer receives
+    (file, size, length, black, clipping, loudness, captions) is measured on the finished file."""
+    own = {"output_valid", "output_format", "duration", "black_frames", "audio_clipping", "loudness", "captions"}
+    mine = {r["check"]: r for r in run(video, {**plan, "segments": [s for s in plan["segments"] if s["renderer"] != "footage"]}, captions_text)}
+    out = [mine.get(r["check"], r) if r["check"] in own else r for r in cut]
+    # A dark shot sliding into a dark card is a few near-black frames by design; the cut's own check stays strict.
+    for r in out:
+        if r["check"] == "black_frames" and r["result"] == "fail" and next(c for c in cut if c["check"] == "black_frames")["result"] == "pass" \
+                and all(b - a < 0.25 for a, b in r["evidence"]["black_runs"]):
+            r.update(result="pass", repair="", where=[])
+    miss = report.get("show_lines_without_captions", [])
+    out.append(result("show_line_captions", not miss, "major", [{"beat": b} for b in miss], {"captions": report.get("captions", 0)},
+                      "Write what is said in that show line (say=\"...\"), or say_none=1 when nobody speaks"))
+    return out
+
+
 def _lookalike_segments(video: str, plan: dict) -> list[dict]:
     """Tiny grey thumbnails from the middle of each footage segment; near-identical non-neighbours are flagged."""
     segs = [s for s in plan["segments"] if s["renderer"] == "footage"]

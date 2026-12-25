@@ -51,6 +51,10 @@ def run(conn, workspace_id, *, actor: str = "retention", _crash_after: int | Non
         _batches(conn, workspace_id, "competitor_stat",
                  "delete from competitor_stat where id in (select id from competitor_stat where expires_at <= now()"
                  " limit %s)", counts, crash_after=_crash_after)
+        # 2a. The same for the figures beside a weekly winning template; our own written breakdown stays.
+        _batches(conn, workspace_id, "winning_template_figures",
+                 "delete from winning_template_figures where id in (select id from winning_template_figures where expires_at <= now()"
+                 " limit %s)", counts)
         # 2b. Planning evidence that quoted a competitor figure leaves with that figure.
         _batches(conn, workspace_id, "evidence_competitor_stat",
                  "delete from evidence where id in (select id from evidence where retention = 'competitor_stat_29d'"
@@ -111,6 +115,7 @@ def verify(conn, workspace_id) -> dict:
         r = conn.execute(
             "select (select count(*) from competitor_stat where expires_at <= now()) as stale_stats,"
             " (select count(*) from competitor_derived where expires_at <= now()) as stale_derived,"
+            " (select count(*) from winning_template_figures where expires_at <= now()) as stale_template_figures,"
             " (select count(*) from evidence where retention = 'competitor_stat_29d' and expires_at <= now()) as stale_evidence,"
             " (select count(*) from opportunity_evidence where retention = 'competitor_stat_29d' and expires_at <= now())"
             "  as stale_opportunity_evidence,"

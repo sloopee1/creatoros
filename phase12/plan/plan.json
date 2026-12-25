@@ -1,0 +1,136 @@
+{
+ "channels": {
+  "Character Trial": {
+   "slots": [
+    {
+     "at": "2026-12-26T12:00+11:00",
+     "title": "Doakes Was Right About Dexter All Along",
+     "slug": "ep04-doakes",
+     "outside": true,
+     "footage": "Done",
+     "note": "Finished and passed. Upload it yourself with thumbnail D"
+    },
+    {
+     "at": "2026-12-28T02:00+11:00",
+     "title": "Part Of Debra Always Knew About Dexter",
+     "slug": "ep05-debra",
+     "footage": "Held, except two scenes on request",
+     "note": "Script passed the stand-in. Built Sat 26 Dec"
+    },
+    {
+     "at": "2026-12-30T02:00+11:00",
+     "title": "Quinn Knew, And Let Dexter Walk",
+     "slug": "ep06-quinn-knew",
+     "footage": "Held",
+     "note": "Must not repeat the last Quinn video"
+    },
+    {
+     "at": "2027-01-02T12:00+11:00",
+     "title": "Finale verdict",
+     "slug": "ep07-finale",
+     "footage": "Held, plus what is official that night",
+     "note": "Finale is out Fri 1 Jan at 19:01. Ending written after watching"
+    },
+    {
+     "at": "2027-01-04T02:00+11:00",
+     "title": "Doakes, LaGuerta or Quinn: Who Really Caught Dexter?",
+     "slug": "ep08-who-caught-dexter",
+     "footage": "Held",
+     "note": "Placed in finale week"
+    },
+    {
+     "at": "2027-01-06T02:00+11:00",
+     "title": "Negan Was Right All Along",
+     "slug": "ep09-negan",
+     "footage": "None held",
+     "note": "Ask for official clips by 30 Dec"
+    },
+    {
+     "at": "2027-01-09T12:00+11:00",
+     "title": "Open: follow up the best performer",
+     "footage": "Depends",
+     "note": "Decided Tue 5 Jan"
+    },
+    {
+     "at": "2027-01-11T02:00+11:00",
+     "title": "How Long Would It Take Hank To Catch Dexter?",
+     "slug": "ep10-hank",
+     "footage": "Dexter held, Breaking Bad none",
+     "note": "Ask for official clips by 4 Jan"
+    }
+   ],
+   "template": {
+    "week_of": "2026-12-26",
+    "url": "https://www.youtube.com/watch?v=8VwAb7naO0A",
+    "title": "Masuka Knew Dexter Was The Butcher And Protected Him Anyway",
+    "channel": "ThinkVerse",
+    "structure": [
+     {
+      "time": "0:00 to 0:26",
+      "beat": "Hook",
+      "job": "Opens on a scene where the character's act saves Dexter, states the claim, promises 10 exhibits and 3 defence points"
+     },
+     {
+      "time": "0:26 to 9:30",
+      "beat": "Exhibits 1 to 10",
+      "job": "Season order, 43 to 83 seconds each: card, show line, what it means"
+     },
+     {
+      "time": "9:30 to 9:37",
+      "beat": "Turn",
+      "job": "From the prosecution to the defence"
+     },
+     {
+      "time": "9:37 to 11:17",
+      "beat": "Defence 1 to 3",
+      "job": "The strongest arguments against the claim, 25 to 39 seconds each"
+     },
+     {
+      "time": "11:17 to 12:10",
+      "beat": "Verdict",
+      "job": "How suspicion became a choice"
+     },
+     {
+      "time": "12:10 to 12:37",
+      "beat": "Close",
+      "job": "Link to Resurrection, subscribe, a question for the comments"
+     }
+    ],
+    "inside": [
+     "Exhibit number with season and episode on screen",
+     "A show line of 2 to 5 seconds",
+     "The theory, in red",
+     "The innocent explanation, in blue",
+     "One line on why the innocent version is weaker"
+    ],
+    "craft": [
+     "About 28 show lines in 12:37",
+     "Mostly show footage, some graphics",
+     "Word-by-word captions, bottom centre",
+     "Fast at the hook, late exhibits and verdict; slower between",
+     "Low thriller music throughout that rises on reveals",
+     "Cards slide in; wipes only at big changes"
+    ],
+    "packaging": [
+     "Title: a side character knew, plus the secret, plus what they did about it",
+     "Thumbnail: cut-out face on one flat colour with 1 to 4 huge words"
+    ],
+    "ours": [
+     "Our own words, evidence, case-file look and colours",
+     "No drawn host",
+     "Never a fake or AI-made picture of an actor"
+    ],
+    "not_measured": [
+     "Cuts per minute, shot length and speaking speed"
+    ],
+    "figures": {
+     "views": 334496,
+     "subscribers": 940,
+     "views_per_subscriber": 356,
+     "channel_median_views": 4552
+    },
+    "figures_read_at": "2026-12-25T20:50:00+11:00"
+   }
+  }
+ }
+}

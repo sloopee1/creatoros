@@ -1,4 +1,5 @@
 """Episodes and Clips: a clip video made entirely from CreatorOS's own pages."""
+import datetime as dt
 import json
 import sqlite3
 import subprocess
@@ -8,7 +9,7 @@ import time
 import httpx
 import pytest
 
-from creatoros import api, auth, channel_setup, db, storage, studio
+from creatoros import api, auth, channel_setup, db, postplan, retention, storage, studio
 from creatoros.production import voice
 from tests.test_pc_episode_and_channels import ROOT, _q, pc  # noqa: F401
 from tests.test_signin import CLIENT, ISSUER, SECRET, FakeIdP, sign_in
@@ -22,7 +23,7 @@ def S(pc, monkeypatch):  # noqa: F811
     from fastapi.testclient import TestClient
     dsn, tmp = pc
     channel_setup.run(dsn, str(ROOT / "phase10/channels/setup.json"))
-    for env, name in (("CREATOROS_CLIPS", "clips"), ("CREATOROS_CLIP_STORE", "store"), ("CREATOROS_EPISODES", "episodes"),
+    for env, name in (("CREATOROS_CLIPS", "clips"), ("CREATOROS_CLIP_STORE", "store"), ("CREATOROS_EPISODES", "prepared"),
                       ("CREATOROS_CLIP_REQUESTS", "requests"), ("CREATOROS_VOICE_SAVED", "saved")):
         (tmp / name).mkdir()
         monkeypatch.setenv(env, str(tmp / name))
@@ -47,11 +48,19 @@ def S(pc, monkeypatch):  # noqa: F811
         yield type("S", (), {"cl": cl, "dsn": dsn, "tmp": tmp, "store": store})
 
 
-def put(S, slug="ep05", script=f"TITLE: t\nN[footage from={CID}]: A first line.\n", **meta):
-    d = S.tmp / "episodes" / slug
+def judge(S, slug, *verdicts, **kw):
+    """The stand-in's file: (gate, sha, verdict) each."""
+    (S.tmp / "prepared" / slug / "review.json").write_text(json.dumps({"reviews": [
+        {"gate": g, "sha": sha, "verdict": v, "summary": f"{g} {v}", "at": f"2026-12-25T10:{k:02d}:00+11:00", **kw} for k, (g, sha, v) in enumerate(verdicts)]}))
+
+
+def put(S, slug="ep05", script=f"TITLE: t\nN[footage from={CID}]: A first line.\n", passed=True, **meta):
+    d = S.tmp / "prepared" / slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "script.txt").write_text(script)
     (d / "episode.json").write_text(json.dumps({"title": "Doakes Was Right", "channel": "Character Trial", **meta}))
+    if passed:
+        judge(S, slug, ("script", postplan.script_sha(script), "GO"))
     return d
 
 
@@ -155,3 +164,98 @@ def test_a_request_only_leaves_a_line_for_the_separate_fetcher(S):
 def test_the_studio_module_cannot_reach_the_internet():
     src = (ROOT / "creatoros/studio.py").read_text()
     assert not any(x in src for x in ("httpx", "requests.", "urllib", "yt_dlp", "yt-dlp", "subprocess"))
+
+
+# -- posting plan, weekly template and the stand-in -----------------------------------------------------
+
+def plan_file(S, slots, template=None):
+    d = S.tmp / "prepared" / "_plan"
+    d.mkdir(exist_ok=True)
+    (d / "plan.json").write_text(json.dumps({"channels": {"Character Trial": {"slots": slots, **({"template": template} if template else {})}}}))
+
+
+def test_a_prepared_script_cannot_be_made_until_the_stand_in_passes_that_exact_script(S):
+    d = put(S, passed=False)
+    assert "Not ready" in S.cl.get("/episodes").text
+    assert S.cl.post("/api/v1/episodes/ep05/make", headers=H).status_code == 422
+    sha = postplan.script_sha((d / "script.txt").read_text())
+    judge(S, "ep05", ("script", sha, "FIX"))
+    assert "script FIX" in S.cl.get("/episodes/ep05").text and S.cl.post("/api/v1/episodes/ep05/make", headers=H).status_code == 422
+    judge(S, "ep05", ("script", sha, "FIX"), ("script", sha, "GO"))
+    assert "Ready to make" in S.cl.get("/episodes").text
+    (d / "script.txt").write_text(f"TITLE: t\nN[footage from={CID}]: Another line.\n")          # changed after it passed
+    assert "Not ready" in S.cl.get("/episodes").text
+    (d / "script.txt").write_text(f"TITLE: t\r\nN[footage from={CID}]: A first line.\r\n")      # the same words, saved by Windows
+    assert "Ready to make" in S.cl.get("/episodes").text
+
+
+def test_the_posting_plan_shows_what_is_really_true_and_figures_expire(S):
+    now = dt.datetime.now(dt.timezone.utc)
+    at = [(now + dt.timedelta(days=k)).replace(microsecond=0).isoformat() for k in (1, 2, 3)]
+    put(S)
+    t = {"week_of": now.date().isoformat(), "url": "https://youtu.be/x", "title": "He Knew <b>", "channel": "Them", "structure": [{"time": "0:00", "beat": "Hook", "job": "Opens"}],
+         "craft": ["Captions word by word"], "figures": {"views": 334496}, "figures_read_at": now.isoformat()}
+    slots = [{"at": at[0], "title": "One", "slug": "ep05"}, {"at": at[1], "title": "Two"}, {"at": at[2], "title": "Three", "outside": True}]
+    plan_file(S, slots, t)
+    page = S.cl.get("/schedule").text
+    assert "Ready to make" in page and "Needs a script" in page and "Made outside CreatorOS" in page
+    assert "334,496" in page and "He Knew &lt;b&gt;" in page and "Captions word by word" in page
+    plan_file(S, slots[:1], t)
+    assert "Two" not in S.cl.get("/schedule").text                                            # it left the plan
+    assert len(_q(S.dsn, "select 1 from winning_template")) == 1                               # read twice, stored once
+    with db.admin_connect(S.dsn) as c:
+        c.execute("update winning_template_figures set read_at = now() - interval '30 days', expires_at = now() - interval '1 day'")
+    assert "334,496" not in S.cl.get("/schedule").text                                        # unreadable once expired
+    with db.connect(S.dsn) as c:
+        assert retention.run(c, _q(S.dsn, "select id from workspace")[0]["id"])["verified"]["ok"]
+    assert not _q(S.dsn, "select 1 from winning_template_figures") and _q(S.dsn, "select 1 from winning_template")
+    plan_file(S, slots[:1], {**t, "craft": ["It got 334,496 views"]})                          # a number hidden in the notes
+    assert "under &#x27;figures&#x27;" in S.cl.get("/schedule").text or "under 'figures'" in S.cl.get("/schedule").text
+
+
+def test_a_finished_episode_is_held_until_the_stand_in_passes_that_exact_video(S, monkeypatch):
+    from creatoros.review import readiness
+    (S.tmp / "out").mkdir()
+    monkeypatch.setenv("CREATOROS_CHECKOUT", str(S.tmp / "out"))
+    d = put(S, script=(f"TITLE: t\nN[footage from={CID} look=framed tag=\"THE KEEPER/Runs the light@0.2-1.5\"]: A first line about the keeper.\n"
+                       f"C[title_card id=c1 seconds=2 label=\"No. 1\"]: The first clue\nN[footage from={CID} trans=slide]: And a second line to end on.\n"
+                       f"B[from={CID} at=20-23]: x\n"), hd=False)
+    pid = _finished(S, monkeypatch)
+    with db.connect(S.dsn) as c, db.tenant(c, S.ws):
+        v = postplan.video_state(c, pid)
+        f = c.execute("select meta from artefact where sha256 = %s and node_id = 'assemble'", (v["sha"],)).fetchone()["meta"]
+        assert f["finished"] and f["finish"]["framed"] >= 1 and f["finish"]["chapters"] == 1 and f["finish"]["labels"] == 1
+        checks = {r["check_id"]: r["result"] for r in c.execute("select check_id, result from check_result where production_id = %s", (pid,))}
+        assert checks["show_line_captions"] == "fail"                                          # the show line has no words written
+        assert all(checks[k] == "pass" for k in ("output_valid", "duration", "black_frames", "audio_clipping", "loudness", "captions", "repeated_shots")), json.dumps(checks)
+        assert any("stand-in has not checked" in r for r in readiness.compute(c, pid)["blocked_by"])
+        assert postplan.export(c, S.store, S.ws) == [v["sha"]] and (S.tmp / "out" / f"{v['sha']}.mp4").stat().st_size > 1000
+    assert "waiting for the stand-in" in S.cl.get("/episodes").text and "Not checked yet" in S.cl.get(f"/review/{pid}").text
+    s0 = postplan.script_sha((d / "script.txt").read_text())
+    judge(S, "ep05", ("script", s0, "GO"), ("cut", v["sha"], "FIX"), ("package", v["sha"], "GO"))
+    assert "Stand-in wants fixes" in S.cl.get("/episodes").text
+    judge(S, "ep05", ("script", s0, "GO"), ("cut", v["sha"], "FIX"), ("package", v["sha"], "GO"), ("cut", v["sha"], "GO"))
+    assert "Made, ready to review" in S.cl.get("/episodes").text
+    with db.connect(S.dsn) as c, db.tenant(c, S.ws):
+        r = readiness.compute(c, pid)
+        assert not any("stand-in" in x for x in r["reasons"]) and r["state"] == "blocked"      # a pass is not an approval
+        postplan.export(c, S.store, S.ws)
+    assert not (S.tmp / "out" / f"{v['sha']}.mp4").exists()
+    with db.connect(S.dsn) as c, db.tenant(c, S.ws), pytest.raises(Exception, match="permission|append|change"):
+        c.execute("update standin_review set verdict = 'GO'")
+
+
+def _finished(S, monkeypatch):
+    """Make the episode with the free placeholder voice and work it to the end here."""
+    from creatoros.production import episode, local
+    real = episode.launch
+    monkeypatch.setattr(episode, "launch", lambda *a, params=None, **k: real(*a, **{**k, "voice": "placeholder_espeak"},
+                                                                           params={**(params or {}), "voice": "en-us+m3", "width": 640, "height": 360}))
+    assert S.cl.post("/api/v1/episodes/ep05/make", headers=H).status_code == 200
+    j = settle(S)
+    assert j["state"] == "started", j
+    S.ws = _q(S.dsn, "select id from workspace")[0]["id"]
+    with db.connect(S.dsn) as c:
+        st = local.run(c, S.store, S.ws, j["production"], local.local_worker(c, S.ws))
+    assert st["status"] == "done", st
+    return j["production"]

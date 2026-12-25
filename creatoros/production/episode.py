@@ -72,6 +72,12 @@ def import_dir(dsn, folder: str, note: str) -> dict:
     return out
 
 
+def look(profile: dict | None) -> dict:
+    """The finishing-edit settings of a channel (profile.creatoros.finish). Every episode is finished unless it says off."""
+    f = ((profile or {}).get("creatoros") or {}).get("finish") or {}
+    return {"finish": f.get("on", True) is not False, "standin_check": True, **{k: f[k] for k in ("accent", "second", "paper", "board", "music") if k in f}}
+
+
 def launch(conn, store, ws, *, script: str, assets: dict, title: str, channel: str, actor, voice: str = "elevenlabs_prepaid", params: dict | None = None):
     """Start the production. The narration voice comes from the channel's CreatorOS settings (profile.creatoros.voice)."""
     used = used_keys(script)
@@ -84,9 +90,10 @@ def launch(conn, store, ws, *, script: str, assets: dict, title: str, channel: s
     spec = ((ch["profile"] or {}).get("creatoros") or {}).get("voice")
     if voice == "elevenlabs_prepaid" and not spec:
         raise SystemExit(f"{channel} has no voice chosen in its CreatorOS settings; nothing was started")
-    engine.save_pipeline(conn, pipeline.load_builtin("clip_commentary"), actor=("step", "pc-kit"))
-    return engine.start(conn, store, ws, pipeline="clip_commentary", title=title, script=script, assets={k: assets[k] for k in used},
-                        params={"voice_provider": voice, **({"voice": spec} if spec else {}), **(params or {})}, channel_id=ch["id"], actor=actor)
+    body = pipeline.load_builtin("clip_commentary")
+    engine.save_pipeline(conn, body, actor=("step", "pc-kit"))
+    return engine.start(conn, store, ws, pipeline="clip_commentary", version=body["version"], title=title, script=script, assets={k: assets[k] for k in used},
+                        params={"voice_provider": voice, **({"voice": spec} if spec else {}), **look(ch["profile"]), **(params or {})}, channel_id=ch["id"], actor=actor)
 
 
 def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None,

@@ -321,14 +321,18 @@ def s_assemble(ctx: Ctx):
 @step("qc.signal", name="Signal checks",
       description="Deterministic checks on the rendered video: valid file, duration, black, frozen, silence, "
                   "clipping, loudness, captions, repeated shots, segment order.",
-      inputs={"video": "video_render", "plan": "render_plan", "captions": "captions?"},
+      inputs={"video": "video_render", "plan": "render_plan", "captions": "captions?", "cut": "video_render?"},
       outputs={"report": "quality_report"}, resources={"tags": ["cpu", "ffmpeg"]}, expected_runtime_s=6.0,
       retry={"max_attempts": 2})
 def s_qc(ctx: Ctx):
     v = ctx.inputs["video"]
     cap = ctx.inputs.get("captions")
     seg = {sid: n for sid, n in v.meta.get("assembled_order", [])} or None
-    res = checks.run(v.path, ctx.inputs["plan"].json(), cap.text() if cap else None, seg, ctx.files)
+    plan, text = ctx.inputs["plan"].json(), cap.text() if cap else None
+    done = ctx.inputs.get("cut") is not None and v.meta.get("finished")
+    res = checks.run(ctx.inputs["cut"].path if done else v.path, plan, text, seg, ctx.files)
+    if done:
+        res = checks.finished(v.path, plan, text, res, v.meta.get("finish", {}))
     return {"report": Out(json={"checks": res, "video_sha": v.sha})}
 
 

@@ -41,6 +41,7 @@ services:
       - "${CLIPS_DIR:-./no-clips}:/clips:ro"           # the show clips held, read only
       - ../clip-store:/clip-store:ro                   # the searchable transcripts, read only
       - ../episodes:/episodes:ro                       # scripts ready to be made
+      - ../check-out:/check-out                        # finished videos waiting for the stand-in; removed once it says go
       - ./clip-requests:/clip-requests                 # links the owner asks for; the separate fetcher reads them
     depends_on:
       db: {condition: service_healthy}

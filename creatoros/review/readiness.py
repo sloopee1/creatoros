@@ -139,6 +139,12 @@ def compute(conn, prod_id, store=None, ws=None) -> dict:
         if t is None or th is None:
             block.append("no approved " + ("title" if t is None else "thumbnail"))
 
+    # 7b. the independent checker's verdict on this exact file (episodes made for a channel's posting plan)
+    from .. import postplan
+    sb, sc = postplan.readiness_reasons(conn, prod_id)
+    block += sb
+    changes += sc
+
     # 8. repairs
     root = C.video_root(conn, prod_id)
     for r in conn.execute("select * from repair_request where video_id = %s and status not in ('resolved', 'rejected')", (root,)):

@@ -172,19 +172,19 @@ def test_definitions_are_versioned_and_never_edited_in_place(conn, env):
     with db.tenant(conn, env["ws"]):
         d = pipeline.load_builtin("clip_commentary")
         again = engine.save_pipeline(conn, d, actor=("person", "t"))
-        assert again["version"] == 1
+        assert again["version"] == d["version"] == 2
         d2 = json.loads(json.dumps(d))
         d2["params"]["fps"] = 30
         with pytest.raises(engine.ProductionError, match="new version"):
             engine.save_pipeline(conn, d2, actor=("person", "t"))
         v2 = engine.edit_pipeline(conn, "clip_commentary", lambda b: b["params"].__setitem__("fps", 30), actor=("person", "t"))
-        assert v2["version"] == 2
+        assert v2["version"] == 3
         rows = conn.execute("select version, body->'params'->>'fps' as fps from pipeline_definition where name = 'clip_commentary'"
                             " order by version").fetchall()
-        assert [(r["version"], r["fps"]) for r in rows] == [(1, "24"), (2, "30")]
+        assert [(r["version"], r["fps"]) for r in rows] == [(2, "24"), (3, "30")]
         with pytest.raises(psycopg.errors.InsufficientPrivilege):    # the app role may only add versions
             with conn.transaction():
-                conn.execute("update pipeline_definition set description = 'x' where version = 1")
+                conn.execute("update pipeline_definition set description = 'x' where version = 2")
 
 
 def test_dry_run_plans_without_running(conn, env):

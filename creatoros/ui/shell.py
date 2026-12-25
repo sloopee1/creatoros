@@ -13,7 +13,8 @@ from .icons import icon
 NAV = [
     (None, [("home", "Home", "/", "layout-dashboard", "What is happening and what needs you"),
             ("channels", "Channels", "/channels", "tv", "Each channel's connection, videos, work and permissions")]),
-    ("Plan", [("opportunities", "Opportunities", "/opportunities", "radar", "Evidence-backed opportunities and comparisons"),
+    ("Plan", [("schedule", "Posting plan", "/schedule", "calendar", "What goes out when, and this week's winning video"),
+              ("opportunities", "Opportunities", "/opportunities", "radar", "Evidence-backed opportunities and comparisons"),
               ("proposals", "Channel proposals", "/proposals", "file-text", "Plans for new channels (planning only)"),
               ("plan", "Ideas & calendar", "/plan", "lightbulb", "Ideas, pairwise ranking, capacity and the calendar")]),
     ("Make", [("episodes", "Episodes", "/episodes", "file-text", "Scripts that are ready to be made into videos"),

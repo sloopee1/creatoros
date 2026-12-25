@@ -7,6 +7,7 @@ cd /d "%~dp0"
 if not exist .env (echo Run SETUP.cmd first. & pause & exit /b 1)
 if not exist "%~dp0clip-requests" mkdir "%~dp0clip-requests"
 if not exist "%~dp0..\episodes" mkdir "%~dp0..\episodes"
+if not exist "%~dp0..\check-out" mkdir "%~dp0..\check-out"
 set "CLIPS_FOUND=%USERPROFILE%\Ecom\Claude\HQ\tvclips"
 findstr /b "CLIPS_DIR=" .env >nul 2>&1
 if errorlevel 1 if exist "%CLIPS_FOUND%" (echo.>> .env& echo CLIPS_DIR=%CLIPS_FOUND:\=/%>> .env)

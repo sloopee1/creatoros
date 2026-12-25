@@ -219,4 +219,4 @@ def digest(*parts) -> str:
 
 def load_all() -> None:
     """Import every module that registers steps, renderers and treatments."""
-    from . import render, steps_common, steps_clip, steps_doc, steps_methods, steps_motion, steps_case  # noqa: F401
+    from . import render, steps_common, steps_clip, steps_doc, steps_methods, steps_motion, steps_case, steps_finish  # noqa: F401
