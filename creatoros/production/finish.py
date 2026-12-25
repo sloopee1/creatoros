@@ -749,7 +749,7 @@ def paint(video: str, lay: dict, look: dict, work: str, out: str, procs: int) ->
             p.kill()
             p.wait()
     lst = os.path.join(work, "parts.txt")
-    pathlib.Path(lst).write_text("".join(f"file '{p}'\n" for p in parts))
+    pathlib.Path(lst).write_text("".join(f"file '{os.path.abspath(p)}'\n" for p in parts))
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out], capture_output=True, text=True)
     if r.returncode:
         raise FinishError("the finished parts could not be joined: " + r.stderr[-200:])

@@ -229,7 +229,16 @@
      "channel_median_views": 2290
     },
     "figures_read_at": "2026-12-25T23:20:00+11:00"
-   }
+   },
+   "slots": [
+    {
+     "at": "2027-01-05T07:30+11:00",
+     "title": "Modern SpongeBob Broke Squidward's 3 Rules",
+     "slug": "benny-ep01-squidward",
+     "footage": "Asked for on 25 Dec",
+     "note": "Claim narrowed by the stand-in. Goes ahead only if official clips cover the modern cases. Channel must exist first"
+    }
+   ]
   },
   "Marlo Does Lore": {
    "template": {
@@ -329,7 +338,16 @@
      "channel_median_views": 67765
     },
     "figures_read_at": "2026-12-25T23:20:00+11:00"
-   }
+   },
+   "slots": [
+    {
+     "at": "2027-01-04T08:40+11:00",
+     "title": "Thragg Makes Omni-Man Look Kind | Invincible Season 4",
+     "slug": "marlo-ep01-thragg",
+     "footage": "Held, shots still to be checked for gore",
+     "note": "Topic passed the stand-in. Channel must exist first"
+    }
+   ]
   },
   "Kenji Rambles": {
    "template": {
