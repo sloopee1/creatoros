@@ -42,6 +42,10 @@ def _motion_scale(spec, w, h) -> str:
     """Scale-and-crop to fill the frame, with an optional slow push in."""
     d = spec["frames"] / spec["fps"]
     m = spec["params"].get("motion", "none")
+    if m == "push_inside":                          # a widescreen source keeps its black bars still and only the picture moves
+        ih = int(round(w / 2.388 / 2)) * 2
+        return (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},crop={w}:{ih},"
+                f"scale=w='{w}*(1+0.06*t/{max(d, 0.01)})':h=-2:eval=frame,crop={w}:{ih},pad={w}:{h}:0:{(h - ih) // 4 * 2}")
     amt = {"push": 0.06, "push_fast": 0.12}.get(m, 0.0)
     if amt:
         return (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
@@ -197,7 +201,7 @@ def r_broken(spec, media, out, work):
 # -- built-in treatments --------------------------------------------------------------------------
 
 for _t in [
-    Treatment("footage", "Existing footage under narration", ("video_asset",), "narration", ("push", "none"),
+    Treatment("footage", "Existing footage under narration", ("video_asset",), "narration", ("push", "none", "push_inside"),
               ("cut",), "narration_over", "footage", "asset_rights", ()),
     Treatment("bite", "A clip played with its own sound", ("video_asset",), "source", ("none", "push"),
               ("cut",), "source_audio", "footage", "asset_rights", ()),
