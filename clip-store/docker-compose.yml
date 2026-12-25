@@ -1,0 +1,12 @@
+# The clip store's helper: transcribes new clips so they can be searched. No internet while it runs, no ports, no keys.
+name: clip-store
+services:
+  watch:
+    build: .
+    network_mode: none
+    mem_limit: 3g
+    environment: {HQ: /hq, THREADS: "3"}
+    volumes:
+      - "${CLIPS}:/hq/tvclips:ro"
+      - ".:/store"
+    restart: unless-stopped
