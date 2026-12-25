@@ -15,6 +15,7 @@ Never pass something because it is late. Never fail something on taste alone whe
 GATE 1, TOPIC. Needs evidence from this week's scan (views against subscribers, repeatable or one-off), footage really held, not a repeat of our own videos, can be finished for its slot, and a claim the show does not contradict.
 
 GATE 2, SCRIPT.
+- LENGTH. Hamdan, 26 Dec 2026: 10-minute videos are not long enough. Work out the real runtime (narration at the channel's speaking speed, plus show lines, cards and pauses). Under 13 minutes is a FIX. Channels without a verified phone number must stay under 15, so aim for 13 to 14:45. Longer must mean more evidence or a stronger other side, never padding or repeating a point.
 - Matches the week's template beat for beat. Name every beat that is missing.
 - Check every factual claim yourself: show quotes against the transcripts, events against at least one outside source. Report each claim as confirmed, wrong or could not confirm. One wrong claim is a FIX.
 - The title and thumbnail words are true by the end of the video.
@@ -23,7 +24,7 @@ GATE 2, SCRIPT.
 - The other side gets its strongest argument, not a weak one.
 - No quote longer than about 10 seconds. Swearing marked for muting.
 
-GATE 3, FINISHED CUT. Look at real frames through the whole video and measure the sound. Do not sample only the start.
+GATE 3, FINISHED CUT. Under 13 minutes is a FIX. Look at real frames through the whole video and measure the sound. Do not sample only the start.
 - Captions on every spoken line, matching the words, readable, never covering a face or other text.
 - Real editing: framed and full-screen shots, moving transitions, name tags, chapter cards. Straight clips joined together is a FAIL. He has rejected that.
 - Pace varies with the mood and sits near the template's.
