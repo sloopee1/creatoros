@@ -42,51 +42,60 @@ def youtube_id(path: pathlib.Path) -> str:
     return m.group(1) if m else ""
 
 
+def register(conn, store, ws, path: pathlib.Path, note: str, actor) -> str:
+    """One clip file as a commentary asset. The same file is registered once."""
+    from .. import storage
+    sha, _ = storage.sha256_file(str(path))
+    a = conn.execute("select id from asset where sha256 = %s", (sha,)).fetchone()
+    if a:
+        return str(a["id"])
+    yt = youtube_id(path)
+    return str(engine.register_asset(
+        conn, store, ws, str(path), kind="video", title=path.stem, source="show_footage",
+        rights_basis="commentary_claim", source_ref=(f"https://www.youtube.com/watch?v={yt}" if yt else path.name),
+        creator="rights holder's official upload", restrictions="commentary use only: short clips, credited, with analysis",
+        verified_note=note, actor=actor))
+
+
+def used_keys(script: str) -> set[str]:
+    return set(re.findall(r"from=([A-Za-z0-9_]+)", script)) | {
+        k for r in re.findall(r'ranges="([^"]*)"', script) for k in re.findall(r"([A-Za-z0-9_]+)@", r)}
+
+
 def import_dir(dsn, folder: str, note: str) -> dict:
     store = _store()
     ws = _workspaces(dsn)[0]
-    out = {}
     with db.connect(dsn) as conn, db.tenant(conn, ws):
         actor = _owner(conn)
-        for p in sorted(pathlib.Path(folder).iterdir()):
-            if p.suffix.lower() not in VIDEO:
-                continue
-            from .. import storage
-            sha, _ = storage.sha256_file(str(p))
-            a = conn.execute("select id from asset where sha256 = %s", (sha,)).fetchone()
-            yt = youtube_id(p)
-            out[key_for(p)] = str(a["id"]) if a else str(engine.register_asset(
-                conn, store, ws, str(p), kind="video", title=p.stem, source="show_footage",
-                rights_basis="commentary_claim", source_ref=(f"https://www.youtube.com/watch?v={yt}" if yt else p.name),
-                creator="rights holder's official upload", restrictions="commentary use only: short clips, credited, with analysis",
-                verified_note=note, actor=actor))
+        out = {key_for(p): register(conn, store, ws, p, note, actor) for p in sorted(pathlib.Path(folder).iterdir()) if p.suffix.lower() in VIDEO}
     pathlib.Path(folder, "assets.json").write_text(json.dumps(out, indent=1))
     return out
 
 
-def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None,
-          params: dict | None = None) -> str:
-    """The narration voice comes from the channel's CreatorOS settings (profile.creatoros.voice)."""
-    store = _store()
-    ws = _workspaces(dsn)[0]
-    script = pathlib.Path(script_path).read_text()
-    assets = json.loads(pathlib.Path(assets_json or pathlib.Path(script_path).with_name("assets.json")).read_text())
-    used = set(re.findall(r"from=([A-Za-z0-9_]+)", script)) | {
-        k for r in re.findall(r'ranges="([^"]*)"', script) for k in re.findall(r"([A-Za-z0-9_]+)@", r)}
+def launch(conn, store, ws, *, script: str, assets: dict, title: str, channel: str, actor, voice: str = "elevenlabs_prepaid", params: dict | None = None):
+    """Start the production. The narration voice comes from the channel's CreatorOS settings (profile.creatoros.voice)."""
+    used = used_keys(script)
     missing = used - set(assets)
     if missing:
         raise SystemExit(f"the script names clips that were not imported: {sorted(missing)}")
+    ch = conn.execute("select id, profile from channel where lower(name) = lower(%s)", (channel,)).fetchone()
+    if ch is None:
+        raise SystemExit(f"no channel called {channel!r}")
+    spec = ((ch["profile"] or {}).get("creatoros") or {}).get("voice")
+    if voice == "elevenlabs_prepaid" and not spec:
+        raise SystemExit(f"{channel} has no voice chosen in its CreatorOS settings; nothing was started")
+    engine.save_pipeline(conn, pipeline.load_builtin("clip_commentary"), actor=("step", "pc-kit"))
+    return engine.start(conn, store, ws, pipeline="clip_commentary", title=title, script=script, assets={k: assets[k] for k in used},
+                        params={"voice_provider": voice, **({"voice": spec} if spec else {}), **(params or {})}, channel_id=ch["id"], actor=actor)
+
+
+def start(dsn, script_path: str, title: str, channel: str, voice: str = "elevenlabs_prepaid", assets_json: str | None = None,
+          params: dict | None = None) -> str:
+    script = pathlib.Path(script_path).read_text()
+    assets = json.loads(pathlib.Path(assets_json or pathlib.Path(script_path).with_name("assets.json")).read_text())
+    ws = _workspaces(dsn)[0]
     with db.connect(dsn) as conn, db.tenant(conn, ws):
-        actor = _owner(conn)
-        ch = conn.execute("select id, profile from channel where lower(name) = lower(%s)", (channel,)).fetchone()
-        if ch is None:
-            raise SystemExit(f"no channel called {channel!r}")
-        spec = ((ch["profile"] or {}).get("creatoros") or {}).get("voice")
-        if voice == "elevenlabs_prepaid" and not spec:
-            raise SystemExit(f"{channel} has no voice chosen in its CreatorOS settings; nothing was started")
-        engine.save_pipeline(conn, pipeline.load_builtin("clip_commentary"), actor=("step", "pc-kit"))
-        pid = engine.start(conn, store, ws, pipeline="clip_commentary", title=title, script=script,
-                           assets={k: assets[k] for k in used}, params={"voice_provider": voice, **({"voice": spec} if spec else {}), **(params or {})}, channel_id=ch["id"], actor=actor)
+        pid = launch(conn, _store(), ws, script=script, assets=assets, title=title, channel=channel, actor=_owner(conn), voice=voice, params=params)
     return f"started: http://localhost:8000/review/{pid}"
 
 

@@ -21,10 +21,10 @@ DATA = os.environ.get("CREATOROS_DATA", "/data")
 def _store():
     """The same store CreatorOS uses. `docker compose exec` does not inherit start.sh's settings,
     so fall back to where start.sh keeps them."""
-    d = os.environ.get("CREATOROS_FILES_DIR") or os.path.join(DATA, "files")
+    d = os.environ.get("CREATOROS_FILES_DIR") or os.path.join(os.environ.get("CREATOROS_DATA", DATA), "files")
     secret = os.environ.get("CREATOROS_FILES_SECRET")
     if not secret:
-        with open(os.path.join(DATA, "files-secret")) as f:
+        with open(os.path.join(os.environ.get("CREATOROS_DATA", DATA), "files-secret")) as f:
             secret = f.read().strip()
     return storage.LocalStore(d, secret.encode())
 

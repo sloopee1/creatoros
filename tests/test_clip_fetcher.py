@@ -260,3 +260,14 @@ def test_a_finished_or_repeated_line_is_not_downloaded_again(pc):
     assert pc.run() == "asked:ok"
     pc.queue("AAAAAAAAAAA")
     assert pc.run() == "idle" and len(pc.calls()) == 1
+
+
+def test_a_request_made_in_creatoros_joins_the_queue_once(pc, tmp_path):
+    box = tmp_path / "box"
+    box.mkdir()
+    (box / "a.txt").write_text("https://www.youtube.com/watch?v=AAAAAAAAAAA | tvclips/library/dexter\r\n")
+    (box / "b.part").write_text("https://www.youtube.com/watch?v=BBBBBBBBBBB | tvclips/library/dexter\r\n")
+    pc.plan()
+    pc.queue()
+    assert pc.run("once", "-RequestDir", str(box)) == "asked:ok" and (box / "a.txt.taken").exists() and (box / "b.part").exists()
+    assert len(pc.calls()) == 1

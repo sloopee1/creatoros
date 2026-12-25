@@ -14,7 +14,7 @@
 param(
   [ValidateSet('run', 'once', 'maintain', 'classify', 'health')] [string]$Action = 'run',
   [string]$Hq = '', [string]$StateDir = '', [string]$HealthCopy = '', [string]$YtDlp = '', [string]$LogFile = '',
-  [string]$ReleaseSource = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', [string]$ConfigFile = '', [string]$AddFile = ''
+  [string]$ReleaseSource = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', [string]$ConfigFile = '', [string]$AddFile = '', [string]$RequestDir = ''
 )
 $ErrorActionPreference = 'Continue'
 if (-not $StateDir) { $StateDir = Join-Path $PSScriptRoot 'state' }
@@ -216,14 +216,18 @@ function Test-GivenUp($it) {                 # a bot check is about the connecti
   if ($it.class -eq 'bot_verification') { return ([int]$it.refusals -ge $Cfg.max_refusals) }
   return [bool]$it.final
 }
-function Import-Added {                      # links left in add.txt beside this script join the queue once
-  $a = Join-Path $PSScriptRoot 'add.txt'; if ($AddFile) { $a = $AddFile }
-  if (-not (Test-Path $a)) { return }
-  $new = @(Get-Content $a | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^https?://' -and @(Get-Queue) -notcontains $_ })
-  Move-Item -Force $a "$a.taken"
-  if ($new.Count) {
-    $q = Join-Path $Hq 'tvclips/queue.txt'; $old = @(); if (Test-Path $q) { $old = @(Get-Content $q | Where-Object { $_.Trim() -ne '' }) }
-    Write-Safe $q ((($old + $new) -join "`r`n") + "`r`n")
+function Import-Added {                      # links left in add.txt, or by the owner's button in CreatorOS, join the queue once
+  $files = @((Join-Path $PSScriptRoot 'add.txt')); if ($AddFile) { $files = @($AddFile) }
+  $box = Join-Path (Split-Path -Parent $PSScriptRoot) 'clip-requests'; if ($RequestDir) { $box = $RequestDir }
+  if (Test-Path $box) { $files += @(Get-ChildItem $box -Filter '*.txt' -File | Sort-Object Name | ForEach-Object { $_.FullName }) }
+  foreach ($a in $files) {
+    if (-not (Test-Path $a)) { continue }
+    $new = @(Get-Content $a | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^https?://' -and @(Get-Queue) -notcontains $_ })
+    Move-Item -Force $a "$a.taken"
+    if ($new.Count) {
+      $q = Join-Path $Hq 'tvclips/queue.txt'; $old = @(); if (Test-Path $q) { $old = @(Get-Content $q | Where-Object { $_.Trim() -ne '' }) }
+      Write-Safe $q ((($old + $new) -join "`r`n") + "`r`n")
+    }
   }
 }
 function Import-History {                    # start from what already happened, so old refusals are not repeated
