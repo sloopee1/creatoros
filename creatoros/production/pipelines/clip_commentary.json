@@ -19,7 +19,12 @@
     "paper": "#F4F0E8",
     "board": true,
     "music": true,
-    "standin_check": false
+    "standin_check": false,
+    "theme": "casefile",
+    "ground": "",
+    "highlight": "",
+    "edge": "",
+    "counter": ""
   },
   "treatments": [
     "footage",
@@ -184,6 +189,21 @@
         },
         "music": {
           "param": "music"
+        },
+        "theme": {
+          "param": "theme"
+        },
+        "ground": {
+          "param": "ground"
+        },
+        "highlight": {
+          "param": "highlight"
+        },
+        "edge": {
+          "param": "edge"
+        },
+        "counter": {
+          "param": "counter"
         }
       }
     },

@@ -23,6 +23,11 @@ from .steps_common import frame_count
               "accent": ConfigField(str, "#D62D28", description="the channel's colour: highlight, tags, string"),
               "second": ConfigField(str, "#285FAC", description="the colour of the other side in banners"),
               "paper": ConfigField(str, "#F4F0E8", description="frame border and board tiles"),
+              "theme": ConfigField(str, "casefile", choices=("casefile", "retro"), description="the background framed clips lie on, and the lettering"),
+              "ground": ConfigField(str, "", description="background colour of the retro theme"),
+              "highlight": ConfigField(str, "", description="behind the spoken word; blank uses the accent"),
+              "edge": ConfigField(str, "", description="the border of a framed clip; blank uses the paper colour"),
+              "counter": ConfigField(str, "", description="running counts across the top, as name:WORDS:#colour with | between"),
               "board": ConfigField(bool, True, description="title cards become a board of chapter pictures"),
               "music": ConfigField(bool, True, description="the quiet original bed under the whole video"),
               "music_db": ConfigField(float, -24.5), "moves": ConfigField(bool, True, description="sounds for transitions and labels")},
@@ -35,9 +40,9 @@ def s_finish(ctx: Ctx):
         shutil.copyfile(v.path, out)
         return {"video": Out(path=out, meta={**v.meta, "finished": False})}
     plan = ctx.inputs["plan"].json()
-    lay = finish.layout(plan, ctx.inputs["beats"].json()["beats"], ctx.inputs["timing"].json()["lines"], {"board": cfg["board"]})
+    lay = finish.layout(plan, ctx.inputs["beats"].json()["beats"], ctx.inputs["timing"].json()["lines"], {"board": cfg["board"], "counter": cfg["counter"]})
     pic, snd = ctx.out("picture.mp4"), ctx.out("sound.wav")
-    finish.paint(v.path, lay, {k: cfg[k] for k in ("accent", "second", "paper")}, ctx.work, pic, min(4, os.cpu_count() or 1))   # each needs about half a gigabyte
+    finish.paint(v.path, lay, {k: cfg[k] for k in ("accent", "second", "paper", "theme", "ground", "highlight", "edge")}, ctx.work, pic, min(4, os.cpu_count() or 1))   # each needs about half a gigabyte
     finish.sound(v.path, lay, ctx.work, snd, music=cfg["music"], music_db=cfg["music_db"], moves=cfg["moves"])
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", pic, "-i", snd]
     maps = ["-map", "0:v", "-map", "1:a"]

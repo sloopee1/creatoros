@@ -75,7 +75,7 @@ def import_dir(dsn, folder: str, note: str) -> dict:
 def look(profile: dict | None) -> dict:
     """The finishing-edit settings of a channel (profile.creatoros.finish). Every episode is finished unless it says off."""
     f = ((profile or {}).get("creatoros") or {}).get("finish") or {}
-    return {"finish": f.get("on", True) is not False, "standin_check": True, **{k: f[k] for k in ("accent", "second", "paper", "board", "music") if k in f}}
+    return {"finish": f.get("on", True) is not False, "standin_check": True, **{k: f[k] for k in ("accent", "second", "paper", "theme", "ground", "highlight", "edge", "counter", "board", "music") if k in f}}
 
 
 def launch(conn, store, ws, *, script: str, assets: dict, title: str, channel: str, actor, voice: str = "elevenlabs_prepaid", params: dict | None = None):

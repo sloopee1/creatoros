@@ -13,7 +13,11 @@ What the script can ask for on a beat (all optional):
                               the start of the line; without times the words are spread over the line
   tag="NAME/what they are@0.2-2.5"   tag_side=right    who is on screen
   place="SEASON 2@0.2-2.4"    where or when we are
-  banner="red:THE THEORY@0-3" red, blue or plain, across the top
+  banner="red:THE THEORY@0-3" red, blue, plain or a #colour, across the top
+  pop="$1.99@0.4-1.9"         one key word, big, over the picture
+  count="crime+arrest@3.2"    adds one to those running counts at that second; the counts are named once
+                              for the video in the setting `counter`: "crime:CRIMES:#FF5C5C|arrest:ARRESTS:#F4F0E8"
+  count_show=2.1              the second the empty count first appears
   quiet=1                     the music drops out under this beat
   board=0                     keep a title card as a plain card
 Nothing here guesses who is on screen or what a clip says: a missing tag or show line stays missing
@@ -138,6 +142,10 @@ def layout(plan: dict, beats: list[dict], timing: dict, cfg: dict) -> dict:
     fps = plan["fps"]
     fr = lambda t: round(t * fps)  # noqa: E731
     rows, caps, labels, chapters, missing = [], [], [], [], []
+    keys = [k.split(":") for k in (cfg.get("counter") or "").split("|") if k.strip()]
+    if any(len(k) != 3 for k in keys):
+        raise FinishError("counter is name:WORDS:#colour, with | between counts")
+    state, events = {k[0]: 0 for k in keys}, []
     vo = {a["beat"]: a["t"] for a in plan["audio"] if a["kind"] == "vo"}
     run = 0
     for b in plan["beats"]:
@@ -178,7 +186,16 @@ def layout(plan: dict, beats: list[dict], timing: dict, cfg: dict) -> dict:
             for part in split_caption(ws):
                 caps.append({"kind": "vo", "words": [x[0] for x in part], "t": [x[1] for x in part], "end": part[-1][2]})
             rows[-1]["cap"] = True
-        for kind in ("tag", "place", "banner"):
+        if p.get("count_show") and keys:
+            events.append({"i": fr(t0 + float(p["count_show"])), "state": dict(state), "up": []})
+        for one in [x for x in p.get("count", "").split("||") if x.strip()]:
+            names, _, at = one.partition("@")
+            up = names.strip().split("+")
+            if not at or any(u not in state for u in up):
+                raise FinishError(f"beat {b['id']}: count needs names from the counter setting and a time, like crime@3.2")
+            state.update({u: state[u] + 1 for u in up})
+            events.append({"i": fr(t0 + float(at)), "state": dict(state), "up": up})
+        for kind in ("tag", "place", "banner", "pop"):
             for one in [x for x in p.get(kind, "").split("||") if x.strip()]:
                 tx, a, e = timed(one, t1 - t0)
                 lab = {"kind": kind, "i0": fr(t0 + a), "i1": fr(t0 + e)}
@@ -187,8 +204,8 @@ def layout(plan: dict, beats: list[dict], timing: dict, cfg: dict) -> dict:
                     lab.update(text=name.strip().upper(), role=role.strip(), right=p.get("tag_side") == "right")
                 elif kind == "banner":
                     colour, _, words = tx.partition(":")
-                    if colour not in ("red", "blue", "plain") or not words:
-                        raise FinishError(f"beat {b['id']}: banner needs red:, blue: or plain: and its words")
+                    if (colour not in ("red", "blue", "plain") and not re.fullmatch(r"#[0-9A-Fa-f]{6}", colour)) or not words:
+                        raise FinishError(f"beat {b['id']}: banner needs red:, blue:, plain: or a colour like #FF5C5C: and its words")
                     lab.update(text=words.strip().upper(), colour=colour)
                 else:
                     lab["text"] = tx.upper()
@@ -213,7 +230,7 @@ def layout(plan: dict, beats: list[dict], timing: dict, cfg: dict) -> dict:
                 c["at"] = (s["t0"] + s["t1"]) / 2
                 break
     return {"fps": fps, "frames": plan["frames"], "size": plan["size"], "duration": plan["duration"], "beats": rows, "caps": caps,
-            "labels": labels, "chapters": chapters, "missing_lines": missing,
+            "labels": labels, "tracker": {"keys": keys, "events": events} if events else None, "chapters": chapters, "missing_lines": missing,
             "segments": [{"f0": fr(s["t0"]), "f1": fr(s["t1"]), "beat": s["beat"], "footage": s["renderer"] == "footage",
                           "freeze": bool(s["params"].get("freeze")), "src": s["media"].get("src", "")} for s in plan["segments"]]}
 
@@ -268,6 +285,9 @@ class Painter:
         self.video, self.L = video, lay
         self.fps = lay["fps"]
         self.accent, self.paper, self.second = rgb(look["accent"]), rgb(look["paper"]), rgb(look["second"])
+        self.theme = look.get("theme", "casefile")
+        self.ground, self.edge, self.hi = rgb(look.get("ground") or "#1A1A1A"), rgb(look.get("edge") or look["paper"]), rgb(look.get("highlight") or look["accent"])
+        self.ink = (255, 255, 255) if .299 * self.hi[0] + .587 * self.hi[1] + .114 * self.hi[2] < 150 else (24, 14, 46)
         self.SA = [s["f0"] for s in lay["segments"]]
         self.BA = [b["f0"] for b in lay["beats"]]
         self.C1 = [round(c["t"][0] * self.fps) - 1 for c in lay["caps"]]
@@ -283,11 +303,14 @@ class Painter:
         from PIL import ImageFont
         k = (kind, size)
         if k not in self._fonts:
-            self._fonts[k] = ImageFont.truetype(str(FONTS / f"InterDisplay-{kind}.otf"), size)
+            f, z = (FONTS / "ArchivoBlack-Regular.ttf", round(size * .86)) if self.theme == "retro" else (FONTS / f"InterDisplay-{kind}.otf", size)
+            self._fonts[k] = ImageFont.truetype(str(f), z)
         return self._fonts[k]
 
     # the desk the framed clips lie on
     def _desk(self):
+        if self.theme == "retro":
+            return self._retro()
         cv, rng = self.cv, np.random.default_rng(4)
         bw, bh = 2160, 1220
         yy, xx = np.mgrid[0:bh, 0:bw].astype(np.float32)
@@ -305,8 +328,31 @@ class Painter:
             bg[..., c] += g * max(.1, self.accent[c] / top * (1 if self.accent[c] == top else .8))
         self.desk = np.clip(bg, 0, 255).astype(np.uint8)
 
-    @staticmethod
-    def geo(wide):
+    def _retro(self):
+        """A flat colour with small shapes from an old TV ident scattered over it."""
+        from PIL import Image, ImageDraw
+        rng, bw, bh = np.random.default_rng(4), 2160, 1220
+        im = Image.new("RGB", (bw * 2, bh * 2), self.ground)
+        d = ImageDraw.Draw(im)
+        soft = [tuple(int(g + (c - g) * k) for g, c in zip(self.ground, col)) for col, k in ((self.accent, .34), (self.hi, .30), (self.paper, .16))]
+        for y in range(9):
+            for x in range(15):
+                cx, cy = (x + .5 * (y % 2)) * 300 + int(rng.integers(-60, 61)), y * 290 + int(rng.integers(-60, 61))
+                q, col, r = int(rng.integers(0, 4)), soft[int(rng.integers(0, 3))], int(rng.integers(26, 48))
+                if q == 0:
+                    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=col, width=10)
+                elif q == 1:
+                    d.line([(cx - r * 2 + k * r, cy + (r // 2 if k % 2 else -r // 2)) for k in range(5)], fill=col, width=11, joint="curve")
+                elif q == 2:
+                    d.polygon([(cx, cy - r), (cx + r, cy + r), (cx - r, cy + r)], outline=col, width=10)
+                else:
+                    d.line((cx - r, cy, cx + r, cy), fill=col, width=12)
+                    d.line((cx, cy - r, cx, cy + r), fill=col, width=12)
+        self.desk = np.array(im.resize((bw, bh), Image.LANCZOS))
+
+    def geo(self, wide):
+        if self.theme == "retro":                          # room above for a count, room below for the words
+            return (110, 104, 1700, 712) if wide else (232, 98, 1456, 819)
         return (110, 96, 1700, 712) if wide else (192, 44, 1536, 864)
 
     def _shadow(self, geo):
@@ -340,7 +386,7 @@ class Painter:
         pic = cv.resize(f[140:940] if wide else f, (w, h), interpolation=cv.INTER_AREA)
         y += int(drop)
         if y < H:
-            cv.rectangle(c, (x - 5, y - 5), (x + w + 4, min(H, y + h + 4)), self.paper, -1)
+            cv.rectangle(c, (x - 5, y - 5), (x + w + 4, min(H, y + h + 4)), self.edge, -1)
             e = min(H, y + h)
             c[y:e, x:x + w] = pic[:e - y]
             for cx in (x - 5, x + w - 47):
@@ -394,9 +440,9 @@ class Painter:
         s = self.cv.max(self.cv.GaussianBlur(s, (0, 0), 9), s)
         im = Image.merge("RGBA", [Image.new("L", im.size, 8)] * 3 + [Image.fromarray(s)])
         d = ImageDraw.Draw(im)
-        d.rounded_rectangle((pos[active] - 11, 30, pos[active] + w[active] + 11, 106), 12, fill=self.accent + (255,))
+        d.rounded_rectangle((pos[active] - 11, 30, pos[active] + w[active] + 11, 106), 12, fill=self.hi + (255,))
         for q, word in enumerate(c["words"]):
-            d.text((pos[q], 88), word, font=f, fill=(255, 255, 255) if q == active or not line else (255, 226, 150), anchor="ls")
+            d.text((pos[q], 88), word, font=f, fill=self.ink if q == active else (255, 226, 150) if line else (255, 255, 255), anchor="ls")
         self.cache[k, active] = self._sprite(im)
         return self.cache[k, active]
 
@@ -424,12 +470,18 @@ class Painter:
             soft = tuple(int(c * .55 + 255 * .45) for c in self.accent)
             d.text((37, 118), x["role"], font=f2, fill=soft, anchor="ls")
             return self._sprite(im)
+        if x["kind"] == "pop":                             # one key word, big, over the picture
+            f = self.font("Black", 116)
+            im = Image.new("RGBA", (int(f.getlength(x["text"])) + 60, 170), (0, 0, 0, 0))
+            ImageDraw.Draw(im).text((30, 130), x["text"], font=f, fill=self.hi, anchor="ls", stroke_width=11, stroke_fill=(16, 10, 34))
+            return self._sprite(im)
         size = 52 if x["kind"] == "banner" else 44
         f = self.font("Black", size)
         w = int(f.getlength(x["text"])) + 60
-        fill = {"blue": self.second, "plain": (20, 19, 22)}.get(x.get("colour"), self.accent)
+        fill = rgb(x["colour"]) if x.get("colour", "").startswith("#") else {"blue": self.second, "plain": (20, 19, 22)}.get(x.get("colour"), self.accent)
         im = Image.new("RGBA", (w, size + 38), fill + (240,))
-        ImageDraw.Draw(im).text((30, size + 14), x["text"], font=f, fill=(255, 255, 255), anchor="ls")
+        light = .299 * fill[0] + .587 * fill[1] + .114 * fill[2] > 165
+        ImageDraw.Draw(im).text((30, size + 14), x["text"], font=f, fill=(24, 14, 46) if light else (255, 255, 255), anchor="ls")
         return self._sprite(im)
 
     def labels(self, f, i):
@@ -439,9 +491,40 @@ class Painter:
                 s = x["sprite"]
                 w = s[1].shape[1]
                 vis = max(1, int(w * e))
-                px, py = {"place": (70, 64), "banner": ((W - w) // 2, 34)}.get(
+                if x["kind"] == "pop":
+                    self._paste(f, s, (W - w) // 2, 560 + int(26 * (1 - e)), e)
+                    continue
+                low = 72 if self.L.get("tracker") else 0       # under the running count
+                px, py = {"place": (70 + 2 * low, 64 + low), "banner": ((W - w) // 2, 34 + low)}.get(
                     x["kind"], ((1690 - w) if x.get("right") else 230, 730))
                 self._paste(f, (s[0][:, :vis], s[1][:, :vis]), px, py)
+
+    def tracker(self, f, i):
+        """A running count across the top, for a video that keeps score."""
+        t = self.L.get("tracker")
+        k = -1 if not t else bisect.bisect_right([e["i"] for e in t["events"]], i) - 1
+        if k < 0:
+            return
+        from PIL import Image, ImageDraw
+        e = t["events"][k]
+        n = i - e["i"]
+        hot = tuple(e["up"]) if n < 22 else ()
+        key = ("tracker", k, bool(hot))
+        if key not in self.cache:
+            big, small, x = self.font("Black", 50), self.font("Black", 30), 26
+            im = Image.new("RGBA", (1700, 74), (0, 0, 0, 0))
+            d = ImageDraw.Draw(im)
+            w = 26 + sum(int(big.getlength(str(e["state"][c[0]])) + small.getlength(c[1])) + 46 for c in t["keys"])
+            d.rounded_rectangle((0, 0, w, 73), 18, fill=tuple(int(c * .55) for c in self.ground) + (246,), outline=self.edge + (255,), width=3)
+            for q, label, col in t["keys"]:
+                v = str(e["state"][q])
+                d.text((x, 54), v, font=big, fill=rgb(col), anchor="ls")
+                x += int(big.getlength(v)) + 10
+                d.text((x, 52), label, font=small, fill=(255, 255, 255) if q in hot else (206, 200, 226), anchor="ls")
+                x += int(small.getlength(label)) + 36
+            self.cache[key] = self._sprite(im.crop((0, 0, w + 1, 74)))
+        s = self.cache[key]
+        self._paste(f, s, (W - s[1].shape[1]) // 2, 6 + (int(round(7 * math.sin(n * 1.1) * math.exp(-n / 5))) if hot else 0))
 
     # the board between chapters
     def _make_board(self):
@@ -527,7 +610,7 @@ class Painter:
 
     def caption_y(self, i):
         b = self.L["beats"][self.bidx(i)]
-        return {"win": 948 if self.is_wide(i) else 1002, "card": 992}.get(b["mode"], 950)
+        return {"win": 948 if self.is_wide(i) else 1010 if self.theme == "retro" else 1002, "card": 992}.get(b["mode"], 950)
 
     def _join(self, T, hold, o, n, i):
         cv, L = self.cv, TL[T]
@@ -594,6 +677,8 @@ class Painter:
                         self.caption(o, i, self.caption_y(i))
                     elif k and not b["cap"] and b["mode"] not in ("board", "card"):
                         self.caption(o, i, self.caption_y(i))      # the last word of the line before may still be on
+                    if b["mode"] != "board":
+                        self.tracker(o, i)
                     self.labels(o, i)
                     emit(i, o)
                 if last:
