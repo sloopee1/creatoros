@@ -163,6 +163,8 @@ def capy(i):
     if m=='win': return 948 if WIDE.get(seg(i)[0]) else 1002
     if m=='card': return 992
     return 950
+import os
+PSET={int(x[:6]) for x in os.listdir('patch')} if os.path.isdir('patch') else set()   # corrected source frames
 def run(i0,i1,emit,want=None):
     """emit(i,frame) for i0<=i<i1; decodes a few frames early so the previous beat exists"""
     s=max(0,i0-120); s=BT[bidx(s)][0]
@@ -170,6 +172,7 @@ def run(i0,i1,emit,want=None):
     lastb=None;hold=None
     for i in range(s,i1):
         f=np.frombuffer(pr.stdout.read(W*H*3),np.uint8).reshape(H,W,3)
+        if i in PSET: f=cv2.imread(f'patch/{i:06d}.png')
         k=bidx(i);b0,b1,b=BT[k];n=i-b0;T=trans(k)
         need=i>=i0 and (want is None or i in want)
         if not(need or i==b1-1 or i==seg(i)[0]): continue

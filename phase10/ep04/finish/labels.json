@@ -1,11 +1,82 @@
-[{"tag":["SGT. JAMES DOAKES","Miami Metro Homicide"],"t0":12.25,"t1":15.0},
-{"stamp":"SEASON 1","t0":41.75,"t1":43.45},
-{"tag":["DEXTER MORGAN","Blood spatter analyst"],"t0":43.55,"t1":44.83,"x":1100},
-{"stamp":"SEASON 2","t0":132.7,"t1":134.9},
-{"tag":["FRANK LUNDY","FBI special agent"],"t0":166.0,"t1":167.95},
-{"tag":["LT. MARIA LAGUERTA","Runs Homicide"],"t0":235.75,"t1":237.9,"x":1130,"y":745},
-{"tag":["JOEY QUINN","Miami Metro, season 5"],"t0":244.5,"t1":246.3,"x":1130},
-{"stamp":"THE EVERGLADES","t0":306.4,"t1":308.8},
-{"stamp":"SEASON 7","t0":433.0,"t1":435.4},
-{"stamp":"DEXTER: RESURRECTION","t0":451.4,"t1":454.0},
-{"tag":["LEON PRATER","Collected killers"],"t0":502.56,"t1":503.7,"x":160,"y":610}]
+[
+{
+"tag": [
+"SGT. JAMES DOAKES",
+"Miami Metro Homicide"
+],
+"t0": 12.25,
+"t1": 13.6
+},
+{
+"stamp": "SEASON 1",
+"t0": 41.75,
+"t1": 43.45
+},
+{
+"tag": [
+"DEXTER MORGAN",
+"Blood spatter analyst"
+],
+"t0": 43.55,
+"t1": 44.83,
+"x": 1100,
+"y": 755
+},
+{
+"stamp": "SEASON 2",
+"t0": 132.7,
+"t1": 134.9
+},
+{
+"tag": [
+"FRANK LUNDY",
+"FBI special agent"
+],
+"t0": 161.45,
+"t1": 163.55
+},
+{
+"tag": [
+"LT. MARIA LAGUERTA",
+"Runs Homicide"
+],
+"t0": 235.75,
+"t1": 237.9,
+"x": 1130,
+"y": 745
+},
+{
+"tag": [
+"JOEY QUINN",
+"Miami Metro, season 5"
+],
+"t0": 244.5,
+"t1": 246.3,
+"x": 1130
+},
+{
+"stamp": "THE EVERGLADES",
+"t0": 306.4,
+"t1": 308.8
+},
+{
+"stamp": "SEASON 7",
+"t0": 433.0,
+"t1": 435.4
+},
+{
+"stamp": "DEXTER: RESURRECTION",
+"t0": 451.4,
+"t1": 454.0
+},
+{
+"tag": [
+"LEON PRATER",
+"Collected killers"
+],
+"t0": 502.56,
+"t1": 503.7,
+"x": 160,
+"y": 610
+}
+]
