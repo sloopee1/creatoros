@@ -271,3 +271,15 @@ def test_a_request_made_in_creatoros_joins_the_queue_once(pc, tmp_path):
     pc.queue()
     assert pc.run("once", "-RequestDir", str(box)) == "asked:ok" and (box / "a.txt.taken").exists() and (box / "b.part").exists()
     assert len(pc.calls()) == 1
+
+
+def test_a_first_file_jumps_the_queue_without_doubling_a_link(pc, tmp_path):
+    box = tmp_path / "ask"
+    box.mkdir()
+    pc.queue("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc")
+    line = "https://www.youtube.com/watch?v={} | tvclips/ep/src\n"
+    (box / "first-ep05.txt").write_text(line.format("ddddddddddd") + line.format("ccccccccccc"))
+    assert pc.run("once", "-RequestDir", str(box)) == "asked:ok"
+    assert [c[-1][-11:] for c in pc.calls()] == ["ddddddddddd"]
+    left = [x[32:43] for x in (pc.root / "tvclips/queue.txt").read_text().splitlines() if x.startswith("http")]
+    assert left == ["ccccccccccc", "aaaaaaaaaaa", "bbbbbbbbbbb"]

@@ -222,11 +222,13 @@ function Import-Added {                      # links left in add.txt, or by the 
   if (Test-Path $box) { $files += @(Get-ChildItem $box -Filter '*.txt' -File | Sort-Object Name | ForEach-Object { $_.FullName }) }
   foreach ($a in $files) {
     if (-not (Test-Path $a)) { continue }
-    $new = @(Get-Content $a | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^https?://' -and @(Get-Queue) -notcontains $_ })
+    $first = (Split-Path -Leaf $a) -like 'first-*'          # a file named first-*.txt goes to the front, even if its links already wait
+    $new = @(Get-Content $a | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^https?://' -and ($first -or @(Get-Queue) -notcontains $_) })
     Move-Item -Force $a "$a.taken"
     if ($new.Count) {
       $q = Join-Path $Hq 'tvclips/queue.txt'; $old = @(); if (Test-Path $q) { $old = @(Get-Content $q | Where-Object { $_.Trim() -ne '' }) }
-      Write-Safe $q ((($old + $new) -join "`r`n") + "`r`n")
+      if ($first) { $all = $new + @($old | Where-Object { $new -notcontains $_.Trim() }) } else { $all = $old + $new }
+      Write-Safe $q (($all -join "`r`n") + "`r`n")
     }
   }
 }
