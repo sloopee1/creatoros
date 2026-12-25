@@ -131,6 +131,288 @@
     },
     "figures_read_at": "2026-12-25T20:50:00+11:00"
    }
+  },
+  "Benny Rewinds": {
+   "template": {
+    "week_of": "2026-12-26",
+    "url": "https://www.youtube.com/watch?v=VdYDKC15WBQ",
+    "title": "Why Classic Mr. Krabs Would HATE Modern Mr. Krabs",
+    "channel": "Toon Chatter",
+    "structure": [
+     {
+      "time": "0:00 to 0:49",
+      "beat": "Hook",
+      "job": "Questions what everyone assumes, gives the answer straight away, defines classic and modern by season, says how it will be tested"
+     },
+     {
+      "time": "0:50 to 2:40",
+      "beat": "Classic case 1",
+      "job": "One episode told as a story, ending in Rule 1 and Rule 2 on a card"
+     },
+     {
+      "time": "2:41 to 3:43",
+      "beat": "Classic case 2",
+      "job": "A second episode that proves the same rules"
+     },
+     {
+      "time": "3:43 to 4:37",
+      "beat": "Classic case 3",
+      "job": "The hardest test, ending in Rule 3"
+     },
+     {
+      "time": "4:38 to 4:57",
+      "beat": "The profile",
+      "job": "All three rules on one card"
+     },
+     {
+      "time": "4:58 to 6:45",
+      "beat": "Modern case 1",
+      "job": "Same kind of story, now the rules get a BROKEN stamp"
+     },
+     {
+      "time": "6:45 to 8:28",
+      "beat": "Modern case 2",
+      "job": "Escalates, two rules broken"
+     },
+     {
+      "time": "8:28 to 10:01",
+      "beat": "Modern case 3",
+      "job": "The darkest one, last rule gone"
+     },
+     {
+      "time": "10:01 to 11:44",
+      "beat": "Modern case 4",
+      "job": "Back to the central relationship, Rule 1 broken for good"
+     },
+     {
+      "time": "11:44 to 12:43",
+      "beat": "Side by side",
+      "job": "Old and new behaviour compared, then a fast montage"
+     },
+     {
+      "time": "12:43 to 12:51",
+      "beat": "Close",
+      "job": "A question, like and subscribe"
+     }
+    ],
+    "inside": [
+     "Episode name and season on a badge",
+     "What he wanted",
+     "What it cost, and who paid for it",
+     "The rule it proves or breaks"
+    ],
+    "craft": [
+     "Clips stay in one rounded frame on a blue flower pattern",
+     "Plain cuts every 2 to 8 seconds",
+     "No captions",
+     "Few show lines, each a few seconds",
+     "Upbeat cartoon music, darker for the worst case",
+     "Rule cards and a stamp sound are the only graphics"
+    ],
+    "packaging": [
+     "Title: Why Classic X Would HATE Modern X",
+     "Thumbnail: white background, the same character twice, labelled Classic and Modern, two huge words"
+    ],
+    "ours": [
+     "Our own characters, rules, words and cards",
+     "Captions stay on, his rule for every video",
+     "Purple Benny look, never their blue flower pattern"
+    ],
+    "not_measured": [
+     "Click-through and retention: YouTube does not publish them for other channels",
+     "Speaking speed and exact shot lengths"
+    ],
+    "figures": {
+     "views": 448129,
+     "subscribers": 1020,
+     "views_per_subscriber": 439,
+     "channel_median_views": 2290
+    },
+    "figures_read_at": "2026-12-25T23:20:00+11:00"
+   }
+  },
+  "Marlo Does Lore": {
+   "template": {
+    "week_of": "2026-12-26",
+    "url": "https://www.youtube.com/watch?v=baBWxdGdMqE",
+    "title": "The Vampire Who Made Dracula Look Merciful | Castlevania Villain Analysis",
+    "channel": "DYAR",
+    "structure": [
+     {
+      "time": "0:00 to 0:58",
+      "beat": "Hook",
+      "job": "The famous villain is not the worst one. Names the worse one, asks what drives him, states the claim"
+     },
+     {
+      "time": "0:59 to 1:33",
+      "beat": "Background",
+      "job": "Only what a newcomer needs"
+     },
+     {
+      "time": "1:34 to 3:46",
+      "beat": "Victim 1",
+      "job": "What he did to one person, and why leaving them alive is worse"
+     },
+     {
+      "time": "3:47 to 4:57",
+      "beat": "Comparison 1",
+      "job": "A classic story with the same idea, and how he is worse"
+     },
+     {
+      "time": "4:57 to 7:44",
+      "beat": "Victim 2",
+      "job": "The longest, slowest, saddest part, tied to a real-world effect"
+     },
+     {
+      "time": "7:44 to 8:35",
+      "beat": "Against the famous villain",
+      "job": "Direct comparison, claim proven"
+     },
+     {
+      "time": "8:35 to 10:07",
+      "beat": "What if, and lost lore",
+      "job": "Raises the stakes, flags what is unconfirmed"
+     },
+     {
+      "time": "10:07 to 12:11",
+      "beat": "The mind",
+      "job": "Names the mindset, explains every odd choice"
+     },
+     {
+      "time": "12:12 to 13:18",
+      "beat": "Not the end",
+      "job": "A bigger player was using him"
+     },
+     {
+      "time": "13:18 to 15:54",
+      "beat": "Aftermath",
+      "job": "What happened to each victim, and why it works"
+     },
+     {
+      "time": "15:54 to 16:11",
+      "beat": "Close",
+      "job": "One last line on why he is frightening"
+     }
+    ],
+    "inside": [
+     "Victim's name as a title",
+     "What was done",
+     "Why it is worse than killing",
+     "A real-world or film comparison"
+    ],
+    "craft": [
+     "Slower than Benny, long pauses",
+     "Dark red and black, clips in borders, some full screen",
+     "Chapter titles in big gothic letters",
+     "Only a few show lines, up to 14 seconds",
+     "Low choir and strings that change with each part",
+     "Much of it is artwork and stock footage"
+    ],
+    "packaging": [
+     "Title: the villain who made the famous villain look kind, then show name",
+     "Thumbnail: one dark face, glowing eyes, four words that threaten the viewer"
+    ],
+    "ours": [
+     "Teal and pink Marlo look",
+     "Show clips instead of artwork",
+     "No show line over 10 seconds",
+     "No real serial killers"
+    ],
+    "not_measured": [
+     "Click-through and retention: YouTube does not publish them for other channels",
+     "Speaking speed and exact shot lengths"
+    ],
+    "figures": {
+     "views": 67765,
+     "subscribers": 1490,
+     "views_per_subscriber": 45,
+     "channel_median_views": 67765
+    },
+    "figures_read_at": "2026-12-25T23:20:00+11:00"
+   }
+  },
+  "Kenji Rambles": {
+   "template": {
+    "week_of": "2026-12-26",
+    "url": "https://www.youtube.com/watch?v=lgJ_jUIvTlc",
+    "title": "Every Villain Is Right to Be Terrified of King",
+    "channel": "Shonen Scale",
+    "structure": [
+     {
+      "time": "0:00 to 0:44",
+      "beat": "Hook",
+      "job": "Opens inside a standoff, shows what the enemy sees, then the truth, then the question"
+     },
+     {
+      "time": "0:44 to 1:28",
+      "beat": "How the story started",
+      "job": "Where the reputation came from"
+     },
+     {
+      "time": "1:28 to 2:40",
+      "beat": "What they hear",
+      "job": "The one trick behind it, and the first big test"
+     },
+     {
+      "time": "2:40 to 5:08",
+      "beat": "Cases",
+      "job": "Four people meet him, each misreads him in a new way"
+     },
+     {
+      "time": "5:09 to 6:32",
+      "beat": "The biggest fight",
+      "job": "What everyone saw against what really happened"
+     },
+     {
+      "time": "6:32 to 7:59",
+      "beat": "Theories",
+      "job": "Three explanations, each tested"
+     },
+     {
+      "time": "8:00 to 10:03",
+      "beat": "What the heroes see",
+      "job": "The same trick on his own side"
+     },
+     {
+      "time": "10:03 to 10:35",
+      "beat": "Close",
+      "job": "Ties the pieces together and asks one question"
+     }
+    ],
+    "inside": [
+     "Who is looking at him",
+     "What they see",
+     "What is really happening",
+     "What it adds to the legend"
+    ],
+    "craft": [
+     "Tilted pictures on a dark dotted background, then full-screen text cards",
+     "Orange section labels, red act titles",
+     "No captions",
+     "A change every 2 to 4 seconds",
+     "Steady electronic beat"
+    ],
+    "packaging": [
+     "Title: every villain is right to fear one character",
+     "Thumbnail: white background, one character in front of one huge word"
+    ],
+    "ours": [
+     "Official anime clips only, never manga pages",
+     "Not One Piece, Naruto or Dragon Ball",
+     "Captions stay on"
+    ],
+    "not_measured": [
+     "Click-through and retention: YouTube does not publish them for other channels",
+     "Speaking speed and exact shot lengths"
+    ],
+    "figures": {
+     "views": 281848,
+     "subscribers": 930,
+     "views_per_subscriber": 303,
+     "channel_median_views": 1998
+    },
+    "figures_read_at": "2026-12-25T23:20:00+11:00"
+   }
   }
  }
 }
