@@ -187,6 +187,8 @@ def check(conn, ep, lib=None) -> dict:
     checked = postplan.verdict(conn, "script", postplan.script_sha(ep["script"]))
     if prepared(ep) and (checked is None or checked["verdict"] != "GO"):      # your own scripts are yours to make; a prepared one must pass
         problems.append("the stand-in has not passed this script yet" if checked is None else f"the stand-in wants a fix: {checked['summary']}")
+    if prepared(ep) and ch is not None and (own_template := postplan.template_problem(conn, ch["id"])):
+        problems.append(own_template)
     silent = [b["id"] for b in beats if b.get("treatment") == "bite" and not b["params"].get("say") and not b["params"].get("say_none")]
     lines = [b["text"] for b in beats if b.get("kind") == "N" and b.get("text")]
     saved = [_p("CREATOROS_VOICE_SAVED", "/data/voice-saved"), ep["dir"] / "voice"]

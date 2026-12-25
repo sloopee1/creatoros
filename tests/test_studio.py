@@ -54,11 +54,17 @@ def judge(S, slug, *verdicts, **kw):
         {"gate": g, "sha": sha, "verdict": v, "summary": f"{g} {v}", "at": f"2026-12-25T10:{k:02d}:00+11:00", **kw} for k, (g, sha, v) in enumerate(verdicts)]}))
 
 
+OWN = {"week_of": dt.date.today().isoformat(), "url": "https://youtu.be/own", "title": "A winner", "channel": "Them",
+       "structure": [{"time": "0:00", "beat": "Hook", "job": "Opens"}]}
+
+
 def put(S, slug="ep05", script=f"TITLE: t\nN[footage from={CID}]: A first line.\n", passed=True, **meta):
     d = S.tmp / "prepared" / slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "script.txt").write_text(script)
     (d / "episode.json").write_text(json.dumps({"title": "Doakes Was Right", "channel": "Character Trial", **meta}))
+    if not (S.tmp / "prepared/_plan/plan.json").exists():
+        plan_file(S, [], OWN)
     if passed:
         judge(S, slug, ("script", postplan.script_sha(script), "GO"))
     return d
@@ -189,6 +195,19 @@ def test_a_prepared_script_cannot_be_made_until_the_stand_in_passes_that_exact_s
     assert "Ready to make" in S.cl.get("/episodes").text
 
 
+def test_every_channel_needs_a_winning_template_of_its_own(S):
+    plan_file(S, [])
+    put(S)
+    assert "no winning template of its own yet" in S.cl.get("/episodes/ep05").text
+    assert S.cl.post("/api/v1/episodes/ep05/make", headers=H).status_code == 422
+    names = [c["name"] for c in _q(S.dsn, "select name from channel order by name")]
+    other = next(n for n in names if n != "Character Trial")
+    (S.tmp / "prepared/_plan/plan.json").write_text(json.dumps({"channels": {n: {"template": OWN} for n in (other, "Character Trial")}}))
+    assert "needs one from its own niche" in S.cl.get("/episodes/ep05").text                   # borrowed from another channel
+    plan_file(S, [], {**OWN, "url": "https://youtu.be/dexter-niche"})
+    assert "Ready to make" in S.cl.get("/episodes").text
+
+
 def test_the_posting_plan_shows_what_is_really_true_and_figures_expire(S):
     now = dt.datetime.now(dt.timezone.utc)
     at = [(now + dt.timedelta(days=k)).replace(microsecond=0).isoformat() for k in (1, 2, 3)]
@@ -202,7 +221,7 @@ def test_the_posting_plan_shows_what_is_really_true_and_figures_expire(S):
     assert "334,496" in page and "He Knew &lt;b&gt;" in page and "Captions word by word" in page
     plan_file(S, slots[:1], t)
     assert "Two" not in S.cl.get("/schedule").text                                            # it left the plan
-    assert len(_q(S.dsn, "select 1 from winning_template")) == 1                               # read twice, stored once
+    assert len(_q(S.dsn, "select 1 from winning_template where source_url = 'https://youtu.be/x'")) == 1                               # read twice, stored once
     with db.admin_connect(S.dsn) as c:
         c.execute("update winning_template_figures set read_at = now() - interval '30 days', expires_at = now() - interval '1 day'")
     assert "334,496" not in S.cl.get("/schedule").text                                        # unreadable once expired

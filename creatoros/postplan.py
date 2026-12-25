@@ -110,7 +110,7 @@ def _channel(conn, name, c, out):
         figs = [x for x in _texts({k: v for k, v in body.items() if k != "title"}) if FIGURE.search(x) and _youtube_number(x)]
         if figs:
             raise ValueError(f"put YouTube numbers under 'figures', not in the breakdown: {figs[0][:80]!r}")
-        h = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+        h = hashlib.sha256(json.dumps([t["url"], body], sort_keys=True).encode()).hexdigest()
         row = conn.execute("insert into winning_template (workspace_id, channel_id, week_of, source_url, body, body_hash, author_kind,"
                            " author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s) on conflict do nothing returning id",
                            (ch["id"], dt.date.fromisoformat(t["week_of"]), t["url"], Jsonb(body), h, *ACTOR)).fetchone()
@@ -180,7 +180,9 @@ def readiness_reasons(conn, prod_id) -> tuple[list, list]:
     if not s["needed"]:
         return [], []
     words = {"cut": "the finished cut", "package": "the title and thumbnail"}
-    block = [f"the stand-in has not checked {words[g]} of this exact video" for g in s["missing"]]
+    own = template_problem(conn, conn.execute("select channel_id from production where id = %s", (prod_id,)).fetchone()["channel_id"])
+    block = [own] if own else []
+    block += [f"the stand-in has not checked {words[g]} of this exact video" for g in s["missing"]]
     block += [f"the stand-in said stop on {words[v['gate']]}: {v['summary']}" for v in s["bad"] if v["verdict"] == "STOP"]
     return block, [f"the stand-in wants a fix to {words[v['gate']]}: {v['summary']}" for v in s["bad"] if v["verdict"] == "FIX"]
 
@@ -215,6 +217,18 @@ def template(conn, channel_id) -> dict | None:
     t = conn.execute("select t.*, f.figures, f.expires_at from winning_template t left join winning_template_figures f on f.template_id = t.id"
                      " and f.expires_at > now() where t.channel_id = %s order by t.week_of desc, t.created_at desc limit 1", (channel_id,)).fetchone()
     return {**t, "stale": (dt.date.today() - t["week_of"]).days > 8} if t else None
+
+
+def template_problem(conn, channel_id) -> str | None:
+    """Every channel follows a winning video from its own niche. Says what is wrong when it does not."""
+    t = template(conn, channel_id)
+    if t is None:
+        return "this channel has no winning template of its own yet"
+    other = conn.execute("select c.name from winning_template w join channel c on c.id = w.channel_id where w.source_url = %s and w.channel_id <> %s"
+                         " limit 1", (t["source_url"], channel_id)).fetchone()
+    if other:
+        return f"this channel's winning template is {other['name']}'s, and it needs one from its own niche"
+    return "this channel's winning template was never watched in full" if not t["body"].get("structure") else None
 
 
 def slot_state(conn, s, episodes: dict, lib=None) -> tuple[str, str, str | None]:
