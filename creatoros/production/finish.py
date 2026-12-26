@@ -492,7 +492,7 @@ class Painter:
                 w = s[1].shape[1]
                 vis = max(1, int(w * e))
                 if x["kind"] == "pop":
-                    self._paste(f, s, (W - w) // 2, 560 + int(26 * (1 - e)), e)
+                    self._paste(f, s, x.get("x", (W - w) // 2), x.get("y", 560) + int(26 * (1 - e)), e)
                     continue
                 low = 72 if self.L.get("tracker") else 0       # under the running count
                 px, py = {"place": (70 + 2 * low, 64 + low), "banner": ((W - w) // 2, 34 + low)}.get(
