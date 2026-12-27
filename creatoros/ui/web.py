@@ -17,6 +17,7 @@ from . import charts as CH
 from .components import (Raw, badge, button, callout, card, e, empty, feed, grid, header, kv, link, meter, num, raw, section,
                          short_id, stat, status, table, tabs, time_rel)
 from .icons import icon
+from .identity_block import identity_block
 from .shell import page
 
 STATIC = pathlib.Path(__file__).parent / "static"
@@ -333,6 +334,7 @@ def channel_body(conn, store, user_id, ch_id):
                           ("Authorised system steps", ", ".join(f"{a['action']} ({a['max_per_day']}/day)" for a in auths if not a["revoked"]) or "none"),
                           ("YouTube read", status(g[0]["status"]) if g else "not connected"),
                           ("Upcoming slots", num(len(up)))]), title="Control", ic="gauge"), cols=2, cls="g-main")
+    body += identity_block(c["name"], c["profile"])
     body += section("Recent videos", card(table(["Video", "Render", "Review", "Created"], vid_rows,
                                                 empty_state=empty("No videos yet", "Productions for this channel appear here.", ic="clapperboard",
                                                                   compact=True)), flush=True))

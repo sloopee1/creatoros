@@ -201,4 +201,4 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False) ->
 {icons}<!-- shell {ms:.1f} ms --></body></html>"""
 
 
-ASSET_V = "10"
+ASSET_V = "11"

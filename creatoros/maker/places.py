@@ -121,6 +121,8 @@ def clip_files() -> dict[str, pathlib.Path]:
 
 
 # What a finished video of each channel looks and sounds like, taken from the videos that passed in December 2026.
+# Voice and tempo are the channel preset's (phase10/channels/setup.json); the maker has no database, so they are here too, and
+# tests/test_channel_identity.py fails when the two differ.
 CASE = {"theme": "casefile", "ground": "", "highlight": "", "edge": ""}
 CHANNELS = {
     "Character Trial": {

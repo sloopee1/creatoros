@@ -25,7 +25,7 @@ change shows in. A line that gets longer or shorter moves everything after it, s
 |---|---|
 | `format` | 1 |
 | `slug`, `channel`, `slot`, `title` | as in plan.json. `slot` with its time zone. `title` is the YouTube title, up to 100 characters |
-| `voice` | `{"voice": "...", "tempo": 0.955, "gap": 0.36}`. The voice must be the channel's (creatoros/maker/places.py). Tempo and gap may be left out |
+| `voice` | `{"voice": "...", "tempo": 0.955, "gap": 0.36}`. The voice must be the channel's (creatoros/maker/places.py). So must the tempo, if it is given. Tempo and gap may be left out |
 | `look` | optional colours over the channel's own: accent, second, paper, ground, highlight, edge; and `counter` for running counts |
 | `music_db`, `card_seconds` | optional; the channel's own are used otherwise |
 | `crop` | optional, by clip: `[left, top, size]` as shares, to crop a logo away. Never to dodge Content ID |

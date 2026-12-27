@@ -493,3 +493,21 @@ a b, a strong { color: inherit; }
   .lock-hero > .badge { margin-left: 60px; }
   .g4 > .stat, .g3 > .stat { padding: var(--s3) var(--s4); }
 }
+
+/* a channel's fixed identity, in its own colours (ui/identity_block.py sets --id-ground, --id-accent and --id-light) */
+.ident { margin: var(--s4) 0; border: 1px solid var(--line); border-top: 6px solid var(--id-accent); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.ident .top-band { background: var(--id-ground); color: var(--id-light); padding: 20px; }
+.ident .top-band h2 { color: var(--id-light); font-size: 22px; line-height: 1.25; margin: 4px 0 6px; }
+.ident .top-band p { margin: 0; color: var(--id-light); } .ident .top-band .k { font-weight: 600; }
+.ident .top-band .q { font-style: italic; } .ident .top-band .f { margin-top: 12px; font-size: var(--fs-small); }
+.ident .g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; padding: 20px; }
+.ident .g .wide { grid-column: 1 / -1; }
+.ident h3 { font-size: 14px; margin: 0 0 6px; padding-left: 8px; border-left: 3px solid var(--id-accent); }
+.ident .p p, .ident .p ul { margin: 0; } .ident .p ul { padding-left: 18px; } .ident .p .n { margin-top: 6px; color: var(--text-3); }
+.ident .p ul.chips, .ident .p ul.sw { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.ident .p ul.chips { gap: 6px; } .ident .chips li { background: var(--id-ground); color: var(--id-light); border-radius: 99px; padding: 3px 11px; }
+.ident .sw i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); vertical-align: -3px; margin-right: 6px; }
+.ident details { border-top: 1px solid var(--line); } .ident summary { cursor: pointer; padding: 14px 20px; font-weight: 600; }
+.ident details .g { padding-top: 4px; }
+.ident .follows { margin: 0; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--surface-2); }
+@media (max-width: 640px) { .ident .g { grid-template-columns: minmax(0, 1fr); } }

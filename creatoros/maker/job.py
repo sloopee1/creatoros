@@ -179,8 +179,8 @@ def _voice(job, ch, bad):
             bad.append(f"the voice settings are not {job['channel']}'s. They must be: {ch['voice']}")
     except ValueError:
         bad.append(f"the voice settings cannot be read. They must be: {ch['voice']}")
-    if not _num(v.get("tempo", 1), .8, 1.2):
-        bad.append("tempo must be between 0.8 and 1.2")
+    if "tempo" in v and not (_num(v["tempo"]) and abs(v["tempo"] - ch["tempo"]) < 1e-6):
+        bad.append(f"the tempo {v['tempo']} is not {job['channel']}'s. It must be {ch['tempo']}, or left out")
     if not _num(v.get("gap", .3), 0, 1.5):
         bad.append("gap must be between 0 and 1.5 seconds")
 

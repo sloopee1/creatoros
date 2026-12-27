@@ -49,7 +49,7 @@ def test_channel_setup_saves_settings_targets_and_ideas_once(pc):
                                           " where i.channel_id = c.id) as ideas from channel c left join channel_target t"
                                           " on t.channel_id = c.id")}
     assert rows["Kenji Rambles"]["ideas"] == 6 and rows["Character Trial"]["ideas"] == 8
-    assert rows["Benny Rewinds"]["uploads_per_week"] == 1 and rows["Character Trial"]["uploads_per_week"] == 3
+    assert rows["Benny Rewinds"]["uploads_per_week"] == 2 and rows["Character Trial"]["uploads_per_week"] == 3
     assert rows["Benny Rewinds"]["status"] == "planned"                      # never created or activated here
     assert rows["Marlo Does Lore"]["profile"]["creatoros"]["voice"].startswith("TWUKKXAylkYxxlPe4gx0;model=eleven_v4")
     assert "audience" in rows["Marlo Does Lore"]["profile"]                  # the imported profile is kept

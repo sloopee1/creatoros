@@ -1,4 +1,24 @@
 {
+ "shared": {
+  "length": {
+   "from": "13:00",
+   "to": "14:45"
+  },
+  "rules": [
+   "13:00 to 14:45 long. Captions on every line. First piece of evidence by about 0:25.",
+   "Two uploads a week, three on Character Trial, days and times rotating.",
+   "Official clips only, with an argument over them. No AI pictures of characters or actors.",
+   "The channels never mention or promote each other.",
+   "The identity is fixed and the winning template changes every week. Where the two clash, the identity wins.",
+   "Never borrow one channel's host, look, catchphrase or format for another."
+  ],
+  "topic_test": [
+   "The show is on that channel's list.",
+   "It can be asked as that channel's question.",
+   "Its host would really say it.",
+   "A viewer could tell the channel from the title alone."
+  ]
+ },
  "channels": [
   {
    "name": "Character Trial",
@@ -6,15 +26,62 @@
     "pipeline": "clip_commentary",
     "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros or HBO",
     "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
-    "lane": "TV dramas: Dexter: Resurrection now, The Walking Dead from 5 Jan, Breaking Bad from 2 Feb",
-    "format": "Character verdicts ('X Was Right All Along', 'Why X Is Way Worse Than You Think'); footage 65-76%; 3-6 real show lines; mid-video subscribe line; 12-14 min",
-    "titles": "Character + judgement + show name, 60 characters or fewer",
-    "thumbnails": "One face + one judgement word",
-    "cadence": "3 a week: Mon 02:00, Wed 02:00, Sat 12:00 Sydney",
-    "uploads_per_week_now": 3,
-    "source": "claude/channels/character-trial/BRIEF.md and scripts-v2.md, prepared by Claude 22 Dec 2026",
     "voice": "UgBBYS2sOqTuMpoF3BR0;model=eleven_multilingual_v2;stability=0.5;style=0;speed=1.0",
-    "voice_source": "Mark - Natural Conversations: the owner preference recorded in machine/05-voice-sound.md (plain read, normal speed). Set 22 Dec by Claude; Hamdan can change it"
+    "tempo": 0.955,
+    "uploads_per_week_now": 3,
+    "identity": {
+     "handle": "@charactertrial",
+     "niche": "Crime and drama TV",
+     "one_line": "Puts one TV character on trial and gives a verdict",
+     "question": "Did they know? Were they right? Guilty or not?",
+     "shows": [
+      "Dexter (with Resurrection)",
+      "Breaking Bad",
+      "Better Call Saul"
+     ],
+     "shows_note": "Exactly three, one upload a week for each, never the same series twice in a row, from the week of Mon 4 Jan 2027. One series per video, no crossovers.",
+     "not": [
+      "Warner or HBO shows",
+      "News, cast gossip, episode recaps, lists"
+     ],
+     "viewer": "Adults who finished the show years ago and still argue about it, often watching on a TV at night.",
+     "host": "A calm prosecutor",
+     "host_note": "Builds a case with evidence, gives the other side its best shot, then commits. Says \"I\" when he judges. Will change his mind on air. Plain words, dry, never shouts.",
+     "feels_like": "A courtroom",
+     "always": [
+      "Numbered exhibits",
+      "The innocent explanation",
+      "A real defence",
+      "A clear verdict, then viewers vote"
+     ],
+     "never": [
+      "A verdict without a defence",
+      "A claim the show contradicts",
+      "Treating a theory as fact"
+     ],
+     "ending": "Which exhibit would you throw out?",
+     "look": {
+      "words": "Desk black, manila, verdict red. Anton",
+      "fonts": [
+       "Anton"
+      ],
+      "colours": [
+       [
+        "Desk black",
+        "#1A1A1A"
+       ],
+       [
+        "Verdict red",
+        "#D62D28"
+       ],
+       [
+        "Manila",
+        "#F4F0E8"
+       ]
+      ]
+     }
+    },
+    "source": "claude/channels/IDENTITIES.md and the Voices table in claude/vault/daily-sop.md, 27 Dec 2026"
    },
    "ideas": [
     {
@@ -89,16 +156,73 @@
     "pipeline": "clip_commentary",
     "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros, HBO, Cartoon Network, Adult Swim or Toei",
     "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
-    "cadence": "1 upload a week (slot 1) for the first 2 weeks, then 3 a week",
-    "uploads_per_week_now": 1,
-    "source": "claude/channels/*/BRIEF.md and claude/build/new-channel-pilots/scripts-v2.md (15 Dec 2026), prepared by Claude 22 Dec 2026",
-    "lane": "Disney and Nickelodeon shows: Avatar, Korra, Seven Havens, Gravity Falls, SpongeBob, The Owl House, Amphibia, Kim Possible, Danny Phantom",
-    "format": "Bold-claim essays that bring new information (rules, lore from outside the show, an expert lens, a counted tally); verdict with a running tally; 9-12 min; hook under 70 words; thesis by 25 s; 10-15 bites of 2-5 s",
-    "titles": "Claim or question + show word + one CAPS word or a proof promise, 60 characters or fewer",
-    "thumbnails": "Real still, one emotional face, 2-4 bare outlined white or yellow words, no box",
-    "copyright": "Avoid song sequences and theme music (Disney music claims); give every video a thesis so it never slides into retelling",
-    "tempo_note": "voice tempo x1.0, about 162 wpm while talking",
-    "voice": "c6SfcYrb2t09NHXiT80T;model=eleven_v4;stability=0.4;style=0.25"
+    "voice": "c6SfcYrb2t09NHXiT80T;model=eleven_v4;stability=0.4;similarity_boost=0.8;style=0.25;speed=0.94",
+    "tempo": 0.925,
+    "uploads_per_week_now": 2,
+    "identity": {
+     "handle": "@bennyrewinds",
+     "niche": "Disney and Nickelodeon cartoons",
+     "one_line": "Rewatches your childhood cartoons too closely",
+     "question": "What changed, and when did it go wrong?",
+     "shows": [
+      "SpongeBob",
+      "Avatar",
+      "Korra",
+      "Gravity Falls",
+      "The Owl House",
+      "Amphibia",
+      "Kim Possible",
+      "Danny Phantom"
+     ],
+     "shows_note": "",
+     "not": [
+      "Cartoon Network",
+      "Adult animation (Marlo's)",
+      "Outrage about the people who made the show"
+     ],
+     "viewer": "Adults, mostly 20 to 35, who grew up on these. Never aimed at kids, and marked not made for kids.",
+     "host": "A dry, warm mate who grew up on it",
+     "host_note": "Dry, warm and a bit fed up. Loves the show, so he is fair to it. Short jokes, then a point that lands. Names the season and episode every time.",
+     "feels_like": "A rewatch on the couch",
+     "always": [
+      "A rule the old episodes prove",
+      "Newer ones tested against it",
+      "An exception that proves him partly wrong"
+     ],
+     "never": [
+      "A kiddie tone",
+      "\"It was better back then\" with no evidence",
+      "Theme songs or musical numbers",
+      "Plain retelling"
+     ],
+     "ending": "Asks for an episode, and promises to go and watch it.",
+     "look": {
+      "words": "Indigo, yellow, coral, cream. Archivo Black and Inter",
+      "fonts": [
+       "Archivo Black",
+       "Inter"
+      ],
+      "colours": [
+       [
+        "Indigo",
+        "#24124A"
+       ],
+       [
+        "Yellow",
+        "#FFD23F"
+       ],
+       [
+        "Coral",
+        "#FF5C5C"
+       ],
+       [
+        "Cream",
+        "#FFF6E0"
+       ]
+      ]
+     }
+    },
+    "source": "claude/channels/IDENTITIES.md and the Voices table in claude/vault/daily-sop.md, 27 Dec 2026"
    },
    "ideas": [
     {
@@ -157,16 +281,74 @@
     "pipeline": "clip_commentary",
     "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros, HBO, Cartoon Network, Adult Swim or Toei",
     "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
-    "cadence": "1 upload a week (slot 1) for the first 2 weeks, then 3 a week",
-    "uploads_per_week_now": 1,
-    "source": "claude/channels/*/BRIEF.md and claude/build/new-channel-pilots/scripts-v2.md (15 Dec 2026), prepared by Claude 22 Dec 2026",
-    "lane": "Animation for older teens and adults: Invincible (anchor), Hazbin Hotel, Helluva Boss, Arcane, Castlevania, Blue Eye Samurai, Murder Drones",
-    "format": "Lore and cause-and-effect arguments with counters, a corner tracker and keyword captions; 10-12 min (15 min or under until a second phone number is verified); twist in the first sentence; 8-12 short bites plus one climax bite; fact-check every canon claim",
-    "titles": "Faction or show + one claim + one CAPS word + pipe tag; 'vs' and 'Every ___' beat 'explained'; never title a video Explained",
-    "thumbnails": "Cut-out on flat cream or dark flat colour, one extreme emotion, 0-4 heavy words or a number",
-    "copyright": "Steer clear of musical numbers (Hazbin Hotel); explanation and prediction, not recap",
-    "tempo_note": "voice tempo x1.086 after synthesis, about 165 wpm while talking; third person, no jokes",
-    "voice": "TWUKKXAylkYxxlPe4gx0;model=eleven_v4;stability=0.4;style=0.25"
+    "voice": "TWUKKXAylkYxxlPe4gx0;model=eleven_v4;stability=0.4;style=0.25",
+    "tempo": 0.985,
+    "uploads_per_week_now": 2,
+    "identity": {
+     "handle": "@marlodoeslore",
+     "niche": "Animation for older teens and adults",
+     "one_line": "Works out who is really the monster, and why",
+     "question": "What makes this one worse than the one you fear?",
+     "shows": [
+      "Invincible",
+      "Hazbin Hotel",
+      "Helluva Boss",
+      "Arcane",
+      "Castlevania",
+      "Blue Eye Samurai",
+      "Murder Drones"
+     ],
+     "shows_note": "Invincible first, then the others.",
+     "not": [
+      "Cartoon Network, Adult Swim",
+      "Kids' cartoons (Benny's)",
+      "Anime (Kenji's)",
+      "Fight rankings (Kenji's format)"
+     ],
+     "viewer": "Older teens and adults who care about why a character is the way they are.",
+     "host": "A quiet, serious storyteller",
+     "host_note": "Slow, serious and precise. Compares the character with real history or real life. Admits what is only his reading. Almost no jokes. Lets a bad moment sit.",
+     "feels_like": "A dark campfire story",
+     "always": [
+      "One named villain or victim at a time",
+      "What was done",
+      "Why it is worse than it looks",
+      "What it left behind"
+     ],
+     "never": [
+      "Comic spoilers",
+      "Real serial killers",
+      "Gore for its own sake",
+      "Song sequences",
+      "A video titled \"Explained\""
+     ],
+     "ending": "A choice the viewer has to imagine making.",
+     "look": {
+      "words": "Teal, hot pink, mint, cream. Archivo Black",
+      "fonts": [
+       "Archivo Black"
+      ],
+      "colours": [
+       [
+        "Teal",
+        "#0B2B33"
+       ],
+       [
+        "Hot pink",
+        "#FF3D7F"
+       ],
+       [
+        "Mint",
+        "#7FE3D3"
+       ],
+       [
+        "Cream",
+        "#EFFBFA"
+       ]
+      ]
+     }
+    },
+    "source": "claude/channels/IDENTITIES.md and the Voices table in claude/vault/daily-sop.md, 27 Dec 2026"
    },
    "ideas": [
     {
@@ -225,16 +407,71 @@
     "pipeline": "clip_commentary",
     "clips": "official YouTube uploads only, fetched by the separate fetcher outside CreatorOS; never Warner Bros, HBO, Cartoon Network, Adult Swim or Toei",
     "safety": "narration over every clip, short clips, no full scenes, own cards; run YouTube's copyright check before publishing; never mirror, crop or pitch-shift to dodge Content ID; never dispute weak claims",
-    "cadence": "1 upload a week (slot 1) for the first 2 weeks, then 3 a week",
-    "uploads_per_week_now": 1,
-    "source": "claude/channels/*/BRIEF.md and claude/build/new-channel-pilots/scripts-v2.md (15 Dec 2026), prepared by Claude 22 Dec 2026",
-    "lane": "Anime: Jujutsu Kaisen first, then Chainsaw Man, Dandadan, Frieren, Solo Leveling; anime only, no manga panels or manga spoilers",
-    "format": "Lists and what-ifs with rule cards held 4-8 s, a corner tracker, a points tally and keyword pops; hook under 75 words, no table of contents; 12-20 bites of 1-5 s; 15 min or under until a second phone number is verified",
-    "titles": "4-8 words with JJK or a character name: 'Every ___ in JJK', 'What If ___?', or a claim; never 'Explained' or '(So Far)'",
-    "thumbnails": "2-3 faces in conflict, one colour family, 0-3 words or a number",
-    "copyright": "Highest risk of the four: Japan has no fair use and an agency mass-struck anime channels in Sept 2026. Official uploads only (TOHO, Crunchyroll, Netflix), short clips, heavy commentary; never Toei",
-    "tempo_note": "voice tempo x0.953 after synthesis, about 162 wpm while talking",
-    "voice": "IKne3meq5aSn9XLyUdCD;model=eleven_v4;stability=0.4;style=0.25"
+    "voice": "IKne3meq5aSn9XLyUdCD;model=eleven_v4;stability=0.4;style=0.25",
+    "tempo": 0.953,
+    "uploads_per_week_now": 2,
+    "identity": {
+     "handle": "@kenjirambles",
+     "niche": "Anime",
+     "one_line": "Puts one anime character against everyone and keeps score",
+     "question": "Could they really win?",
+     "shows": [
+      "Jujutsu Kaisen",
+      "Solo Leveling",
+      "Chainsaw Man",
+      "Dandadan",
+      "Frieren",
+      "Demon Slayer"
+     ],
+     "shows_note": "Jujutsu Kaisen first, then the others.",
+     "not": [
+      "One Piece, Dragon Ball or anything else from Toei",
+      "Naruto",
+      "Manga pages or manga spoilers",
+      "Manhwa recaps"
+     ],
+     "viewer": "Anime fans, mostly teens and early 20s, on their phones, who like arguing about who wins.",
+     "host": "A fast, funny fan with a scoreboard",
+     "host_note": "Quick, funny and a bit unhinged, but gets every power right. Talks like he is mid-argument with you. Explains a rule in one line, then uses it.",
+     "feels_like": "A debate with your mate",
+     "always": [
+      "Clear rules",
+      "One opponent at a time",
+      "A running score",
+      "The best case for the other side"
+     ],
+     "never": [
+      "What the anime has not shown yet",
+      "A wrong power or a mispronounced name",
+      "A long lore intro"
+     ],
+     "ending": "A choice between two answers, or two next videos.",
+     "look": {
+      "words": "Ink, orange, peach, white. Heavy italic",
+      "fonts": [
+       "Heavy italic"
+      ],
+      "colours": [
+       [
+        "Ink",
+        "#15131F"
+       ],
+       [
+        "Orange",
+        "#FF7A1A"
+       ],
+       [
+        "Peach",
+        "#FFD0A8"
+       ],
+       [
+        "White",
+        "#FFFFFF"
+       ]
+      ]
+     }
+    },
+    "source": "claude/channels/IDENTITIES.md and the Voices table in claude/vault/daily-sop.md, 27 Dec 2026"
    },
    "ideas": [
     {
