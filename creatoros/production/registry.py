@@ -47,6 +47,7 @@ for _a in [
     ("image", "image", "An image file from the asset registry", (), True),
     ("generated_visual", "image", "An image made by a CreatorOS step", (), True),
     ("footage_index", "json", "Shot list for one source video, found by code", ("shots", "duration")),
+    ("finish_plan", "json", "The finishing edit decided once, split into stretches that are painted one by one", ("parts", "layout")),
     ("footage_ref", "json", "Chosen source ranges per beat", ("picks",)),
     ("asset_manifest", "json", "The registered assets a production may use", ("assets",)),
     ("treatment", "json", "A treatment definition", ("id", "method")),
@@ -136,7 +137,7 @@ class StepSpec:
 
 
 STEPS: dict[str, StepSpec] = {}
-SHARED_CODE = ("ctx.py", "render.py", "checks.py", "timeline.py", "voice.py", "execute.py")
+SHARED_CODE = ("ctx.py", "render.py", "checks.py", "timeline.py", "voice.py", "execute.py", "framescan.py")
 
 
 def step(id, *, name, description, inputs, outputs, config=None, resources=None, expected_runtime_s=5.0,

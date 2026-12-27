@@ -11,6 +11,7 @@ import os
 import logging
 import uuid
 
+import httpx
 import psycopg
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
@@ -419,28 +420,46 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
         return {"consent": kind}
 
     @app.get("/youtube/callback")
-    def yt_callback(state: str = "", code: str = "", error: str = "", p=Depends(person, scope="function")):
+    def yt_callback(request: Request, state: str = "", code: str = "", error: str = "", p=Depends(person, scope="function")):
+        """Google sends the owner back here. A browser gets a page in plain words; a script gets the same outcome as data."""
         conn, me = p
+        status, out, st = _finish_connection(conn, me, state, code, error)
+        if "text/html" not in request.headers.get("accept", ""):
+            return JSONResponse(out, status_code=status)
+        from . import connect_page
+        from .publishing import controls
+        from .ui.web import render
+        ch = conn.execute("select c.id, c.name from youtube_grant g join channel c on c.id = g.channel_id where g.id = %s", (st["g"],)).fetchone() if st else None
+        body = connect_page.body(ch, out.get("detail"), owner=me["role"] == "owner", publish=bool(st and st.get("p")), locked=controls.locked(conn))
+        page = render(conn, str(me["user_id"]), title="YouTube connection", body=body, active="measure", crumbs=[("YouTube connection", None)])
+        page.status_code = status
+        return page
+
+    def _finish_connection(conn, me, state, code, error):
+        """(status, outcome, the checked state or None). Refusals are returned, so their record commits with this request."""
         if google is None:
-            raise HTTPException(503, "Google sign-in is not configured")
+            return 503, {"detail": "Google sign-in is not configured"}, None
         try:
             st = youtube.read_state(google, state)
         except youtube.YouTubeError as e:
-            raise HTTPException(400, str(e))
+            return 400, {"detail": str(e)}, None
         if st["w"] != str(me["workspace_id"]) or me["role"] != "owner":
-            raise HTTPException(403, "this connection was started in another workspace or by someone else")
+            return 403, {"detail": "this connection was started in another workspace or by someone else"}, None
         if error or not code:
             conn.execute("update youtube_grant set status = 'error', last_error = %s where id = %s and status = 'pending'",
-                         (f"Google: {error or 'no code'}", st["g"]))
-            return JSONResponse({"detail": f"Google did not grant access ({error or 'no code'})"}, status_code=400)
-        if st.get("p"):                                   # Phase 6: the separate publishing connection
-            from .publishing import connect as pub_connect
-            out = pub_connect.finish(conn, google, state=st, code=code)
-        else:
-            out = youtube.finish_connect(conn, google, state=st, code=code, api=_gapi(conn))
-        if "error" in out:
-            return JSONResponse({"detail": out["error"]}, status_code=400)
-        return out
+                         (f"Google: {error or 'no code'}"[:300], st["g"]))
+            return 400, {"detail": f"Google did not grant access ({error or 'no code'})"}, st
+        try:
+            if st.get("p"):                               # Phase 6: the separate publishing connection
+                from .publishing import connect as pub_connect
+                out = pub_connect.finish(conn, google, state=st, code=code)
+            else:
+                out = youtube.finish_connect(conn, google, state=st, code=code, api=_gapi(conn))
+        except httpx.HTTPError as e:                      # no answer from Google: say so, keep the record, connect nothing
+            conn.execute("update youtube_grant set status = 'error', last_error = %s where id = %s and status = 'pending'",
+                         (f"Google could not be reached ({type(e).__name__})", st["g"]))
+            out = {"error": "Google could not be reached"}
+        return (400, {"detail": out["error"]}, st) if "error" in out else (200, out, st)
 
     @app.get("/api/v1/youtube/grants")
     def yt_grants(p=Depends(person, scope="function")):
@@ -658,6 +677,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
                          worker_session=session)
     from .acquisition import web as acquisition_web     # autonomous footage sourcing and recovery
     acquisition_web.mount(app, person=person, same_site_post=same_site_post)
+    from . import morning                                # the first page: what is ready to schedule
+    morning.mount(app, person=person)
     from . import studio                                # episodes and the clip library: load, check, make, search, request
     studio.mount(app, dsn=dsn, store=store, person=person, same_site_post=same_site_post)
     from .planning import web as planning_web           # Phase 4: planning and packaging
@@ -714,6 +735,7 @@ def render_dashboard(conn, me) -> str:
     published video's data completeness, and each prediction against what actually happened. Returns a page body."""
     from html import escape as e
     from zoneinfo import ZoneInfo
+    from . import connect_page
     from .ui import charts as CH
     from .ui import components as U
     from .ui.web import channel_views
@@ -741,8 +763,7 @@ def render_dashboard(conn, me) -> str:
         active = g is not None and g["status"] == "active"
         btns = ""
         if owner and not active:
-            btns += U.button("Connect YouTube (read-only)", ic="link", kind="primary", size="sm", act=f"/api/v1/channels/{cid}/youtube/connect",
-                             body={}, go="consent_url", done="Opening Google")
+            btns += connect_page.connect_button(ch, size="sm")        # the channel's name, so the right Google account is picked
         if active:
             btns += U.button("Fetch now", ic="refresh-cw", size="sm", act=f"/api/v1/measure/channels/{cid}/refresh", done="Fetched")
         conn_kv = [("YouTube read connection", U.raw(U.badge("not connected", "idle") if g is None else
@@ -788,7 +809,7 @@ def render_dashboard(conn, me) -> str:
         vals, labels, sample, has = channel_views(conn, ch["id"], 28)
         chart = CH.line([{"name": "views (sample data)" if sample else "views", "values": vals, "slot": 1}],
                         [d.strftime("%-d %b") for d in labels], height=200, title=f"Daily views, {ch['name']}",
-                        empty_title="No daily figures yet", empty_body="Connect YouTube read-only and fetch; YouTube reports 2–3 days behind.")
+                        empty_title="No daily figures yet", empty_body="Connect this channel to YouTube and fetch; YouTube reports 2–3 days behind.")
         fr = analytics.freshness(conn, ch["id"])["videos"]
         v_rows, v_cls, pva = [], [], []
         for v in fr:

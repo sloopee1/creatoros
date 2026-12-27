@@ -411,6 +411,46 @@ def render_inbox(items) -> str:
             U.card(body, flush=True))
 
 
+def chapters(lay: dict) -> tuple[list[str], str]:
+    """(lines for the description, what YouTube would refuse about them). Times are where the chapter cards really are."""
+    at, fps = {b["id"]: b["f0"] for b in lay["beats"]}, lay["fps"]
+    rows = [(at[c["beat"]] // fps, c["title"]) for c in lay["chapters"]]
+    if rows and rows[0][0] > 0:
+        rows.insert(0, (0, "Start"))
+    ends = [t for t, _ in rows[1:]] + [lay["frames"] // fps]
+    why = "YouTube shows chapters only when there are at least three." if len(rows) < 3 else \
+        "YouTube shows chapters only when each one is at least 10 seconds long." if any(b - a < 10 for (a, _), b in zip(rows, ends)) else ""
+    return [f"{t // 60}:{t % 60:02d} {title}" for t, title in rows], why
+
+
+def _chapters_card(conn, store, ws, pid) -> str:
+    d = C.read_json(store, ws, C.artefact(conn, pid, "finish_plan", "parts"))
+    if not d or not d.get("on") or not d["layout"]["chapters"]:
+        return ""
+    from ..ui import components as U
+    lines, why = chapters(d["layout"])
+    text = "\n".join(lines)
+    return U.card(U.raw((U.callout("These will not show on YouTube", why, tone="warn") if why else "") + f'<pre style="white-space:pre-wrap">{U.e(text)}</pre>'), title="Chapters to paste", ic="list-checks",
+                  sub="read from this video's own chapter cards", actions=U.button("Copy chapters", size="sm", attrs=f' data-copy="{U.e(text)}"'))
+
+
+def _unchanged_card(r) -> str:
+    """What a repair touched on screen, and the proof that it left the rest alone."""
+    if r is None:
+        return ""
+    from ..ui import components as U
+    clock = lambda t: f"{int(t) // 60}:{t % 60:04.1f}"  # noqa: E731
+    if not r["same_length"]:
+        text, tone = "The video's length changed, so its stretches do not line up with the earlier render and nothing can be claimed about them.", "warn"
+    else:
+        where = ", ".join(f"{clock(a)} to {clock(b)}" for a, b in r["where"][:12]) + (" and more" if len(r["where"]) > 12 else "")
+        text = (f"{r['frames_same']:,} of {r['frames']:,} frames are the same as in the earlier render, checked frame by frame in both finished files. "
+                + (f"Changed: {where}. " if r["changed"] else "Nothing changed on screen. ")
+                + ("The sound is identical." if r["sound_same"] else "The sound changed."))
+        tone = "ok"
+    return U.section("What this version changed", U.callout(f"{r['changed']} of {r['stretches']} stretches changed", text, tone=tone, actions=U.button("Earlier render", size="sm", href=f"/review/{r['against']}")))
+
+
 def sections(conn, store, ws, pr) -> str:
     """Phase 5 parts of the review player: findings with frames, comments, audio, repairs, versions, rights, disclosure and
     captions, pinned to times the player can jump to. (Readiness is shown beside the player.)"""
@@ -482,7 +522,7 @@ def sections(conn, store, ws, pr) -> str:
                U.raw(f'<span class="meta">{e(d["basis"])}</span>')] for d in disclosure.latest(conn, pid)]
     caps = C.captions(conn, store, ws, pid)
     from .. import postplan
-    grid = (postplan.verdict_card(conn, pid)
+    grid = (postplan.verdict_card(conn, pid) + _chapters_card(conn, store, ws, pid)
             + U.card(findings_html, title="Findings", ic="search", flush=True, actions=U.button("Run checks", size="sm", ic="refresh-cw", act=f"{api}/run", done="Checks ran"))
             + U.grid(U.card(comments_html, title="Comments", ic="file-text", flush=True, actions=comment_btn),
                      U.card(U.table(["When", "Kind", "Beat", "Length"], audio_rows, dense=True, empty_state=U.empty("No audio",
@@ -490,6 +530,7 @@ def sections(conn, store, ws, pr) -> str:
             + U.card(U.table(["Raised on", "Target", "Where", "Problem", "Change", "Status", "Fixed in"], rp_rows,
                              empty_state=U.empty("No repairs", "Repairs requested on any version of this video appear here.", compact=True)),
                      title="Repairs (this video)", ic="refresh-cw", flush=True, actions=repair_btn)
+            + _unchanged_card(repairs.unchanged(conn, pid))
             + U.grid(U.card(U.table(["Render", "Made", "Status", "Segments rendered / reused"], v_rows), title="Render versions", ic="history", flush=True),
                      U.card(rights_html, title="Rights", ic="shield-check", flush=not r_rows, actions=rights_btn), cols=2)
             + U.card(U.table(["Category", "Assessment", "Platform setting", "Decision", "Basis"], d_rows,

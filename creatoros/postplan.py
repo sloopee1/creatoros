@@ -321,8 +321,8 @@ def verdict_card(conn, prod_id) -> str:
 
 
 def tick(dsn: str, store=None) -> dict:
-    """Every few minutes: read new files in, and copy out videos that need checking."""
-    from . import db
+    """Every few minutes: read new files in, copy out videos that need checking, and fingerprint finished ones."""
+    from . import db, morning
     from .jobs import _workspaces
     if store is None:
         from .production.episode import _store
@@ -331,4 +331,5 @@ def tick(dsn: str, store=None) -> dict:
     for ws in _workspaces(dsn):
         with db.connect(dsn) as conn, db.tenant(conn, ws):
             out[str(ws)] = {**sync(conn), "copied_out": export(conn, store, ws)}
+    out["files_read"] = morning.tick()                  # outside the transaction: a finished video takes a while to read
     return out

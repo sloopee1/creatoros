@@ -35,7 +35,7 @@ docker compose exec -T app python -m creatoros.acquisition selftest > sourcing-s
 if errorlevel 1 (echo The footage sources did not answer. CreatorOS still works. Claude can read sourcing-selftest.txt.) else (echo The footage sources work.)
 echo Step 4 of 4: setting up the clip fetcher...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0clip-fetcher\install.ps1"
-start "" http://localhost:8000/episodes
+start "" http://localhost:8000/
 echo Done. CreatorOS is open in your browser. You can close this window.
 if not "%1"=="nopause" pause
 exit /b 0

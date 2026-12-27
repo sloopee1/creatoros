@@ -110,6 +110,27 @@ def rerender_stats(conn, prod_id) -> dict:
     return {"segments_rendered": d.get("done", 0), "segments_reused": d.get("reused", 0)}
 
 
+def unchanged(conn, prod_id) -> dict | None:
+    """What this render changed on screen against the one before it, from the frame fingerprints both renders recorded.
+    None when there is nothing to compare: a first render, or one that was not finished in stretches."""
+    q = ("select p.id, a.meta from production p join artefact a on a.id = p.final_artefact_id where a.meta ? 'stretches' and p.status = 'done'")
+    me = conn.execute(q + " and p.id = %s", (prod_id,)).fetchone()
+    if me is None:
+        return None
+    p = C.production(conn, prod_id)
+    old = conn.execute(q + " and p.id = %s", (p["parent_id"],)).fetchone() if p["parent_id"] else conn.execute(
+        q + " and p.title = %s and p.channel_id is not distinct from %s and p.created_at < %s order by p.created_at desc limit 1",
+        (p["title"], p["channel_id"], p["created_at"])).fetchone()
+    if old is None:
+        return None
+    a, b = ({tuple(x) for x in r["meta"]["stretches"]} for r in (old, me))
+    fps = (p["params"] or {}).get("fps") or 24
+    new = sorted(b - a)
+    return {"against": str(old["id"]), "same_length": old["meta"]["frames"] == me["meta"]["frames"], "stretches": len(b), "changed": len(new),
+            "frames": me["meta"]["frames"], "frames_same": sum(y - x for x, y, _ in b & a), "sound_same": old["meta"].get("sound") == me["meta"].get("sound"),
+            "where": [[round(x / fps, 1), round(y / fps, 1)] for x, y, _ in new]}
+
+
 def sync(conn, prod_id=None) -> int:
     """Move in-progress repairs whose render finished to awaiting review, recording what was re-rendered."""
     q = "select * from repair_request where status = 'in_progress' and fixed_in is not null"

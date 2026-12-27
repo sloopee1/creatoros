@@ -12,6 +12,8 @@ import subprocess
 
 import numpy as np
 
+from . import framescan
+
 LUFS_TARGET, LUFS_TOL = -14.0, 1.5
 
 
@@ -154,7 +156,10 @@ def run(video: str, plan: dict, captions_text: str | None, segment_frames: dict 
     out.append(result("lookalike_pictures", not dups, "major", dups, {"pairs": len(dups)},
                       "Two non-adjacent segments look the same; vary one"))
 
-    # 6. segment order and lengths as assembled
+    # 6. every frame, not samples: leftovers of another shot, flashes and a streaming-logo wipe
+    out += every_frame(video, plan)
+
+    # 7. segment order and lengths as assembled
     if segment_frames is not None:
         wrong = [sid for sid, n in segment_frames.items()
                  if n != next((s["frames"] for s in plan["segments"] if s["id"] == sid), -1)]
@@ -163,6 +168,30 @@ def run(video: str, plan: dict, captions_text: str | None, segment_frames: dict 
                           {"assembled_order_matches": order_ok, "wrong_length": wrong},
                           "Assemble again from the render plan"))
     return out
+
+
+def every_frame(video: str, plan: dict) -> list[dict]:
+    """Two results from one look at every frame. A person can wave either through after looking (a real lightning flash,
+    a blue sky), so they are major, not critical. If the frames cannot all be read, both fail."""
+    fps, segs, c = plan["fps"], [], 0
+    for s in plan["segments"]:
+        if s["renderer"] == "footage" and not s["params"].get("freeze"):
+            segs.append((c, c + s["frames"], s["id"]))
+        c += s["frames"]
+    seg_at = lambda f: next((s for a, b, s in segs if a <= f < b), None)  # noqa: E731
+    try:
+        r = framescan.scan(video, segs)
+    except (RuntimeError, OSError) as e:
+        r = {"frames": 0, "found": [], "inside": 0, "logo": [], "error": str(e)[:300]}
+    seen = {"frames_looked_at": r["frames"], "planned_frames": plan["frames"], **({"error": r["error"]} if "error" in r else {})}
+    all_ = abs(r["frames"] - plan["frames"]) <= 1
+    where = [{"t": round(x["frame"] / fps, 2), "frames": x["frames"], "what": x["kind"], "segment": x.get("segment") or seg_at(x["frame"]),
+              **({"edge": x["edge"]} if "edge" in x else {})} for x in r["found"]]
+    logos = [{"t": round(a / fps, 2), "until": round(b / fps, 2), "segment": seg_at(a)} for a, b in r["logo"]]
+    return [result("stray_frames", all_ and not where, "major", where, {**seen, "quick_changes_inside_shots": r["inside"]},
+                   "Look at each one. Start that shot later, end it sooner, or freeze its last frames (~6 on a range, hold_frames=6 on a show line)"),
+            result("streaming_logo", all_ and not logos, "major", logos, seen,
+                   "A streaming service's logo is on screen there; choose another range or freeze the shot before it")]
 
 
 def _clipped_samples(video: str) -> int:
@@ -175,11 +204,13 @@ def _clipped_samples(video: str) -> int:
 
 def finished(video: str, plan: dict, captions_text: str | None, cut: list[dict], report: dict) -> list[dict]:
     """The checks for a video that went through the finishing edit. What only the plain cut can show (a stalled or
-    repeated shot, a missing line of sound under the music) keeps its result from the cut; what a viewer receives
+    repeated shot, leftover frames, a missing line of sound under the music) keeps its result from the cut; what a viewer receives
     (file, size, length, black, clipping, loudness, captions) is measured on the finished file."""
     own = {"output_valid", "output_format", "duration", "black_frames", "audio_clipping", "loudness", "captions"}
     mine = {r["check"]: r for r in run(video, {**plan, "segments": [s for s in plan["segments"] if s["renderer"] != "footage"]}, captions_text)}
     out = [mine.get(r["check"], r) if r["check"] in own else r for r in cut]
+    if mine.get("streaming_logo", {}).get("result") == "fail":           # a clean cut does not excuse a logo in the file viewers get
+        out = [mine["streaming_logo"] if r["check"] == "streaming_logo" and r["result"] == "pass" else r for r in out]
     # A dark shot sliding into a dark card is a few near-black frames by design; the cut's own check stays strict.
     for r in out:
         if r["check"] == "black_frames" and r["result"] == "fail" and next(c for c in cut if c["check"] == "black_frames")["result"] == "pass" \

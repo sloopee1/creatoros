@@ -250,6 +250,8 @@ def test_a_finished_episode_is_held_until_the_stand_in_passes_that_exact_video(S
         assert any("stand-in has not checked" in r for r in readiness.compute(c, pid)["blocked_by"])
         assert postplan.export(c, S.store, S.ws) == [v["sha"]] and (S.tmp / "out" / f"{v['sha']}.mp4").stat().st_size > 1000
     assert "waiting for the stand-in" in S.cl.get("/episodes").text and "Not checked yet" in S.cl.get(f"/review/{pid}").text
+    page = S.cl.get(f"/review/{pid}").text
+    assert "Chapters to paste" in page and "0:00 Start\n0:0" in page and "The first clue</pre>" in page and "at least three" in page
     s0 = postplan.script_sha((d / "script.txt").read_text())
     judge(S, "ep05", ("script", s0, "GO"), ("cut", v["sha"], "FIX"), ("package", v["sha"], "GO"))
     assert "Stand-in wants fixes" in S.cl.get("/episodes").text

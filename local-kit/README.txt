@@ -19,7 +19,7 @@ FIRST CHANNEL CONNECTION
  7. Make sure Character Trial's Gmail has 2-step verification on and is a test user in Google Cloud
     (Google Auth Platform > Audience > Test users).
  8. On the page, click "I have done the security checklist".
- 9. Click "Connect YouTube (read-only)" under Character Trial, pick that channel's Gmail,
+ 9. On Analytics, click "Connect Character Trial to YouTube", pick that channel's Gmail,
     then Advanced > Go to CreatorOS, approve the two read-only permissions.
 10. Click "Fetch now". Then tell Claude it is done.
 
@@ -38,6 +38,8 @@ FOOTAGE
  only through your own HQ\tvclips\queue.txt, updates itself, and stops asking when YouTube refuses.
 
 EVERY DAY USE
+ Open http://localhost:8000. The first page, Morning, lists the videos that are ready to schedule, with the text to
+ paste and the thumbnails, and what is late or at risk in the next 7 days. You upload and schedule them yourself.
  START.cmd starts it, STOP.cmd stops it (data is kept). It measures only while it runs.
  In Testing mode Google ends each channel connection after 7 days: click Connect again.
 

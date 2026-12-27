@@ -112,9 +112,15 @@ def build(beats: list[dict], timing: dict, picks: dict, visuals: dict, manifest:
                 e = t1 if k == len(pk) - 1 else c + max(1, round(x["dur"] * fps)) / fps
                 s = add_seg(b, tr, c, e, {"src": x["sha"]}, {"in": round(x["in"], 3), "motion": motion,
                                                              "asset": x["key"], "hold_from": x.get("hold_from"),
+                                                             **({"hold_frames": x["hold_frames"]} if x.get("hold_frames") else {}),
                                                              **({"freeze": True, "ring": x.get("ring")} if x.get("freeze") else {})})
                 if x.get("freeze"):
                     static.append([round(c, 3), round(e, 3)])
+                still = max(x["hold_frames"] / fps if x.get("hold_frames") else 0, (x["in"] + (e - c)) - x["hold_from"] if x.get("hold_from") else 0)
+                if x.get("hold_frames") and x["hold_frames"] >= s["frames"]:
+                    raise TimelineError(f"beat {b['id']}: cannot freeze the last {x['hold_frames']} of a piece of {s['frames']} frames")
+                if still > 0:                      # the frozen end is planned, so it is not a stalled render
+                    static.append([round(e - still, 3), round(e, 3)])
                 ids.append(s["id"])
                 if tr.timing == "source":
                     audio.append({"kind": "bite", "beat": b["id"], "sha": x["sha"], "in": round(x["in"], 3),

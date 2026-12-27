@@ -11,7 +11,8 @@ from .icons import icon
 
 # One entry per implemented area. (key, label, href, icon, tooltip). Grouped; nothing listed that does not work.
 NAV = [
-    (None, [("home", "Home", "/", "layout-dashboard", "What is happening and what needs you"),
+    (None, [("morning", "Morning", "/", "calendar", "What is ready to schedule, and what is late or at risk"),
+            ("home", "Control room", "/control-room", "layout-dashboard", "What is happening and what needs you"),
             ("channels", "Channels", "/channels", "tv", "Each channel's connection, videos, work and permissions")]),
     ("Plan", [("schedule", "Posting plan", "/schedule", "calendar", "What goes out when, and this week's winning video"),
               ("opportunities", "Opportunities", "/opportunities", "radar", "Evidence-backed opportunities and comparisons"),
@@ -152,8 +153,8 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False) ->
     name = me.get("display_name") or me.get("email") or "You"
     initials = "".join(p[0] for p in name.split()[:2]).upper() or "?"
     counts = {"interventions": c["open_i"]}
-    trail = [("Home", "/")]
-    if active and active != "home" and active in LABELS:
+    trail = [("Morning", "/")]
+    if active and active != "morning" and active in LABELS:
         trail.append((LABELS[active][0], LABELS[active][1]))
     trail += list(crumbs or [])
     cr = []
@@ -183,7 +184,7 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False) ->
 <body><a class="skip" href="#main">Skip to content</a>
 <div class="app">
 <aside class="side" aria-label="Main navigation">
-<div class="brand"><a href="/" title="CreatorOS home">{MARK}<span class="wordmark">CreatorOS<span class="ws">{e(c['ws'])}</span></span></a></div>
+<div class="brand"><a href="/" title="CreatorOS: the morning page">{MARK}<span class="wordmark">CreatorOS<span class="ws">{e(c['ws'])}</span></span></a></div>
 <nav class="nav">{_nav(active, counts)}</nav>
 <div class="side-foot"><div class="me"><span class="avatar">{e(initials)}</span><div class="who"><b>{e(name)}</b><span>{e(me.get('role') or '')}</span></div>
 <button type="button" class="btn ghost icon sm collapse-btn" style="margin-left:auto" aria-label="Collapse the sidebar" aria-expanded="true">{icon('panel-left', 16)}</button></div></div>
@@ -200,4 +201,4 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False) ->
 {icons}<!-- shell {ms:.1f} ms --></body></html>"""
 
 
-ASSET_V = "9"
+ASSET_V = "10"

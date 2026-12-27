@@ -311,7 +311,7 @@ def channel_body(conn, store, user_id, ch_id):
     vals, labels, smp, has = channel_views(conn, c["id"], 28)
     chart = CH.line([{"name": "Views", "values": vals, "slot": 1}], [f"{d:%-d %b}" for d in labels], unit=" views",
                     title=f"Daily views for {c['name']}, last 28 days", empty_title="No analytics for this channel",
-                    empty_body="Connect YouTube (read-only) on the Analytics page and fetch; nothing is estimated here.")
+                    empty_body="Connect this channel on the Analytics page and fetch; nothing is estimated here.")
     vids = conn.execute("select p.*, (select state from readiness_record r where r.production_id = p.id order by created_at desc limit 1)"
                         " as rstate from production p where channel_id = %s order by created_at desc limit 12", (c["id"],)).fetchall()
     vid_rows = [[link(f"/review/{v['id']}", v["title"]), status(v["status"]), status(v["rstate"]) if v["rstate"] else badge("no review", "idle"),
@@ -443,10 +443,10 @@ def mount(app, *, store, person, same_site_post):
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
     post = {"dependencies": [Depends(same_site_post)]}
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.get("/control-room", response_class=HTMLResponse)
     def home(p=Depends(person, scope="function")):
         conn, me, u = uid(p)
-        return render(conn, u, title="Home", body=home_body(conn, store, u, me), active="home")
+        return render(conn, u, title="Control room", body=home_body(conn, store, u, me), active="home")
 
     @app.get("/api/v1/search")
     def api_search(q: str = Query("", max_length=80), p=Depends(person, scope="function")):

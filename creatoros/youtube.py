@@ -283,7 +283,8 @@ def _finish(conn, app: OAuthApp, *, state: dict, code: str, api: GoogleAPI) -> d
     if got is None or (expected["youtube_channel_id"] and expected["youtube_channel_id"] != got):
         _revoke_remote(app, tok["refresh_token"])
         _fail(conn, grant, f"signed in to the wrong channel ({got}); revoked at Google")
-        raise YouTubeError("that Google sign-in is for a different YouTube channel than this CreatorOS channel")
+        raise YouTubeError("that Google sign-in has no YouTube channel" if not items else
+                           "that Google sign-in is for a different YouTube channel than this CreatorOS channel")
     if expected["youtube_channel_id"] is None:
         # No channel id on record yet (a Brand Account, or the first connection): the chosen channel must own
         # the videos CreatorOS already knows for this channel, so picking the wrong channel at Google's

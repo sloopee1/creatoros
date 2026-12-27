@@ -15,6 +15,7 @@ What the script can ask for on a beat (all optional):
   place="SEASON 2@0.2-2.4"    where or when we are
   banner="red:THE THEORY@0-3" red, blue, plain or a #colour, across the top
   pop="$1.99@0.4-1.9"         one key word, big, over the picture
+  pop_at=960,300              where that word goes: its left and top on a 1920 by 1080 picture (default: the middle)
   count="crime+arrest@3.2"    adds one to those running counts at that second; the counts are named once
                               for the video in the setting `counter`: "crime:CRIMES:#FF5C5C|arrest:ARRESTS:#F4F0E8"
   count_show=2.1              the second the empty count first appears
@@ -26,6 +27,8 @@ and is reported.
 from __future__ import annotations
 
 import bisect
+import contextlib
+import hashlib
 import json
 import math
 import os
@@ -45,6 +48,8 @@ TRANSITIONS = ("auto", "cut", "slide", "slide_left", "zoom", "sweep")
 KEEP_WORDS = set("a an the of to in on at his her and for that he she by with is was it its or but who my your no not every one "
                  "so into from about i as has had did does if because just still even then more been being all this what when "
                  "while up those they".split())
+MAX_PAINTERS = 2
+PART_SECONDS = 12
 START_WORDS = set("and but because who so that while for with from in than over until when as where".split())
 
 
@@ -209,6 +214,11 @@ def layout(plan: dict, beats: list[dict], timing: dict, cfg: dict) -> dict:
                     lab.update(text=words.strip().upper(), colour=colour)
                 else:
                     lab["text"] = tx.upper()
+                    if kind == "pop" and p.get("pop_at"):
+                        m = re.fullmatch(r"(\d{1,4}),(\d{1,4})", p["pop_at"])
+                        if not m or int(m.group(1)) >= W or int(m.group(2)) >= H:
+                            raise FinishError(f"beat {b['id']}: pop_at is the left and top of the word on a 1920 by 1080 picture, like 960,300")
+                        lab.update(x=int(m.group(1)), y=int(m.group(2)))
                 labels.append(lab)
     caps.sort(key=lambda c: c["t"][0])
     for a, b in zip(caps, caps[1:]):
@@ -492,7 +502,7 @@ class Painter:
                 w = s[1].shape[1]
                 vis = max(1, int(w * e))
                 if x["kind"] == "pop":
-                    self._paste(f, s, (W - w) // 2, 560 + int(26 * (1 - e)), e)
+                    self._paste(f, s, x.get("x", (W - w) // 2), x.get("y", 560) + int(26 * (1 - e)), e)
                     continue
                 low = 72 if self.L.get("tracker") else 0       # under the running count
                 px, py = {"place": (70 + 2 * low, 64 + low), "banner": ((W - w) // 2, 34 + low)}.get(
@@ -706,6 +716,29 @@ def find_wide(video, lay) -> list[str]:
     return sorted(k for k, v in seen.items() if sum(v) / len(v) > .75)
 
 
+@contextlib.contextmanager
+def _slot():
+    """One of the MAX_PAINTERS places to paint in. Each painter needs about half a gigabyte; more than two at once ran the
+    PC out of memory (26 Dec 2026). The places are locks on files, so they hold across processes and end with them."""
+    import fcntl
+    import tempfile
+    import time
+    files = [open(os.path.join(tempfile.gettempdir(), f"creatoros-painter-{k}.lock"), "w") for k in range(MAX_PAINTERS)]
+    try:
+        while True:
+            for f in files:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    yield
+                    return
+                except BlockingIOError:
+                    continue
+            time.sleep(0.2)
+    finally:
+        for f in files:
+            f.close()
+
+
 def _part(job):
     """One stretch of the video, in its own process."""
     video, lay, look, a, b, out = job
@@ -720,15 +753,24 @@ def _part(job):
         raise FinishError("the finished picture could not be encoded")
 
 
-def paint(video: str, lay: dict, look: dict, work: str, out: str, procs: int) -> None:
-    """Paint in parallel stretches, each a plain child process, then join them without encoding again."""
+def _cuts(lay: dict, a: int, b: int, k: int) -> list[tuple[int, int]]:
+    """a..b in about k stretches, each starting where a beat starts."""
+    starts = [x["f0"] for x in lay["beats"] if a < x["f0"] < b]
+    inner = {min(starts, key=lambda x: abs(x - a - (b - a) * j / k)) for j in range(1, k)} if starts else set()
+    c = sorted({a, b} | inner)
+    return list(zip(c, c[1:]))
+
+
+def paint(video: str, lay: dict, look: dict, work: str, out: str, procs: int = MAX_PAINTERS) -> None:
+    """The whole picture in one go: paint in stretches, then join them without encoding again."""
     lay["wide"] = find_wide(video, lay)
     n = lay["frames"]
-    k = max(1, min(procs * 4, n // (lay["fps"] * 8) or 1))
-    starts = [b["f0"] for b in lay["beats"]]
-    cuts = sorted({0, n} | {min(starts, key=lambda x: abs(x - n * j / k)) for j in range(1, k)})
+    _paint(video, lay, look, work, out, _cuts(lay, 0, n, max(1, min(procs * 4, n // (lay["fps"] * 8) or 1))), procs)
+
+
+def _paint(video, lay, look, work, out, spans, procs=MAX_PAINTERS):
     parts, todo, live = [], [], []
-    for j, (a, b) in enumerate(zip(cuts, cuts[1:])):
+    for j, (a, b) in enumerate(spans):
         parts.append(os.path.join(work, f"part{j:02d}.mp4"))
         spec = os.path.join(work, f"part{j:02d}.json")
         with open(spec, "w") as f:
@@ -737,7 +779,7 @@ def paint(video: str, lay: dict, look: dict, work: str, out: str, procs: int) ->
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(pathlib.Path(__file__).parents[2]), os.environ.get("PYTHONPATH", "")])}
     try:
         while todo or live:
-            while todo and len(live) < max(1, procs):
+            while todo and len(live) < max(1, min(procs, MAX_PAINTERS)):
                 live.append(subprocess.Popen([sys.executable, "-m", "creatoros.production.finish", todo.pop(0)], env=env,
                                              stderr=subprocess.PIPE, text=True))
             p = live.pop(0)
@@ -748,11 +790,81 @@ def paint(video: str, lay: dict, look: dict, work: str, out: str, procs: int) ->
         for p in live:
             p.kill()
             p.wait()
+    join(parts, [b - a for a, b in spans], lay["fps"], work, out)
+
+
+def join(parts: list[str], frames: list[int], fps: int, work: str, out: str) -> None:
     lst = os.path.join(work, "parts.txt")
-    pathlib.Path(lst).write_text("".join(f"file '{os.path.abspath(p)}'\n" for p in parts))
+    pathlib.Path(lst).write_text("".join(f"file '{os.path.abspath(p)}'\nduration {n / fps:.6f}\n" for p, n in zip(parts, frames)))
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out], capture_output=True, text=True)
     if r.returncode:
         raise FinishError("the finished parts could not be joined: " + r.stderr[-200:])
+
+
+# -- painting only what changed ------------------------------------------------------------------
+# The finished picture is made of stretches of about PART_SECONDS. A stretch's key is made of everything that can be seen
+# in it: the cut's own frames there, the captions, labels, transitions and chapter pictures that fall in it, and the look.
+# A repair that touches one line therefore gives new keys to the stretches it shows in and leaves every other key as it
+# was, and a stretch whose key was seen before is taken from the earlier render instead of being painted.
+
+def frame_hashes(video: str) -> list[str]:
+    """One hash for each decoded frame, in order."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "framehash", "-hash", "murmur3", "-"], capture_output=True, text=True)
+    if r.returncode:
+        raise FinishError("the frames could not be read: " + r.stderr[-300:])
+    return [x.rsplit(",", 1)[1].strip() for x in r.stdout.splitlines() if x and x[0] != "#"]
+
+
+def digest_of(hashes: list[str]) -> str:
+    return hashlib.sha256("\n".join(hashes).encode()).hexdigest()
+
+
+def split(video: str, lay: dict, look: dict) -> list[dict]:
+    """The stretches of this finishing edit, each with its key. Sets lay["wide"]."""
+    lay["wide"] = find_wide(video, lay)
+    hs, n, fps = frame_hashes(video), lay["frames"], lay["fps"]
+    if len(hs) != n:
+        raise FinishError(f"the joined picture has {len(hs)} frames, planned {n}")
+    return [{"id": f"p{j:03d}", "a": a, "b": b, "key": _key(lay, look, hs, a, b)}
+            for j, (a, b) in enumerate(_cuts(lay, 0, n, max(1, round(n / (fps * PART_SECONDS)))))]
+
+
+def _key(lay, look, hs, a, b) -> str:
+    fps, B, wide = lay["fps"], lay["beats"], set(lay["wide"])
+    k = bisect.bisect_right([x["f0"] for x in B], max(0, a - 5 * fps)) - 1
+    s = B[k]["f0"]                                     # the painter starts here, to have the picture before a transition
+    beats = [x for x in B if x["f0"] < b and x["f1"] > s]
+    seen = {"v": 1, "look": look, "fps": fps, "size": lay["size"], "span": [s, a, b], "frames": digest_of(hs[s:b]),
+            "before": B[k - 1]["mode"] if k else None, "beats": beats,
+            "segments": [[x["f0"], x["f1"], x["src"] in wide] for x in lay["segments"] if x["f0"] < b and x["f1"] > s],
+            "caps": [c for c in lay["caps"] if c["t"][0] * fps - 2 < b and c["off"] * fps + 2 > s],
+            "labels": [{q: v for q, v in x.items() if q != "sprite"} for x in lay["labels"] if x["i0"] < b and x["i1"] > s],
+            "tracker": lay.get("tracker")}
+    if any(x["mode"] == "board" for x in beats):       # the board shows every chapter, with a still from each
+        near = [[] if c["at"] is None else hs[max(0, int(c["at"] * fps) - 1):int(c["at"] * fps) + 3] for c in lay["chapters"]]
+        at = [None if c["at"] is None else next((x["src"] in wide for x in reversed(lay["segments"]) if x["f0"] <= round(c["at"] * fps)), False) for c in lay["chapters"]]
+        seen["chapters"] = [lay["chapters"], near, at]
+    return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()
+
+
+def paint_stretch(video: str, lay: dict, look: dict, a: int, b: int, work: str, out: str) -> dict:
+    """One stretch, by at most two painters. Says which frames came out, so the join can prove it used them unchanged."""
+    _paint(video, lay, look, work, out, _cuts(lay, a, b, 2))
+    hs = frame_hashes(out)
+    if len(hs) != b - a:
+        raise FinishError(f"the stretch {a}-{b} came out with {len(hs)} frames")
+    return {"a": a, "b": b, "frames": len(hs), "picture": digest_of(hs)}
+
+
+def prove(video: str, parts: list[dict]) -> None:
+    """Decode the joined picture and check every stretch is in it, frame for frame."""
+    hs, c = frame_hashes(video), 0
+    for p in parts:
+        if p["a"] != c or digest_of(hs[p["a"]:p["b"]]) != p["picture"]:
+            raise FinishError(f"frames {p['a']}-{p['b']} are not the ones that were painted")
+        c = p["b"]
+    if c != len(hs):
+        raise FinishError(f"the joined picture has {len(hs)} frames, painted {c}")
 
 
 # -- sound -------------------------------------------------------------------------------------
@@ -901,4 +1013,6 @@ __all__ = ["layout", "paint", "sound", "report", "FinishError", "json"]
 
 if __name__ == "__main__":
     with open(sys.argv[1]) as _f:
-        _part(json.load(_f))
+        _job = json.load(_f)
+    with _slot():
+        _part(_job)

@@ -30,7 +30,7 @@ def pages():
         tri = one("select id from trial limit 1")
         ch = one("select id from channel order by name limit 1")
         src = one("select id from acquisition_run order by created_at limit 1")
-    p = {"home": "/", "channels": "/channels", "channel": f"/channels/{ch}", "opportunities": "/opportunities",
+    p = {"morning": "/", "home": "/control-room", "channels": "/channels", "channel": f"/channels/{ch}", "opportunities": "/opportunities",
          "opportunity": f"/opportunities/{opp}", "proposals": "/proposals", "plan": "/plan", "productions": "/productions",
          "review": f"/review/{prod}", "pipelines": "/pipelines", "editor": "/pipelines/narrated_documentary/edit",
          "variants": "/variants", "variant": f"/variants/{var}", "localisation_variant": f"/variants/{loc}", "parent": f"/variants/parent/{par}",

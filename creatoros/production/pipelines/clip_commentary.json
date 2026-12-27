@@ -1,6 +1,6 @@
 {
   "name": "clip_commentary",
-  "version": 2,
+  "version": 3,
   "description": "Narration over chosen source footage, with show lines (bites) played with their own sound. Ported from the Character Trial engine.",
   "inputs": {
     "script": "script",
@@ -162,14 +162,13 @@
       }
     },
     {
-      "id": "assemble",
-      "step": "video.finish",
+      "id": "finish_plan",
+      "step": "finish.plan",
       "in": {
         "video": "join.video",
         "plan": "timeline.plan",
         "beats": "parse.beats",
-        "timing": "timing.timing",
-        "captions": "captions.captions"
+        "timing": "timing.timing"
       },
       "config": {
         "on": {
@@ -187,9 +186,6 @@
         "board": {
           "param": "board"
         },
-        "music": {
-          "param": "music"
-        },
         "theme": {
           "param": "theme"
         },
@@ -204,6 +200,32 @@
         },
         "counter": {
           "param": "counter"
+        }
+      }
+    },
+    {
+      "id": "paint",
+      "step": "finish.part",
+      "in": {
+        "plan": "finish_plan.parts"
+      },
+      "foreach": {
+        "from": "plan",
+        "list": "parts"
+      }
+    },
+    {
+      "id": "assemble",
+      "step": "finish.join",
+      "in": {
+        "video": "join.video",
+        "plan": "finish_plan.parts",
+        "parts": "paint.video",
+        "captions": "captions.captions"
+      },
+      "config": {
+        "music": {
+          "param": "music"
         }
       }
     },

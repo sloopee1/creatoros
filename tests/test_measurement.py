@@ -862,10 +862,12 @@ def test_the_dashboard_offers_consent_connect_and_fetch(conn, dsn, ws, g, app_g)
     with TestClient(api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False, google=app_g,
                                    google_http=g.client()), follow_redirects=False) as c:
         sign_in(c, idp)
-        home = c.get("/")                                # the control-room dashboard replaced the old redirect to /measure
-        assert home.status_code == 200 and "Control room" in home.text
+        assert "Morning" in c.get("/").text                    # the first page; the control room moved to its own address
+        home = c.get("/control-room")
+        assert home.status_code == 200 and "whether CreatorOS is running correctly" in home.text
         page = c.get("/measure").text
-        assert "I have done the security checklist" in page and "Connect YouTube (read-only)" in page
+        assert "I have done the security checklist" in page and "Connect Character Trial to YouTube" in page
+        assert "Connect YouTube (read-only)" not in page
         c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True})
         url = c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).json()["consent_url"]
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
@@ -875,3 +877,78 @@ def test_the_dashboard_offers_consent_connect_and_fetch(conn, dsn, ws, g, app_g)
         assert out["analytics"]["status"] == "done" and out["snapshot"]["status"] == "done"
         page = c.get("/measure").text
         assert "Fetch now" in page and "Last fetch" in page and "security checklist" not in page
+
+
+BROWSER = {"accept": "text/html,application/xhtml+xml"}
+
+
+def _browser(dsn, ws, app_g, g):
+    idp = FakeIdP()
+    idp.email = ws["email"]
+    prov = auth.Provider(ISSUER, CLIENT, "x", "http://testserver/auth/callback", http=httpx.Client(transport=httpx.MockTransport(idp.handler)))
+    return idp, TestClient(api.create_app(dsn, provider=prov, session_secret=SECRET, cookie_secure=False, google=app_g, google_http=g.client()), follow_redirects=False)
+
+
+def _state(c, ws):
+    h = {"X-Requested-With": "CreatorOS"}
+    c.post("/api/v1/consents/youtube-read", headers=h, json={"security_checklist_done": True})
+    url = c.post(f"/api/v1/channels/{ws['ct']}/youtube/connect", headers=h).json()["consent_url"]
+    return dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))["state"]
+
+
+def _plain(r, *has):
+    assert r.headers["content-type"].startswith("text/html") and "<main" in r.text
+    for x in has:
+        assert x in r.text, x
+    assert not any(x in r.text for x in ('"detail"', "grant_id", "invalid_grant", "access_denied", "{name}")), "raw code on the page"
+
+
+def test_google_sends_the_owner_back_to_a_page_in_plain_words(conn, dsn, ws, g, app_g):
+    idp, client = _browser(dsn, ws, app_g, g)
+    with client as c:
+        sign_in(c, idp)
+        r = c.get("/youtube/callback", headers=BROWSER, params={"state": _state(c, ws), "error": "access_denied"})
+        assert r.status_code == 400
+        _plain(r, "Google did not give access", "Nothing was connected", "Connect Character Trial to YouTube")
+        assert conn.execute("select status from youtube_grant order by created_at desc limit 1").fetchone()["status"] == "error"
+        r = c.get("/youtube/callback", headers=BROWSER, params={"state": "made-up", "code": "x"})
+        assert r.status_code == 400
+        _plain(r, "without a sign-in")
+        r = c.get("/youtube/callback", headers=BROWSER, params={"state": "<script>alert(1)</script>", "error": "<script>alert(1)</script>"})
+        assert "<script>alert(1)" not in r.text
+        with db.admin_connect(dsn) as a:
+            a.execute("update channel set youtube_channel_id = %s where id = %s", (g.channel, ws["ct"]))
+        real, g.mine_channel = g.mine_channel, "UCsomeoneelse000000000000"
+        r = c.get("/youtube/callback", headers=BROWSER, params={"state": _state(c, ws), "code": g.code()})
+        assert r.status_code == 400
+        _plain(r, "wrong channel", "Nothing was connected")
+        g.mine_channel = real
+        st = _state(c, ws)
+        r = c.get("/youtube/callback", headers=BROWSER, params={"state": st, "code": g.code()})
+        assert r.status_code == 200
+        _plain(r, "Character Trial is connected to YouTube", "It cannot upload, change or delete anything", "Fetch now")
+        _plain(c.get("/youtube/callback", headers=BROWSER, params={"state": st, "code": g.code()}), "already used")     # the page reloaded
+        assert "Connect Character Trial to YouTube" not in c.get("/measure").text                                       # it is connected now
+
+
+def test_no_answer_from_google_is_a_page_not_a_crash(conn, dsn, ws, g, app_g, monkeypatch):
+    idp, client = _browser(dsn, ws, app_g, g)
+    with client as c:
+        sign_in(c, idp)
+        st = _state(c, ws)
+
+        def down(*a, **k):
+            raise httpx.ConnectError("no route")
+        monkeypatch.setattr(app_g.http, "post", down)
+        r = c.get("/youtube/callback", headers=BROWSER, params={"state": st, "code": "x"})
+        assert r.status_code == 400
+        _plain(r, "Google could not be reached", "Nothing was connected")
+
+
+def test_every_refusal_has_words_and_an_unknown_one_still_says_what_to_do():
+    from creatoros import connect_page
+    for bit, *_ in connect_page.PLAIN:
+        title, text, tone = connect_page.words("Benny Rewinds", f"x {bit} y")
+        assert tone == "bad" and "{" not in text and text.endswith("nothing was changed on YouTube.")
+    assert "try again" in connect_page.words(None, "scopes_changed 0x1")[1] and "0x1" not in connect_page.words(None, "scopes_changed 0x1")[1]
+    assert "still locked" in connect_page.words("A", None, publish=True, locked=True)[1]

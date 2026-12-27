@@ -65,6 +65,8 @@ def r_footage(spec, media, out, work):
     vf = f"fps={spec['fps']},{_motion_scale(spec, w, h)},tpad=stop=-1:stop_mode=clone,setsar=1,format=yuv420p"
     hold = spec["params"].get("hold_from")           # picture stops here and the last frame stays; the sound goes on
     take = max(0.04, float(hold) - start) if hold is not None else d + 0.5
+    if n := spec["params"].get("hold_frames"):       # freeze the last n frames, counted exactly; a slow push goes on over them
+        vf = vf.replace(f"fps={spec['fps']},", f"fps={spec['fps']},trim=end_frame={spec['frames'] - int(n)},tpad=stop=-1:stop_mode=clone,", 1)
     _ff(["-ss", f"{start:.3f}", "-t", f"{take:.3f}", "-i", src, "-vf", vf, *encode_args(spec), out])
 
 
