@@ -9,6 +9,8 @@ import pathlib
 import re
 from zoneinfo import ZoneInfo
 
+from .. import clock
+
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 VIDEO_CHARACTERS = 13000       # the most one video may use of the voice plan, however often it is changed
 KEEP_SPARE = 1000              # always left on the plan
@@ -47,7 +49,7 @@ def saved_voice() -> pathlib.Path:
 
 
 def tz() -> ZoneInfo:
-    return ZoneInfo(os.environ.get("CREATOROS_TZ", "Australia/Sydney"))
+    return clock.tz()
 
 
 def held_back() -> dict | None:

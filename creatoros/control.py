@@ -149,7 +149,8 @@ def write_files(conn) -> None:
     s = state(conn)
     places.write(d / "state.json", s)
     rows = conn.execute("select * from control_request where for_claude and (status in ('open', 'working') or created_at > now() - interval '21 days') order by created_at").fetchall()
-    up = sorted(k for k, v in s["videos"].items() if v.get("uploaded"))
+    said = {k: v["uploaded"] for k, v in s["videos"].items() if "uploaded" in v}
+    up = sorted({k for k, v in said.items() if v} | {k for k in morning.uploaded_folders() if said.get(k, True)})
     places.write(d / "requests.json", {"about": ABOUT, "written_at": s["written_at"],
                                        "now": {"all_paused": not s["making"], "paused_channels": s["paused_channels"], "stopped_videos": sorted(k for k, v in s["videos"].items() if v.get("stopped")),
                                                "first_in_line": s["first"], "uploaded": up}, "requests": [_row(r) for r in rows]})
@@ -290,7 +291,7 @@ def ask(conn, me, body) -> dict:
         else:
             claude, status, result = True, "open", f"Claude builds this one first at {run}."
     elif a in ("uploaded", "not_uploaded"):
-        if bool(was["videos"].get(slug, {}).get("uploaded")) == (a == "uploaded"):
+        if bool(was["videos"].get(slug, {}).get("uploaded", slug in morning.uploaded_folders())) == (a == "uploaded"):
             raise ControlError("that is already so")
         result = "Marked as uploaded. Nobody builds or changes it any more." if a == "uploaded" else "It counts as not uploaded again."
     elif a == "change":
@@ -303,9 +304,14 @@ def ask(conn, me, body) -> dict:
         dup = _open(conn, PLAN, channel_id=slot["channel_id"])
         if any(r["target"].get("slot") == target["slot"] or (r["target"].get("other") or {}).get("slot") == target["slot"] for r in dup):
             raise ControlError("you already asked for a change to this slot. Take that back first")
-        know = ""
+        know, nxt = "", places.next_claude_run()
+        if nxt and _utc() < slot["publish_at"] < nxt[0]:
+            know = "this slot is before Claude's next run, so the plan changes after its time has passed. If it is already uploaded, change the time in YouTube Studio yourself"
         if a == "move":
-            target["to"], know = _when(conn, slot, body.to)
+            target["to"], more = _when(conn, slot, body.to)
+            if nxt and dt.datetime.fromisoformat(target["to"]) < nxt[0]:
+                raise ControlError(f"Claude can only change the plan at its next run, {_say(nxt[0])}. Choose a time after that, or set the time yourself in YouTube Studio")
+            know = "; ".join(x for x in (know, more) if x)
         elif a == "swap":
             o = _slot(conn, me, body.other)
             if o["id"] == slot["id"]:
@@ -347,6 +353,29 @@ def take_back(conn, me, rid) -> dict:
 
 # -- where every video stands ---------------------------------------------------------------------------
 
+def _script(conn, slug):
+    """Where a script left in the episodes folder stands, when there is one: (word, tone, what holds it up, what is next)."""
+    from . import studio
+    ep = studio.load(slug)
+    if ep is None:
+        return None
+    j, where = studio.job(slug), "Shared, Production engine, Scripts"
+    p = conn.execute("select status, status_reason from production where id = %s", (j["production"],)).fetchone() if j.get("state") == "started" else None
+    if j.get("state") == "preparing" or p and p["status"] == "running":
+        return "Being made in the engine", "info", "Nothing.", "CreatorOS finishes it by itself. Then it waits for its check."
+    if p and p["status"] != "done":
+        return "Stopped", "bad", p["status_reason"] or "The production engine stopped.", f"Open it under {where}."
+    v = postplan.verdict(conn, "script", postplan.script_sha(ep["script"]))
+    if v is None:
+        return "Script written", "idle", "The script has not been checked yet.", f"Claude's checker reads it at {next_run()}."
+    if v["verdict"] != "GO":
+        return "Script written", "idle", f"The check wants a fix to the script: {v['summary']}", f"Claude fixes it at {next_run()}."
+    problems = studio.check(conn, ep)["problems"]
+    if problems:
+        return "Script passed", "idle", problems[0][:1].upper() + problems[0][1:] + ".", "It can be made once that is there."
+    return "Ready to make", "info", "Nothing. The script passed and every clip is here.", f"Press Make under {where}. It uses prepaid voice characters, so it needs your press."
+
+
 def stage(conn, x: dict, now: dict, mk: dict) -> dict:
     """What is true of this slot, what holds it up and what happens next, in his words. Read from files and records, never guessed."""
     s, slug, j = x["slot"], x["slot"]["slug"], job(x["slot"]["slug"])
@@ -386,7 +415,7 @@ def stage(conn, x: dict, now: dict, mk: dict) -> dict:
             out = say("Waiting", "warn", why, "CreatorOS tries again by itself.")
         else:
             out = say("In line", "info", why or "Nothing.", "CreatorOS makes it by itself.")
-    elif x["file"] or x["sha"]:
+    elif x["file"] or x["sha"] or x["finals"]:
         if bad:
             out = say("Needs fixes", "bad", f"The check said {bad['verdict']}: {bad['summary']}", f"Claude fixes it at {run}.")
         elif len(verdicts) < 2 and x["sha"]:
@@ -396,7 +425,11 @@ def stage(conn, x: dict, now: dict, mk: dict) -> dict:
             out = say("Finished, not ready", "warn", w[1] or w[0], "Reload in a minute." if "Reload" in w[1] else f"Claude looks at it at {run}.")
     elif slug and (c := morning.claim(name, s["publish_at"])):
         out = say("Claude is building it", "info", "Nothing CreatorOS knows of. Last note: " + c, "It appears here when it is finished.")
-    elif slug:
+    elif s["outside"]:
+        out = say("Made outside CreatorOS", "warn", "There is no finished file in its folder, so nothing here has been checked.", "Upload it yourself, or put the finished file in its folder.")
+    elif slug and (w := _script(conn, slug)):
+        out = say(*w)
+    elif slug or not s["title"].lower().startswith("open"):          # a topic can be in the plan before its folder has a name
         clips = s["footage"] if s["footage"] and not s["footage"].lower().startswith(("held", "done")) else ""
         out = say("Topic chosen", "idle", "Its script and shots are not made yet." + (f" Clips: {clips}." if clips else ""), "Claude builds the soonest slot first. The next run is " + run + ".")
     else:
@@ -422,6 +455,8 @@ def what(r) -> str:
     if r["action"] == "swap":
         o = t["other"]
         return f"Swap {v} with {o['title']} ({_say(dt.datetime.fromisoformat(o['slot']))})"
+    if r["action"] == "refuse_topic" and (r["words"] or "").startswith("Use this idea: "):
+        return f"Use an idea of yours for {_say(dt.datetime.fromisoformat(t['slot']))} on {t['channel']}"
     return {"pause": f"Pause {who}", "resume": f"Carry on with {who}", "retry": f"Try {who} again", "skip": f"Skip the slot of {who}", "refuse_topic": f"Another topic instead of {who}",
             "first": f"Make {who} first", "change": f"Change {who}", "uploaded": f"{who} is uploaded", "not_uploaded": f"{who} is not uploaded after all",
             "voice_on": "Let CreatorOS voice videos by itself", "voice_off": "Stop CreatorOS voicing"}[r["action"]]
@@ -448,58 +483,43 @@ def _asked_table(U, rows):
     return U.table(["Asked", "What", "State", "Answer", ""], out)
 
 
-def top(conn, me, g) -> str:
-    """The switches: everything, one channel, the voice."""
+def voice_ask(U, size="") -> str:
+    return _b(U, "Allow it", "voice_on", kind="primary", size=size, confirm={"title": "Let CreatorOS voice videos by itself?", "body": "Only from prepaid ElevenLabs credits, at most 13,000 characters a video,"
+              " and it keeps back what the finale video needs. You can stop it here at any time.", "confirmLabel": "Allow it"})
+
+
+def pause_button(U, now, channel=None, size="") -> str:
+    """Pause or carry on: everything, or one channel. The only place these buttons are made."""
+    if channel is None:
+        return _b(U, "Pause all video making", "pause", ic="circle-pause", size=size) if now["making"] else _b(U, "Carry on with everything", "resume", kind="primary", size=size)
+    body = {"channel_id": str(channel["id"])}
+    return (_b(U, f"Carry on with {channel['name']}", "resume", body=body, kind="primary", size=size) if channel["name"] in now["paused_channels"]
+            else _b(U, f"Pause {channel['name']}", "pause", body=body, ic="circle-pause", size=size))
+
+
+def switches(conn, now, mk) -> str:
+    """Video making on or off, the voice, the credits and Claude's next run."""
     from .ui import components as U
-    now, mk = current(conn), maker()
-    on = now["making"]
-    body = f'<div class="row" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><div class="grow" style="flex:1;min-width:260px"><b>Video making is {"on" if on else "paused"}.</b> '
-    body += U.e((f"CreatorOS is making “{job(mk['making']).get('title') or mk['making']}” now." if mk.get("making") else "CreatorOS has nothing in the works right now.") if mk["alive"]
-                else "The part of CreatorOS that makes videos has not reported in the last 3 minutes. Start CreatorOS with START.cmd.")
-    body += "</div>" + (_b(U, "Pause all video making", "pause", ic="circle-pause") if on else _b(U, "Carry on with everything", "resume", kind="primary")) + "</div>"
-    if now["voice_allowed"]:
-        v = U.kv([("Voice", U.raw("CreatorOS may voice videos by itself, from credits you already have. " + _b(U, "Stop that", "voice_off", size="sm",
-                 confirm={"title": "Stop CreatorOS voicing?", "body": "Jobs that still need voice wait until you allow it again. Nothing made so far is lost.", "confirmLabel": "Stop it"})))])
-    else:
-        v = U.callout("CreatorOS may not voice videos by itself yet", "Voice uses credits you already paid for, so it needs your word once. After that a complete, checked job is voiced without asking: at most 13,000"
-                      " characters a video, never past what is left, and never a new charge.", tone="warn", actions=_b(U, "Allow it", "voice_on", kind="primary",
-                      confirm={"title": "Let CreatorOS voice videos by itself?", "body": "Only from prepaid ElevenLabs credits, at most 13,000 characters a video, and it keeps back what the finale video needs."
-                               " You can stop it here at any time.", "confirmLabel": "Allow it"}))
-    c = mk.get("credits") or {}
-    if mk["alive"] and c.get("left") is not None:
-        h = mk.get("held_back")
-        cred = U.stat("Voice characters left", U.num(c["left"]), sub=f"read from ElevenLabs {_say(dt.datetime.fromtimestamp(c['read_at'], dt.timezone.utc))}"
-                      + (f"; {h['characters']:,} kept for {h['slug']}" if h else ""), ic="gauge")
-    else:
-        cred = U.stat("Voice characters left", "", unavailable="Not available", sub=c.get("problem") or "the maker has not reported", ic="gauge")
+    doing = ((f"CreatorOS is making “{job(mk['making']).get('title') or mk['making']}” now." if mk.get("making") else "CreatorOS has nothing in the works right now.") if mk["alive"]
+             else "The part of CreatorOS that makes videos has not reported in the last 3 minutes. Start CreatorOS with START.cmd.")
+    rows = [(f"Video making is {'on' if now['making'] else 'paused'}", doing, pause_button(U, now, size="sm"))]
+    rows.append(("CreatorOS may voice videos by itself", "From credits you already have, at most 13,000 characters a video.", _b(U, "Stop that", "voice_off", size="sm",
+                 confirm={"title": "Stop CreatorOS voicing?", "body": "Jobs that still need voice wait until you allow it again. Nothing made so far is lost.", "confirmLabel": "Stop it"})) if now["voice_allowed"]
+                else ("CreatorOS may not voice videos by itself yet", "It needs your word once. It uses credits you already paid for, never a new charge.", voice_ask(U, "sm")))
+    c, h = mk.get("credits") or {}, mk.get("held_back")
+    left = mk["alive"] and c.get("left") is not None
+    rows.append((f"Voice characters left: {c['left']:,}" if left else "Voice characters left: Not available",
+                 f"Read from ElevenLabs {_say(dt.datetime.fromtimestamp(c['read_at'], dt.timezone.utc))}, read from ElevenLabs by CreatorOS".split(", read from")[0] + (f"; {h['characters']:,} kept for {h['slug']}" if h else "") + "."
+                 if left else (c.get("problem") or "The video maker has not reported.").rstrip(".") + ".", ""))
     r = places.next_claude_run()
-    run = U.stat("Claude's next run", _say(r[0]) if r else "", unavailable=None if r else "Not known", sub="from the schedule; CreatorOS cannot start it" if r else None, ic="history")
-    rows = asked(conn, me)
-    wait = sum(x["status"] in ("open", "working") for x in rows)
-    out = U.card(U.raw(f'<div class="stack">{body}{v}</div>')) + '<div style="height:16px"></div>' + U.grid(cred, run, U.stat("Your requests waiting", U.num(wait), sub="for Claude's next run" if wait else "nothing is waiting", ic="inbox"), cols=3)
-    if rows:
-        out += U.section("What you asked for", U.card(_asked_table(U, rows), flush=True), sub="Open requests, and the answers of the last day and a half.")
-    return out
+    rows.append((f"Claude's next run: {_say(r[0])}" if r else "Claude's next run: not known", "From the schedule. CreatorOS cannot start it.", ""))
+    return U.card(U.raw("".join(f'<div class="swrow"><div class="grow"><b>{U.e(a)}</b><div class="meta">{U.e(b)}</div></div>{x}</div>' for a, b, x in rows)), title="Switches", ic="gauge", id="switches")
 
 
-def board(conn, g) -> str:
-    """Every upcoming video on every channel."""
+def asked_section(conn, me, channel=None) -> str:
     from .ui import components as U
-    now, mk, out, tz = current(conn), maker(), "", places.tz()
-    for c in g["channels"]:
-        rows, cls = [], []
-        for x in c["items"]:
-            if x["slot"]["publish_at"] < g["now"] and (x["up"] or x["slot"]["outside"]):
-                continue
-            t, s = stage(conn, x, now, mk), x["slot"]
-            rows.append([f"{s['publish_at'].astimezone(tz):%a %-d %b, %H:%M}", U.link(f"/video/{s['id']}", "No topic yet" if not s["slug"] and s["title"] == "Open" else s["title"]),
-                         U.badge(t["word"], t["tone"]), t["hold"], t["next"], U.button("Change", size="sm", href=f"/video/{s['id']}", title=f"Change the {s['publish_at'].astimezone(tz):%a %-d %b} slot")])
-            cls.append("row-bad" if t["tone"] == "bad" else "")
-        paused = c["name"] in now["paused_channels"]
-        act = _b(U, f"Carry on with {c['name']}", "resume", body={"channel_id": str(c["id"])}, kind="primary", size="sm") if paused else _b(U, f"Pause {c['name']}", "pause", body={"channel_id": str(c["id"])}, size="sm")
-        out += U.card(U.table(["Slot (Sydney)", "Video", "Stage", "What is holding it up", "What happens next", ""], rows, row_cls=cls), title=c["name"], sub="Paused" if paused else None, actions=act, flush=True, level=3)
-        out += '<div style="height:16px"></div>'
-    return U.section("Every upcoming video", U.raw(out), sub="Press Change on a video to move it, stop it, refuse its topic or ask for something else.", id="videos")
+    rows = [r for r in asked(conn, me) if channel is None or str(r["channel_id"]) == str(channel)]
+    return U.section("What you asked for", U.card(_asked_table(U, rows), flush=True), sub="Open requests, and the answers of the last day and a half.") if rows else ""
 
 
 def video_page(conn, me, slot_id) -> str:
@@ -507,35 +527,58 @@ def video_page(conn, me, slot_id) -> str:
     s = _slot(conn, me, slot_id)
     x = morning.look(conn, s, s["channel"])
     now, mk = current(conn), maker()
-    x["up"] = morning.on_youtube(conn, s["channel_id"], x)
+    x["seen"] = morning.on_youtube(conn, s["channel_id"], x)
+    x["up"] = x["seen"] or now["videos"].get(s["slug"], {}).get("uploaded", s["slug"] in morning.uploaded_folders())
+    x["up_how"] = "on YouTube" if x["seen"] else "you marked it as uploaded" if now["videos"].get(s["slug"], {}).get("uploaded") else ""
     t, sid, slug = stage(conn, x, now, mk), {"slot_id": str(s["id"])}, s["slug"]
     title, j, mine = s["title"] if slug or s["title"] != "Open" else "No topic yet", t["job"], now["videos"].get(slug or "", {})
-    out = U.header(title, eyebrow=f"{s['channel']}, {s['publish_at'].astimezone(places.tz()):%A %-d %B, %H:%M} Sydney", badges=U.badge(t["word"], t["tone"]), actions=U.button("Back to Morning", href="/#videos"))
+    from . import board, clock
+    from .ui import parts as P
+    ph, dragged = board.phase(t["word"]), slug in morning.uploaded_folders()
+    out = U.header(title, eyebrow=f"{s['channel']}, {clock.full(s['publish_at'])}", badges=U.badge(t["word"], t["tone"], ic=board.PHASES[ph][2]),
+                   actions=P.uploaded_button({"id": str(s["id"])}, "primary") if x["ready"] and ph != "uploaded" else "")
+    k = {"open": 0, "topic": 1, "making": 2, "check": 3, "ready": 4, "uploaded": 5}.get(ph, 3 if x["file"] or x["sha"] else 2 if slug else 0)
+    names = ("Slot in the plan", "Topic chosen", "Being made", "Checked", "Ready to schedule", "Uploaded")
+    out += U.card(U.steps([(n, "done" if i < k or k == 5 else ("bad" if ph == "stuck" else "here") if i == k else "todo", None) for i, n in enumerate(names)])) + '<div style="height:16px"></div>'
+    if s["publish_at"] < _utc() and ph != "uploaded":
+        out += U.callout("The time has passed", "CreatorOS has not seen it on YouTube. If it went out, press Mark as uploaded. If not, give it a new time below." if x["ready"] else
+                         "It was not finished in time. Give it a new time below, or skip it.", tone="bad")
+    exists = morning.linked(conn, conn.execute("select id, youtube_channel_id from channel where id = %s", (s["channel_id"],)).fetchone())
+    if ph == "ready" and not exists:
+        t["hold"], t["next"] = "Its YouTube channel has to exist first.", "Create the channel, then upload this as Private and set the time."
     rows = [("What is holding it up", t["hold"]), ("What happens next", t["next"])]
+    if x.get("up_how") or dragged and ph == "uploaded":
+        rows.insert(0, ("How CreatorOS knows", x.get("up_how") or "you moved its folder to 2 Uploaded"))
+    if check := board.topic_check(s["note"]):
+        rows.append(("Topic", check[0]))
+    if s.get("why"):
+        rows.append(("Why this topic", s["why"]))
+    if s["footage"] and s["footage"] not in ("Done", "Depends"):
+        rows.append(("Clips", s["footage"]))
     if j.get("characters_bought") is not None:
         rows.append(("Voice characters used", f"{j['characters_bought']:,}"))
     if j.get("state") == "delivered" and (j.get("painted") is not None):
         rows.append(("Last time it was made", f"{j['painted']} stretches painted, {j['kept']} kept from before"))
     if slug:
-        rows.append(("Folder", U.raw(f"<code>{U.e(morning.folder_label(slug))}</code>")))
+        rows.append(("Files on the PC", U.raw(f"<code>{U.e(morning.folder_label(slug))}</code>")))
     out += U.card(U.raw((U.progress(t["part"] / 100) + '<div style="height:14px"></div>' if t["part"] is not None else "") + U.kv(rows)))
     mineasked = asked(conn, me, slug, _target(s)["slot"])
     if mineasked:
         out += U.section("What you asked for", U.card(_asked_table(U, mineasked), flush=True))
     if j.get("state") == "refused" and len(j.get("reasons") or []) > 2:
         out += U.section("Why the job was sent back", U.card(U.raw("<ul>" + "".join(f"<li>{U.e(r)}</li>" for r in j["reasons"][:30]) + "</ul>")))
-    P, run = [], next_run()
+    acts, run = [], next_run()
     done, up = t["word"] in ("Ready to schedule", "Uploaded") or bool(x["file"] or x["sha"]), t["word"] == "Uploaded"
     has_plan = any(r["action"] in PLAN and r["status"] in ("open", "working") for r in mineasked)
 
     def row(label, text, btn):
-        P.append(f'<div class="row" style="display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 0{";border-top:1px solid var(--line)" if P else ""}"><div><b>{U.e(label)}</b>'
+        acts.append(f'<div class="row" style="display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 0{";border-top:1px solid var(--line)" if acts else ""}"><div><b>{U.e(label)}</b>'
                  f'<div class="meta">{U.e(text)}</div></div>{btn}</div>')
     if j.get("state") in ("failed", "needs_you", "waiting"):
         row("Try again", "CreatorOS starts this one again now and keeps what is already made.", _b(U, "Try again", "retry", body=sid, kind="primary",
             confirm={"title": "Try again?", "body": str(j.get("why", ""))[:600], "confirmLabel": "Try again"} if "a second time" in str(j.get("why")) else None))
     if done and slug:
-        if up and mine.get("uploaded"):
+        if up and mine.get("uploaded", dragged):
             row("Not uploaded after all", "Counts it as not uploaded again.", _b(U, "It is not uploaded", "not_uploaded", body=sid))
         elif not up:
             row("I uploaded it", "Tells CreatorOS and Claude that it is done.", _b(U, "Mark as uploaded", "uploaded", body=sid, kind="primary" if x["ready"] else ""))
@@ -550,7 +593,7 @@ def video_page(conn, me, slot_id) -> str:
             row("Stop this video", "Nothing more is made for it until you carry on. What is made is kept.", _b(U, "Stop it", "pause", body=sid))
         if slug and (not done or j.get("state") not in (None, "delivered")):
             row("Make this one first", "It goes ahead of every other video.", _b(U, "Put it first", "first", body=sid))
-    if not up and not has_plan and s["publish_at"] > _utc():
+    if not up and not has_plan:
         row("Move it to another time", f"Claude changes the plan at {run}.", _b(U, "Move it", "move", body=sid, form={
             "title": "Move it to", "body": "Sydney time.", "confirmLabel": "Ask for it",
             "fields": [{"name": "to", "label": "New day and time", "type": "datetime-local", "value": f"{s['publish_at'].astimezone(places.tz()):%Y-%m-%dT%H:%M}"}]}))
@@ -559,7 +602,7 @@ def video_page(conn, me, slot_id) -> str:
         if others:
             row("Swap it with another slot", f"The two {s['channel']} videos change places. Claude does it at {run}.", _b(U, "Swap it", "swap", body=sid, form={
                 "title": "Swap it with", "confirmLabel": "Ask for it", "fields": [{"name": "other", "label": "The other slot", "type": "select",
-                "options": [[str(o["id"]), f"{_say(o['publish_at'])}: {o['title']}"] for o in others]}]}))
+                "options": [[str(o["id"]), f"{_say(o['publish_at'])}: {'No topic yet' if o['title'].lower().startswith('open') else o['title']}"] for o in others]}]}))
         loses = " Work already done on it stops. Nothing is deleted." if j or done or morning.claim(s["channel"], s["publish_at"]) else ""
         if slug and not done:
             row("I do not want this topic", f"Claude chooses another one for this slot at {run}.", _b(U, "Another topic", "refuse_topic", body=sid, form={
@@ -568,8 +611,16 @@ def video_page(conn, me, slot_id) -> str:
         row("Skip this slot", f"No video goes out then. Claude changes the plan at {run}.", _b(U, "Skip it", "skip", body=sid,
             confirm={"title": "Skip this slot?", "body": f"No {s['channel']} video goes out on {_say(s['publish_at'])}." + loses, "confirmLabel": "Skip it", "danger": True}))
     if has_plan:
-        P.append('<div class="meta" style="padding:12px 0;border-top:1px solid var(--line)">You already asked for a change to this slot. Take it back above to ask for another.</div>')
-    return out + U.section("What you can do", U.card(U.raw("".join(P)) if P else U.raw("Nothing more is needed here.")))
+        acts.append('<div class="meta" style="padding:12px 0;border-top:1px solid var(--line)">You already asked for a change to this slot. Take it back above to ask for another.</div>')
+    can = U.section("What you can do", U.card(U.raw("".join(acts)) if acts else U.raw("Nothing more is needed here.")))
+    pack = ""
+    if up and x["pack"] and x["ready"]:                        # still wanted after uploading: the pinned comment, the tags
+        pack = f'<details class="fold"><summary>The text and thumbnails you used</summary>{morning._card(U, x, True)}</details>'
+    elif x["ready"] and not up:
+        pack = U.section("Everything to paste", morning._card(U, x, exists), sub="Upload it as Private, wait for YouTube's copyright check, then set the time.")
+    elif x["sha"] and not up:                                 # a finished file that did not pass: say exactly what stopped it
+        pack = U.section("What it has passed", U.card(U.table(["Check", "Result", "Detail"], [[w, U.badge("Passed", "ok") if ok else U.badge("Not passed", "bad"), d] for w, ok, d in x["checks"]], dense=True), flush=True))
+    return out + (pack + can if x["ready"] and not up else can + pack)
 
 
 class Ask(BaseModel):
@@ -595,7 +646,9 @@ def mount(app, *, person, same_site_post):
             body = video_page(conn, me, slot_id)
         except ControlError as e:
             raise HTTPException(404, str(e)) from None
-        return render(conn, str(me["user_id"]), title="Video", body=body, active="morning", crumbs=[("Video", None)])
+        s = _slot(conn, me, slot_id)
+        title = s["title"] if s["slug"] else "No topic yet"
+        return render(conn, str(me["user_id"]), title=title, body=body, active="videos", channel=s["channel_id"], crumbs=[(title, None)])
 
     def answer(fn, conn, *a):
         try:

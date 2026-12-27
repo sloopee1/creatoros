@@ -10,6 +10,7 @@ if not exist "%~dp0..\episodes" mkdir "%~dp0..\episodes"
 if not exist "%~dp0..\episodes\_jobs" mkdir "%~dp0..\episodes\_jobs"
 if not exist "%~dp0..\episodes\_control\answers" mkdir "%~dp0..\episodes\_control\answers"
 if not exist "%~dp0..\check-out" mkdir "%~dp0..\check-out"
+if not exist "%~dp0..\0 START HERE\2 Uploaded" mkdir "%~dp0..\0 START HERE\2 Uploaded"
 set "CLIPS_FOUND=%USERPROFILE%\Ecom\Claude\HQ\tvclips"
 findstr /b "CLIPS_DIR=" .env >nul 2>&1
 if errorlevel 1 if exist "%CLIPS_FOUND%" (echo.>> .env& echo CLIPS_DIR=%CLIPS_FOUND:\=/%>> .env)

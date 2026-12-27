@@ -22,9 +22,8 @@ import os
 import pathlib
 import re
 import threading
-from zoneinfo import ZoneInfo
 
-from . import auth, postplan, studio
+from . import auth, clock, postplan, studio
 
 log = logging.getLogger("creatoros.morning")
 DAYS = 7                       # the "late or at risk" window
@@ -37,7 +36,7 @@ _lock, _busy = threading.Lock(), set()
 
 
 def _tz():
-    return ZoneInfo(os.environ.get("CREATOROS_TZ", "Australia/Sydney"))
+    return clock.tz()
 
 
 def folder_label(slug: str) -> str:
@@ -201,7 +200,7 @@ def look(conn, s: dict, channel: str) -> dict:
     """Everything that must be true before a video can be scheduled, each checked now: [(what, passed, detail)]."""
     d, checks = folder(s["slug"]), []
     out = {"slot": s, "channel": channel, "checks": checks, "ready": False, "pack": None, "thumbs": [], "verdicts": {}, "file": None, "review": None,
-           "warn": [], "sha": None}
+           "warn": [], "sha": None, "finals": 0}
 
     def need(what, ok, detail=""):
         checks.append((what, bool(ok), detail))
@@ -211,6 +210,7 @@ def look(conn, s: dict, channel: str) -> dict:
         return out
     # 1. one finished file, fully written
     finals = _finals(d) if d else []
+    out["finals"] = len(finals)
     if len(finals) > 1:
         need("Finished video", False, "There is more than one finished file in the folder: " + ", ".join(f.name for f in finals))
     elif finals:
@@ -243,7 +243,7 @@ def look(conn, s: dict, channel: str) -> dict:
     if d is None or not (finals or out["sha"]):
         return out
     # 2. the stand-in, on that exact file
-    for g, what in (("cut", "Stand-in: the cut"), ("package", "Stand-in: title and thumbnail")):
+    for g, what in (("cut", "Check of the cut"), ("package", "Check of title and thumbnail")):
         v = postplan.verdict(conn, g, out["sha"])
         out["verdicts"][g] = v
         need(what, v and v["verdict"] == "GO",
@@ -309,6 +309,11 @@ def _is_image(f: pathlib.Path) -> bool:
         return False
 
 
+def linked(conn, c) -> bool:
+    """Whether CreatorOS knows the channel exists on YouTube."""
+    return bool(c["youtube_channel_id"] or conn.execute("select 1 from publication where channel_id = %s and published_at is not null limit 1", (c["id"],)).fetchone())
+
+
 def on_youtube(conn, channel_id, x: dict) -> bool:
     """Whether CreatorOS has already seen a video with this title on the channel."""
     titles = {x["slot"]["title"].lower(), (x["pack"] or {}).get("title", "").lower()} - {""}
@@ -328,27 +333,46 @@ def risk(x: dict, now: dt.datetime) -> tuple[str, str, str] | None:
     return ("Late" if at - now < dt.timedelta(hours=LATE_HOURS) else "At risk", "bad" if at - now < dt.timedelta(hours=LATE_HOURS) else "warn", why)
 
 
-def gather(conn, me, now: dt.datetime | None = None) -> dict:
-    """The page's facts, for the channels this person can reach."""
+def uploaded_folders() -> dict[str, str]:
+    """The videos he dragged into "2 Uploaded" on the PC: {slug: fingerprint of the file he had}. The build writes id.txt
+    into every folder it puts in "1 Upload these"; CreatorOS only reads it."""
+    root, out = pathlib.Path(os.environ.get("CREATOROS_UPLOADED", "/uploaded")), {}
+    try:
+        for f in root.glob("*/id.txt"):
+            x = f.read_text(encoding="utf-8-sig").split()
+            if x and studio.SLUG.fullmatch(x[0]):
+                out[x[0]] = x[1] if len(x) > 1 else ""
+    except (OSError, UnicodeDecodeError) as e:
+        log.warning("the uploaded folder was not read: %s", e)
+    return out
+
+
+def gather(conn, me, now: dt.datetime | None = None, *, start: dt.datetime | None = None, end: dt.datetime | None = None, channel=None) -> dict:
+    """The facts behind every planning page, for the channels this person can reach: each slot in the range with its checks.
+    Without a range: from two days ago on. `channel` keeps it to one channel."""
     now = now or dt.datetime.now(dt.timezone.utc)
     from . import control
     got, out = postplan.sync(conn), []
-    marked = {k for k, v in control.current(conn)["videos"].items() if v.get("uploaded")}
+    marked = {k: v["uploaded"] for k, v in control.current(conn)["videos"].items() if "uploaded" in v}
+    dragged = uploaded_folders()
     chans = [c for c in conn.execute("select id, name, youtube_channel_id from channel order by name").fetchall()
-             if auth.may_reach_channel(conn, str(me["user_id"]), c["id"])]
+             if auth.may_reach_channel(conn, str(me["user_id"]), c["id"]) and channel in (None, c["id"], str(c["id"]))]
     for c in chans:
-        rows = conn.execute("select * from planned_slot where channel_id = %s and not dropped and publish_at > %s order by publish_at limit 40",
-                            (c["id"], now - dt.timedelta(days=2))).fetchall()
+        rows = conn.execute("select * from planned_slot where channel_id = %s and not dropped and publish_at >= %s and publish_at < %s order by publish_at limit 200",
+                            (c["id"], start or now - dt.timedelta(days=2), end or now + dt.timedelta(days=400))).fetchall()
         items = []
         for s in rows:
             x = look(conn, s, c["name"])
             x["seen"] = on_youtube(conn, c["id"], x)
-            x["up"] = x["seen"] or s["slug"] in marked
+            # his own word on the page wins over the folder; without it, a folder in "2 Uploaded" counts
+            x["up"] = x["seen"] or marked.get(s["slug"], s["slug"] in dragged)
+            x["up_how"] = ("on YouTube" if x["seen"] else "you marked it as uploaded" if marked.get(s["slug"]) else "you moved its folder to 2 Uploaded") if x["up"] else ""
+            if x["up"] and x["sha"] and dragged.get(s["slug"]) and dragged[s["slug"]] != x["sha"]:
+                x["warn"].append("The video in 2 Uploaded is an older cut than the finished one here.")
             x["risk"] = None if x["up"] else risk(x, now)
             items.append(x)
         if items:
-            out.append({"id": c["id"], "name": c["name"], "linked": bool(c["youtube_channel_id"] or conn.execute("select 1 from publication where channel_id = %s and published_at is not null"
-                                                                                                    " limit 1", (c["id"],)).fetchone()), "items": items})
+            out.append({"id": c["id"], "name": c["name"], "linked": linked(conn, c), "items": items})
     return {"now": now, "problems": got["problems"], "plan": (postplan._root() / "_plan" / "plan.json").is_file(), "channels": out}
 
 
@@ -368,7 +392,7 @@ def _card(U, x, linked) -> str:
     s, p, tz = x["slot"], x["pack"], _tz()
     where = folder_label(s["slug"])
     body = ""
-    if not linked:
+    if not linked and not any("channel" in w.lower() for w in p["first"]):      # the pack may already say it
         body += U.callout("CreatorOS knows no YouTube channel for this yet", f"{x['channel']} has never been connected and has no published video on record. If the channel does not exist, create it first.", tone="warn")
     for w in p["first"]:
         k, _, v = w.partition(": ")
@@ -380,7 +404,10 @@ def _card(U, x, linked) -> str:
                      f'<figcaption class="meta" style="margin-top:4px"><b>{U.e(role)}</b>: {U.e(n)}</figcaption></figure>' for role, n in x["thumbs"])
     body += f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0">{thumbs}</div>'
     file = U.raw(f"<code>{U.e(x['file'])}</code>") if x["file"] else U.link(x["review"], "Open it in CreatorOS")
-    body += U.kv([("Video", file), ("Folder", U.raw(f"<code>{U.e(where)}</code> " + _copy(U, "folder", where)))])
+    here = clock.local(s["publish_at"])
+    start = f"{here:%Y-%m-%d %a} {here.hour % 12 or 12}.{here:%M}{'am' if here.hour < 12 else 'pm'}"
+    body += U.kv([("Video", file), ("Your folder", U.raw(f"<b>0 START HERE</b>, then <b>1 Upload these</b>, then the folder that starts with <b>{U.e(start)}</b>")) if x["file"] else ("", None),
+                  ("Also in", U.raw(f"<code>{U.e(where)}</code> " + _copy(U, "folder", where)))])
     body += _field(U, "Title", "title", p["title"], small=True) + _field(U, "Description", "description", p["description"]) + _field(U, "Tags", "tags", p["tags"])
     if p["pinned"]:
         body += _field(U, "Pinned comment", "comment", p["pinned"], small=True)
@@ -388,58 +415,14 @@ def _card(U, x, linked) -> str:
         body += '<div style="margin-top:14px"><h4>Settings</h4><ul>' + "".join(f"<li>{U.e(z)}</li>" for z in p["settings"]) + "</ul></div>"
     v = x["verdicts"]
     rows = [[{"cut": "The cut", "package": "Title and thumbnail"}[g], U.badge(v[g]["verdict"], "ok"), v[g]["summary"], v[g]["not_checked"] or "Nothing listed"] for g in ("cut", "package")]
-    body += '<div style="margin-top:14px"><h4>Stand-in</h4>' + U.table(["Check", "Verdict", "Why", "Could not check"], rows, dense=True) + "</div>"
+    body += '<div style="margin-top:14px"><h4>What the checker said</h4>' + U.table(["Check", "Verdict", "Why", "Could not check"], rows, dense=True) + "</div>"
     at = s["publish_at"].astimezone(tz)
     return U.card(U.raw(body), title=p["title"], ic="calendar", sub=f"{at:%A %-d %B, %H:%M} Sydney", actions=U.badge("Ready to schedule", "ok"), id=s["slug"], level=3)
 
 
 def page(conn, me) -> str:
-    from . import control
-    from .ui import components as U
-    control.take_answers(conn)
-    g, tz = gather(conn, me), _tz()
-    now = g["now"].astimezone(tz)
-    items = [(c, x) for c in g["channels"] for x in c["items"]]
-    ready = sorted([(c, x) for c, x in items if x["ready"] and not x["up"] and x["slot"]["publish_at"] > g["now"]], key=lambda y: y[1]["slot"]["publish_at"])
-    risky = sorted([(c, x) for c, x in items if x["risk"]], key=lambda y: y[1]["slot"]["publish_at"])
-    late = sum(x["risk"][0] == "Late" for _, x in risky)
-    out = U.header("Morning", eyebrow=f"{now:%A %-d %B, %H:%M} Sydney",
-                   lede="Every video, where it stands, and what you can do about it. You upload finished ones yourself: set them to Private, "
-                        "wait for YouTube's copyright check, then set the time.", actions=U.button("Posting plan", ic="calendar", href="/schedule"))
-    for p in g["problems"]:
-        out += U.callout("Not read", p, tone="bad")
-    if not g["plan"]:
-        out += U.callout("The posting plan file is missing", "Nothing below can be trusted to be complete until episodes/_plan/plan.json is back.", tone="bad")
-    if not items:
-        return out + U.empty("No slots planned", "The weekly scan fills the plan, and the slots appear here by themselves.", ic="calendar")
-    first = ready[0][1] if ready else None
-    out += U.grid(U.stat("Ready to schedule", U.num(len(ready)), sub=f"next: {first['slot']['publish_at'].astimezone(tz):%a %-d %b, %H:%M}" if first else "nothing has passed every check", ic="circle-check"),
-                  U.stat("Late", U.num(late), sub=f"under {LATE_HOURS} hours to go, or the slot has passed", ic="octagon-alert", tone="bad" if late else ""),
-                  U.stat("At risk", U.num(len(risky) - late), sub=f"in the next {DAYS} days, not ready yet", ic="triangle-alert", tone="warn" if len(risky) > late else ""), cols=3)
-    out += '<div style="height:16px"></div>' + control.top(conn, me, g) + control.board(conn, g)
-    if ready:
-        rows = [[f"{x['slot']['publish_at'].astimezone(tz):%a %-d %b, %H:%M}", c["name"], U.link("#" + x["slot"]["slug"], x["pack"]["title"])] for c, x in ready]
-        out += U.section("Ready to schedule", U.card(U.table(["Slot (Sydney)", "Channel", "Video"], rows), flush=True), sub="In order. Click one to jump to its text and thumbnails.")
-    rows = [[f"{x['slot']['publish_at'].astimezone(tz):%a %-d %b, %H:%M}", c["name"], x["slot"]["title"], U.badge(x["risk"][0], x["risk"][1]), x["risk"][2], x["slot"]["note"]] for c, x in risky]
-    out += U.section(f"Late or at risk, next {DAYS} days", U.card(U.table(["Slot (Sydney)", "Channel", "Video", "State", "What is missing", "Note in the plan"], rows,
-                                                                          empty_state=U.empty("Nothing is late or at risk", f"Every slot in the next {DAYS} days has a video that passed every check.", ic="circle-check", compact=True)), flush=True))
-    for c in g["channels"]:
-        mine = [x for d, x in ready if d is c]
-        body = "".join(_card(U, x, c["linked"]) + '<div style="height:16px"></div>' for x in mine)
-        up = [x for x in c["items"] if x["up"]]
-        if not mine:
-            nxt = next((x for x in c["items"] if x["slot"]["publish_at"] > g["now"]), None)
-            body = U.callout("Nothing ready for this channel", f"Next slot: {nxt['slot']['publish_at'].astimezone(tz):%A %-d %B, %H:%M}, {nxt['slot']['title']}." if nxt else "No slot is planned.", tone="info")
-        if up:
-            for word, rows in (("Already on YouTube", [x for x in up if x["seen"]]), ("You marked as uploaded", [x for x in up if not x["seen"]])):
-                if rows:
-                    body += U.callout(word, ", ".join(x["slot"]["title"] for x in rows) + ".", tone="ok")
-        half = [x for x in c["items"] if not x["ready"] and not x["up"] and x["sha"]]
-        for x in half:                                     # a finished file that did not pass: say exactly what stopped it
-            body += U.card(U.table(["Check", "Result", "Detail"], [[w, U.badge("Passed", "ok") if ok else U.badge("Not passed", "bad"), t] for w, ok, t in x["checks"]], dense=True),
-                           title=x["slot"]["title"], sub=f"{x['slot']['publish_at'].astimezone(tz):%a %-d %b, %H:%M}", actions=U.badge("Not ready", "bad"), flush=True, level=3)
-        out += U.section(c["name"], body)
-    return out
+    from .ui import overview
+    return overview.morning_page(conn, me)
 
 
 def mount(app, *, person):

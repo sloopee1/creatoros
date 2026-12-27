@@ -710,7 +710,7 @@ def test_routes_go_through_the_policy_engine(conn, dsn, E):
         for want in ("Readiness:", "Findings", "lovely lens shot", "Render versions", "Disclosure", "Captions", "Rights",
                      "<h3>Audio</h3>", "narration"):
             assert want in page, want
-        assert "Approval inbox" in cl.get("/inbox").text
+        assert "Waiting for your decision" in cl.get("/inbox").text
         assert cl.get("/api/v1/inbox").json()["items"]
         s = cl.post("/api/v1/stop-switch", headers=H, json={"engage": True, "reason": "testing the switch"})
         assert s.status_code == 200

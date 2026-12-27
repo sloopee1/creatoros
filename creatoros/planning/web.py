@@ -1,4 +1,4 @@
-"""Planning and packaging routes, and the /plan page.
+"""Planning and packaging routes. The pages are in ui/ideas_page.py and ui/calendar_page.py.
 
 Writes need the editor role; approvals need the owner role and are always recorded as the signed-in person.
 Nothing here publishes, schedules on YouTube, or uploads anywhere.
@@ -6,14 +6,13 @@ Nothing here publishes, schedules on YouTube, or uploads anywhere.
 from __future__ import annotations
 
 import datetime as dt
-import html
 import json
 import uuid
 
 from fastapi import Depends, HTTPException
-from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from .. import clock
 from ..production import recommend
 from . import capacity, compare, experiments, ideas as I, packaging, treatments
 
@@ -257,9 +256,9 @@ def mount(app, *, store, person, same_site_post, need):
         return run(lambda: {"id": str(compare.adopt(conn, sid, person=str(me["user_id"]), note=body.note))})
 
     @app.get("/api/v1/ranking")
-    def ranking(p=Depends(person, scope="function")):
+    def ranking(channel: uuid.UUID | None = None, p=Depends(person, scope="function")):
         conn, _ = p
-        return run(lambda: compare.ranking(conn))
+        return run(lambda: compare.ranking(conn, channel))
 
     @app.get("/api/v1/ranking/explain")
     def explain(a: str, b: str, p=Depends(person, scope="function")):
@@ -280,7 +279,7 @@ def mount(app, *, store, person, same_site_post, need):
     @app.get("/api/v1/calendar")
     def calendar(start: dt.date | None = None, weeks: int = 4, p=Depends(person, scope="function")):
         conn, _ = p
-        return run(lambda: {"weeks": capacity.calendar(conn, start or dt.date.today(), min(max(weeks, 1), 12)),
+        return run(lambda: {"weeks": capacity.calendar(conn, start or clock.today(), min(max(weeks, 1), 12)),
                             "settings": capacity.settings(conn)})
 
     # treatment plans
@@ -364,83 +363,3 @@ def mount(app, *, store, person, same_site_post, need):
         conn, me, _ = editor(p)
         return run(lambda: {"id": (lambda x: str(x) if x else None)(
             experiments.learn(conn, rid, factor=body.factor, statement=body.statement, person=str(me["user_id"])))})
-
-    @app.get("/plan", response_class=HTMLResponse)
-    def plan_page(p=Depends(person, scope="function")):
-        conn, me = p
-        from ..ui.web import render
-        return render(conn, str(me["user_id"]), title="Ideas & calendar", body=render_plan(conn), active="plan")
-
-
-def _e(x) -> str:
-    return html.escape(str(x if x is not None else ""))
-
-
-def render_plan(conn) -> str:
-    """Ideas and calendar: the human-made ranking, the capacity calendar, every idea with its evidence state, and lessons."""
-    from ..ui import components as U
-    ideas = conn.execute("select * from idea order by created_at desc limit 200").fetchall()
-    rk = compare.ranking(conn)
-    cal = capacity.calendar(conn, dt.date.today(), 4)
-    chans = [(str(c["id"]), c["name"]) for c in conn.execute("select id, name from channel order by name")]
-    new_idea = U.button("New idea", ic="plus", kind="primary", act="/api/v1/ideas", done="Idea added", form={
-        "title": "New idea", "body": "An idea is a working title and a reason a viewer would care. It is not scheduled or made yet.",
-        "fields": [{"name": "working_title", "label": "Working title", "min": 1},
-                   {"name": "description", "label": "What it is", "type": "textarea", "required": False},
-                   {"name": "viewer_interest", "label": "Why a viewer would click", "required": False},
-                   {"name": "format", "label": "Format", "type": "select", "options": [[x, x] for x in
-                                                                                     ("explainer", "commentary", "story", "data", "other")]}]
-                  + ([{"name": "channel_id", "label": "Channel", "type": "select", "options": [[i, n] for i, n in chans]}] if chans else [])})
-    # ranking
-    r_rows, r_cls = [], []
-    for k, r in enumerate(rk["ranked"], 1):
-        lo, hi = r["plausible_positions"]
-        r_rows.append([U.raw(f'<span class="num">{k}</span>'),
-                       U.raw(f"<b>{_e(r['title'])}</b>" + (" " + U.badge("needs more comparisons", "warn") if r["under_compared"] else "")),
-                       U.raw(f'<span class="num">{lo}–{hi}</span>'), r["vs_next"] or "—", U.raw(f'<span class="num">{r["comparisons"]}</span>')])
-        r_cls.append("row-warn" if r["under_compared"] else "")
-    notes = []
-    if rk["not_compared"]:
-        notes.append(U.callout("Not compared yet", ", ".join(map(str, rk["not_compared"])), tone="info"))
-    if rk["conflicts"]:
-        notes.append(U.callout("Conflicting judgements", "; ".join(c["kind"] + ": " + ", ".join(c["ideas"]) for c in rk["conflicts"]), tone="warn"))
-    if rk["next"]:
-        notes.append(U.callout("Compare next", "; ".join((" vs ".join(map(str, n["compare"])) if "compare" in n else "evidence for " + str(n["evidence_for"]))
-                                                        + f" ({n['why']})" for n in rk["next"]), tone="info", ic="split"))
-    ranking = U.card(U.table(["#", "Idea", "Plausible positions", "Against the next one", "Comparisons"], r_rows, row_cls=r_cls, numeric=(4,),
-                             empty_state=U.empty("No ranking yet", "Ranking comes only from a person comparing two ideas side by side, with reasons."
-                                                 " There is no overall score.", ic="scale", compact=True)),
-                     title="Ranking", ic="scale", flush=True, sub=rk["method"])
-    ranking = (f'<div class="grid g-main"><div>{ranking}</div><div class="stack">{"".join(notes)}</div></div>' if notes else ranking)
-    # calendar
-    c_rows, c_cls = [], []
-    for w in cal:
-        for c in w["channels"]:
-            need, have = w["need"]["render_h"], w["have"]["render_h"]
-            c_rows.append([w["week"], c["channel"], U.raw(f'<span class="num">{c["planned"]} / {c["target"]}</span>'),
-                           U.raw(f'<div style="min-width:80px">{U.progress(min(1, (c["planned"] / c["target"]) if c["target"] else 0), tone="ok" if c["planned"] >= c["target"] else "warn")}</div>'),
-                           U.status(c["status"]), U.raw(f'<span class="num">{need} of {have} h</span>')])
-            c_cls.append("row-bad" if float(need or 0) > float(have or 0) else "")
-    calendar = U.card(U.table(["Week", "Channel", "Planned / target", "", "State", "Render hours"], c_rows, row_cls=c_cls,
-                              empty_state=U.empty("Nothing planned", "Schedule an idea to a date to see it against each channel's target"
-                                                  " and the render hours available.", ic="calendar", compact=True)),
-                      title="Calendar", ic="calendar", flush=True, sub="Next four weeks. Planning only: nothing is scheduled on YouTube.")
-    # ideas
-    i_rows, i_cls = [], []
-    for i in ideas:
-        ev = I.evidence_status(conn, i["id"])
-        un = len(ev["unsupported_important_claims"])
-        i_rows.append([U.raw(f"<b>{_e(i['working_title'])}</b>" + (f"<div class=meta>{_e(i['viewer_interest'])}</div>" if i.get("viewer_interest") else "")),
-                       U.status(i["status"]), i["format"], U.badge("evidence-backed", "ok") if ev["evidence_backed"] else
-                       U.badge(f"{un} unsupported claim(s)", "warn"), U.time_rel(i["created_at"])])
-        i_cls.append("" if ev["evidence_backed"] else "row-warn")
-    idea_tbl = U.card(U.table(["Idea", "Status", "Format", "Evidence", "Added"], i_rows, row_cls=i_cls, filter_placeholder="Filter ideas",
-                              empty_state=U.empty("No ideas yet", "Add an idea, or adopt one from an opportunity.", ic="lightbulb",
-                                                  actions=new_idea)), title="Ideas", ic="lightbulb", flush=True)
-    ls = conn.execute("select l.statement, l.strength, l.scope, c.name from lesson l join experiment e on e.id = l.experiment_id"
-                      " left join channel c on c.id = e.channel_id order by l.created_at desc limit 50").fetchall()
-    lessons = U.card(U.table(["Lesson", "Channel", "Rests on"], [[x["statement"], x["name"] or "this video only", x["strength"].replace("_", " ")] for x in ls]),
-                     title="Lessons from real results", ic="book-open", flush=True) if ls else ""
-    return (U.header("Ideas & calendar", lede="Nothing on this page publishes. Approvals are recorded as you.", actions=new_idea,
-                     badges=" " + U.badge(f"{len(ideas)} ideas", "idle")) +
-            f'<div class="stack">{ranking}{calendar}{idea_tbl}{lessons}</div>')

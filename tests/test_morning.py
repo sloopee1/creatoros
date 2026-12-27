@@ -68,11 +68,18 @@ def plan(S, *slots, template=OWN):  # noqa: F811
     plan_file(S, [{"at": a.isoformat(), "title": t, **({"slug": s} if s else {}), **kw} for a, t, s, kw in slots], template)
 
 
+def whole(S):  # noqa: F811
+    """What the owner can read about his videos: the Morning page, the Videos page and each video's own page."""
+    S.cl.get("/")
+    ids = [r["id"] for r in _q(S.dsn, "select id from planned_slot where not dropped order by publish_at")]
+    return "\n".join(S.cl.get(u).text for u in ("/", "/videos", *(f"/video/{i}" for i in ids)))
+
+
 def ready(S):  # noqa: F811
-    """The page once every finished file has been read."""
+    """The pages once every finished file has been read."""
     morning.tick()
-    t = S.cl.get("/").text
-    return t, "Ready to schedule</span>" in t
+    t = whole(S)
+    return t, "Ready to schedule</span>" in S.cl.get("/videos").text
 
 
 def test_a_video_that_passed_everything_is_ready_with_all_there_is_to_paste(S):  # noqa: F811
@@ -85,7 +92,7 @@ def test_a_video_that_passed_everything_is_ready_with_all_there_is_to_paste(S): 
               'data-copy="Joey Quinn watched &amp; &quot;let him go&quot;.', "dexter, joey quinn", 'data-copy="Guilty. Would you?"', "Before it goes public", "&lt;changes&gt;",
               "Film &amp; Animation", "THUMB_A.jpg", "THUMB_B.jpg"):
         assert x in page, x
-    assert "No topic has been chosen" in page and "At risk" in page                  # the open slot, three days out
+    assert "No topic yet" in page and "No topic has been chosen" in page and "At risk" in page      # the open slot, three days out
     r = S.cl.get("/api/v1/morning/ep06-quinn/thumb/THUMB_A.jpg")
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
     assert not _q(S.dsn, "select 1 from upload_job") and not _q(S.dsn, "select 1 from approval")     # showing it approves and uploads nothing
@@ -118,7 +125,7 @@ def test_a_missing_or_failed_check_is_never_ready(S):  # noqa: F811
         d = episode(S, at, video=name.encode())                       # its own fingerprint, so no earlier verdict counts
         change(d)
         page, ok = ready(S)
-        assert not ok and says in page and "At risk" in page and "nothing has passed every check" in page, name
+        assert not ok and says in page and "At risk" in page and "Nothing is waiting to be uploaded" in page, name
 
 
 def _gates(d, *gates):
@@ -144,10 +151,10 @@ def test_a_file_still_being_read_or_copied_is_not_ready_yet(S, monkeypatch):  # 
     plan(S, (at, "Quinn Knew", "ep06-quinn", {}))
     asked = []
     monkeypatch.setattr(morning, "_read_soon", asked.append)
-    page = S.cl.get("/").text
+    page = whole(S)
     assert "is being read" in page and asked and "Ready to schedule</span>" not in page
     os.utime(d / "q_FINAL.mp4")                                        # saved just now
-    assert morning.tick() == 0 and "less than a minute ago" in S.cl.get("/").text
+    assert morning.tick() == 0 and "less than a minute ago" in whole(S)
 
 
 def test_the_page_reads_the_file_by_itself(S):  # noqa: F811
@@ -156,7 +163,7 @@ def test_the_page_reads_the_file_by_itself(S):  # noqa: F811
     plan(S, (at, "Quinn Knew", "ep06-quinn", {}))
     S.cl.get("/")
     for _ in range(50):
-        if "Ready to schedule</span>" in S.cl.get("/").text:
+        if "Ready to schedule</span>" in S.cl.get("/videos").text:
             return
         time.sleep(.1)
     raise AssertionError("never became ready")
@@ -167,19 +174,19 @@ def test_late_at_risk_and_passed_slots_are_told_apart(S):  # noqa: F811
     episode(S, gone, slug="gone", title="Gone")
     (S.tmp / "prepared/_claims").mkdir()
     (S.tmp / "prepared/_claims" / f"character-trial-{soon:%Y-%m-%d}.txt").write_text("run: nightly\n03:15 stage: painting\n")
-    plan(S, (gone, "Gone", "gone", {}), (soon, "Soon", "soon", {}), (later, "Later", "later", {"note": "Clips asked for"}), (far, "Far", "far", {}))
+    plan(S, (gone, "Gone", "gone", {}), (soon, "Soon", "soon", {}), (later, "Later", "later", {"footage": "Asked for"}), (far, "Far", "far", {}))
     morning.tick()
     with db.connect(S.dsn) as c, db.tenant(c, _q(S.dsn, "select id from workspace")[0]["id"]):
         me = {"user_id": _q(S.dsn, "select id from user_account")[0]["id"]}
         items = {x["slot"]["title"]: x for ch in morning.gather(c, me)["channels"] for x in ch["items"]}
     assert {k: v["risk"] and v["risk"][0] for k, v in items.items()} == {"Gone": "Slot passed", "Soon": "Late", "Later": "At risk", "Far": None}
-    page = S.cl.get("/").text
-    assert "painting" in page and "Clips asked for" in page and "Not made yet" in page
+    page = whole(S)
+    assert "painting" in page and "missed its time" not in page and "Did <a" in page and "is not finished" in page and "Under 24 hours left" in page
     with db.admin_connect(S.dsn) as c:                                 # CreatorOS saw it go up
         c.execute("insert into publication (workspace_id, channel_id, title, published_at, method, source, author_kind, author_ref) select workspace_id, id, 'gone', now(), 'manual',"
                   " 'youtube_api', 'step', 't' from channel where name = 'Character Trial'")
-    page = S.cl.get("/").text
-    assert "Already on YouTube" in page and "Slot passed" not in page
+    page = whole(S)
+    assert "On YouTube." in page and "Did <a" not in page and "Overdue" not in page
 
 
 def test_what_does_not_match_is_said_but_does_not_block(S):  # noqa: F811
@@ -215,7 +222,7 @@ def test_only_the_episodes_own_pictures_are_served(S):  # noqa: F811
 def test_a_slug_that_is_a_path_is_never_followed(S):  # noqa: F811
     at = when(50)
     plan(S, (at, "X", "../saved", {}))
-    assert morning.folder("../saved") is None and "Not made yet" in S.cl.get("/").text
+    assert morning.folder("../saved") is None and "Topic chosen" in S.cl.get("/videos").text
 
 
 def test_the_page_changes_no_file(S):  # noqa: F811

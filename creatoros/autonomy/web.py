@@ -8,13 +8,14 @@ engine and the database checks decide, never the page. Runs are advanced by the 
 """
 from __future__ import annotations
 
+import datetime as dt
 import html
 import json
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .. import policy
+from .. import clock, policy
 from ..opportunity.common import can_see, visible_channels
 from ..review import readiness, risk
 from ..variants import common as VC
@@ -86,8 +87,7 @@ def mount(app, *, store, person, same_site_post):
 
     def who(p):
         conn, me = p
-        current["c"] = (conn, ("person", str(me["user_id"])))
-        return current["c"]
+        return conn, ("person", str(me["user_id"]))
 
     @app.post("/api/v1/phase9/{action}", **post)
     async def act(action: str, request: Request, p=Depends(person, scope="function")):
@@ -137,26 +137,24 @@ def mount(app, *, store, person, same_site_post):
         conn, actor = who(p)
         return _j({"open": I.inbox(conn, visible_channels(conn, actor))})
 
-    ACTIVE = {"Derivatives and language variants": "variants", "Parent video": "variants", "Variant": "variants",
-              "Voices and glossary": "localisation", "Supervised work": "autonomy", "Supervised run": "autonomy",
+    ACTIVE = {"Shorts and languages": "variants", "Parent video": "variants", "Variant": "variants",
+              "Voices and glossary": "localisation", "Automation": "autonomy", "Supervised run": "autonomy",
               "Needs a person": "interventions"}
     PARENT = {"Parent video": True, "Variant": True, "Supervised run": True}
-    current = {}
 
-    def page(title, body):
+    def page(conn, actor, title, body):
         from ..ui.web import render
-        conn, actor = current["c"]
         return render(conn, actor[1], title=title, body=body, active=ACTIVE.get(title), crumbs=[(title, "")] if title in PARENT else None)
 
     @app.get("/variants", response_class=HTMLResponse)
     def variants_page(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Derivatives and language variants", render_variants(conn, visible_channels(conn, actor)))
+        return page(conn, actor, "Shorts and languages", render_variants(conn, visible_channels(conn, actor)))
 
     @app.get("/variants/parent/{pid}", response_class=HTMLResponse)
     def parent_page(pid: str, p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Parent video", render_parent(conn, store, pid, actor))
+        return page(conn, actor, "Parent video", render_parent(conn, store, pid, actor))
 
     @app.get("/variants/{vid}", response_class=HTMLResponse)
     def variant_page(vid: str, p=Depends(person, scope="function")):
@@ -164,19 +162,19 @@ def mount(app, *, store, person, same_site_post):
         try:
             if not can_see(conn, actor, VC.get(conn, vid)["channel_id"]):
                 raise VC.VariantError("hidden")
-            return page("Variant", render_variant(conn, store, vid))
+            return page(conn, actor, "Variant", render_variant(conn, store, vid))
         except VC.VariantError:
             raise HTTPException(404, "no such variant") from None
 
     @app.get("/localisation", response_class=HTMLResponse)
     def loc_page(p=Depends(person, scope="function")):
-        conn, _ = who(p)
-        return page("Voices and glossary", render_localisation(conn))
+        conn, actor = who(p)
+        return page(conn, actor, "Voices and glossary", render_localisation(conn))
 
     @app.get("/autonomy", response_class=HTMLResponse)
     def auto_page(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Supervised work", render_autonomy(conn, visible_channels(conn, actor)))
+        return page(conn, actor, "Automation", render_autonomy(conn, visible_channels(conn, actor), owner=p[1]["role"] == "owner"))
 
     @app.get("/autonomy/runs/{rid}", response_class=HTMLResponse)
     def run_page(rid: str, p=Depends(person, scope="function")):
@@ -184,14 +182,14 @@ def mount(app, *, store, person, same_site_post):
         try:
             if not can_see(conn, actor, R.get(conn, rid)["channel_id"]):
                 raise R.RunError("hidden")
-            return page("Supervised run", render_run(conn, rid))
+            return page(conn, actor, "Supervised run", render_run(conn, rid))
         except Exception:  # noqa: BLE001
             raise HTTPException(404, "no such run") from None
 
     @app.get("/interventions", response_class=HTMLResponse)
     def inbox_page(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Needs a person", render_inbox(conn, visible_channels(conn, actor)))
+        return page(conn, actor, "Needs a person", render_inbox(conn, visible_channels(conn, actor)))
 
 
 # -- rendering -------------------------------------------------------------------------------------------------------
@@ -254,8 +252,7 @@ def render_variants(conn, vis=None) -> str:
          U.badge("yes", "warn") + f"<div class=meta>{e('; '.join(c['context_notes']))}</div>" if c["context_needed"] else "no",
          _st(c["status"]) + f"<div class=meta>{e(c['status_reason'])}</div>", f"<span class=num>{e(len(c['similarity']))}</span>")
         for c in cands], ("No candidates", "Candidates are proposed from an approved parent's beats."))
-    return (U.header("Derivatives & languages", lede="Each is a child of one approved long-form render, made by the same engine on the parent's"
-                                                     " pipeline version, and checked, reviewed and approved on its own. The parent's approval counts for nothing.")
+    return (U.header("Shorts and languages", lede="Shorts and language versions of videos you approved. Each one is checked and approved on its own.")
             + family + '<div class="section">' + U.tabs([("all", "All variants", U.card(detail, flush=True), len(rows)),
                                                          ("cand", "Derivative candidates", U.card(ctab, flush=True), len(cands))], id="vt") + "</div>")
 
@@ -341,7 +338,7 @@ def render_variant(conn, store, vid) -> str:
         (e(r["title"]), e(r["rights_basis"]), _st(r["verification"]), e(r["licence"]), e(r["restrictions"])) for r in v["rights"].values()])
     drift = VC.rights_drift(conn, v)
     hist = _table(["When", "What", "Who", "Detail"], [
-        (e(f"{r['created_at']:%Y-%m-%d %H:%M}"), e(r["kind"]), f"<span class='meta num'>{e(r['author_kind'])}:{e(r['author_ref'][:8])}</span>",
+        (e(f"{clock.at(r['created_at'])}"), e(r["kind"]), f"<span class='meta num'>{e(r['author_kind'])}:{e(r['author_ref'][:8])}</span>",
          f"<span class=meta>{e(json.dumps(r['detail'], default=str)[:200])}</span>") for r in conn.execute(
             "select * from variant_event where variant_id = %s order by created_at", (v["id"],))])
     tabs = U.tabs([
@@ -367,7 +364,7 @@ def render_localisation(conn) -> str:
     lv = [(f"<a href='/variants/{v['id']}'><b>{e(v['title'])}</b></a>", e(v["language"]), e(v["format"]),
            f"<span class=num>{len(L.current(conn, v['id']))} of {len(v['source_beats'])}</span>", _st(v["status"]))
           for v in conn.execute("select * from variant where kind = 'localisation' order by created_at desc")]
-    return (U.header("Voices & glossary", lede="A voice may be used only when a person has checked its licence and it is shown to permit"
+    return (U.header("Voices and glossary", lede="A voice may be used only when a person has checked its licence and it is shown to permit"
                                                " commercial use. Paid voice services are refused while the spending cap is US$0.")
             + '<div class="stack">'
             + U.card(_table(["Provider", "Voice", "Language", "Licence", "Read at", "Commercial use", "Checked"], rows,
@@ -378,12 +375,20 @@ def render_localisation(conn) -> str:
                             title="Language variants", ic="languages", flush=True), cols=2) + "</div>")
 
 
+def _channel_name(conn, cid) -> str:
+    r = conn.execute("select name from channel where id = %s", (cid,)).fetchone() if cid else None
+    return r["name"] if r else "No channel"
+
+
 def _names(conn, per_channel: dict) -> str:
     names = {str(r["id"]): r["name"] for r in conn.execute("select id, name from channel")}
     return ", ".join(f"{names.get(k, k[:8])} {n}" for k, n in per_channel.items()) or "none"
 
 
-def render_autonomy(conn, vis=None) -> str:
+from ..ui.overview import MODES  # noqa: E402 - the words for a channel's mode, said the same everywhere
+
+
+def render_autonomy(conn, vis=None, owner=None) -> str:
     U = _U()
     from ..publishing import controls
     lk = controls.locked(conn)
@@ -395,8 +400,8 @@ def render_autonomy(conn, vis=None) -> str:
                 + _ask("Release stop switch", "stop.release", {}, "reason", "Why is it safe to resume?", size="lg") + "</div>")
     else:
         stop = (f'<div class="stop-panel"><div class="stop-ico">{U.icon("octagon", 24)}</div><div class="grow">'
-                f'<h2>Stop switch</h2><p class="muted small">Halts every automated step in the workspace at once. Use it whenever anything'
-                f' looks wrong; releasing it needs a reason and is written to the audit log.</p></div>'
+                f'<h2>Stop switch</h2><p class="muted small">Stops every automatic step on every channel at once. Use it when anything'
+                f' looks wrong. Letting go of it needs a reason, which is kept in the activity log.</p></div>'
                 + U.button("STOP ALL", kind="stop", ic="octagon", act="/api/v1/phase9/stop.engage", body={}, done="Stop switch engaged",
                            form={"title": "Stop all automated work?", "body": "Every channel stops at its next step. Nothing is deleted.",
                                  "danger": True, "confirmLabel": "Stop everything", "fields": [{"name": "reason", "label": "Why stop?", "min": 3}]}) + "</div>")
@@ -409,26 +414,26 @@ def render_autonomy(conn, vis=None) -> str:
         cid = str(ch["id"])
         btn = (_ask("Release", "stop.release", {"channel_id": cid}, "reason", "Why is it safe to resume?") if on else
                _ask("Stop", "stop.engage", {"channel_id": cid}, "reason", "Why stop this channel?", kind="danger-ghost", danger=True, ic="octagon"))
-        rows.append((f"<b>{e(ch['name'])}</b>", U.badge(policy._mode(conn, ch["id"], "production.start"), "info"),
+        rows.append((f"<b>{e(ch['name'])}</b>", e(MODES.get(policy._mode(conn, ch["id"], "production.start"), "")),
                      " ".join(U.badge(x, "idle") for x in auths) or "<span class=meta>none</span>",
                      U.badge("ENGAGED", "bad", ic="octagon") if on else U.badge("off", "idle"),
                      f"<span class='meta num'>{e(lim['max_active_runs'])} runs · {e(lim['max_jobs_per_day'])} jobs/day · failure budget "
                      f"{e(lim['failure_budget_per_day'])} · {e(lim['max_render_minutes_per_job'])} min/job</span><div class=meta>{e(lim['reason'])}</div>", btn))
         cls.append("row-bad" if on else "")
-    channels = U.card(_table(["Channel", "Mode", "Authorised steps", "Stop switch", "Limits", ""], rows, ("No channels", ""), row_cls=cls),
-                      title="Channels: mode, stop switch, limits", ic="tv", flush=True)
+    channels = U.card(_table(["Channel", "Who starts work", "Steps it may do alone", "Stop switch", "Limits", ""], rows, ("No channels", ""), row_cls=cls),
+                      title="What each channel allows", ic="tv", flush=True)
     pf = R.portfolio(conn)
     ph, pa = float(pf["review_hours_needed"]), float(pf["review_hours_available"])
     work = U.card(U.grid(U.stat("Variants in progress", pf["variants"], ic="layers"), U.stat("Render", f'{pf["render_minutes"]} min', ic="cpu"),
                          U.stat("Review needed", f"{ph:g} of {pa:g} h", ic="clock", tone="bad" if ph > pa else None),
                          U.stat("Workers", pf["workers"] if not isinstance(pf["workers"], dict) else len(pf["workers"]), ic="server"), cols=4)
                   + f'<p class="meta" style="margin-top:12px">Planned uploads this week: {e(_names(conn, pf["planned_uploads"]))}. {e(pf["upload_target_note"])}.</p>',
-                  title=f"Workload, week of {pf['week']}", ic="gauge")
+                  title=f"Workload this week, {clock.span(clock.week_start(clock.today()), clock.week_start(clock.today()) + dt.timedelta(days=6))}", ic="gauge")
     cons = _vis(conn.execute("select * from batch_consent order by created_at desc limit 50").fetchall(), vis)
     crow = []
     for c in cons:
         bs = BC.state(conn, c["id"])
-        crow.append((e(f"{c['created_at']:%Y-%m-%d %H:%M}"), f"<code>{e(str(c['channel_id'])[:8])}</code>", " ".join(U.badge(x, "idle") for x in c["actions"]),
+        crow.append((e(clock.at(c["created_at"])), e(_channel_name(conn, c["channel_id"])), " ".join(U.badge(x, "idle") for x in c["actions"]),
                      e(", ".join(c["pipelines"])), f"<span class=num>{e(len(c['subjects']))}</span>",
                      f"<span class=num>{e(len(bs['uses']))} of {e(c['max_uses'])}</span>", _st(bs["state"]) + (f"<div class=meta>{e(c['revoke_reason'])}</div>" if c["revoke_reason"] else ""),
                      _ask("Withdraw", "consent.revoke", {"consent_id": str(c["id"])}, "reason", "Why withdraw it?", kind="ghost") if c["revoked_at"] is None else ""))
@@ -437,11 +442,11 @@ def render_autonomy(conn, vis=None) -> str:
                       title="Batch consents", ic="badge-check", flush=True)
     runs = _vis(conn.execute("select * from autonomy_run order by created_at desc limit 50").fetchall(), vis)
     rtab = _table(["Started", "Kind", "Variants", "Mode", "Status", "Why"], [
-        (f"<a href='/autonomy/runs/{r['id']}'>{e(f'{r["created_at"]:%Y-%m-%d %H:%M}')}</a>",
+        (f"<a href='/autonomy/runs/{r['id']}'>{e(clock.at(r["created_at"]))}</a>",
          e(r["kind"]), f"<span class=num>{e(len(r['variant_ids']))}</span>", e(r["mode"]), _st(r["status"]),
          f"<span class=meta>{e(r['status_reason'][:160])}</span>") for r in runs], ("No supervised runs", ""),
         row_cls=["row-bad" if r["status"] in ("failed", "stopped") else "row-warn" if r["status"] == "waiting_human" else "" for r in runs])
-    if vis is None:
+    if owner or (owner is None and vis is None):
         m = M.report(conn)
         sup = m["supervised"]
         produced = (U.grid(*[U.stat(k.capitalize(), f'{m[k]["approved"]} of {m[k]["decided"]} approved', ic="circle-check",
@@ -453,12 +458,11 @@ def render_autonomy(conn, vis=None) -> str:
                     + f'<details style="margin-top:12px"><summary class="meta" style="cursor:pointer">All figures</summary><pre>{e(json.dumps(m, indent=1, default=str))}</pre></details>')
     else:
         produced = U.callout("Workspace-wide figures are shown to the owner", "", tone="info")
-    return (U.header("Automation", eyebrow="Supervised work", lede="CreatorOS runs authorised steps inside the limits below and stops for a person whenever"
-                                                                  " it should. Operating modes never override rights, safety, review or publishing controls.",
+    return (U.header("Automation and stop switch", lede="What the production engine may do by itself, and the switch that stops all of it. To pause the videos Claude and CreatorOS make for the plan, use the switches on the Morning page.",
                      badges=" " + (U.badge("Publishing LOCKED", "locked") if lk else U.badge("Publishing unlocked", "bad")))
-            + stop + '<div class="stack">' + channels + work + consents
-            + U.card(rtab, title="Runs", ic="workflow", flush=True)
-            + U.card(produced, title="What it has produced", ic="chart-line", sub="Counts from the records. Finishing a video is not evidence that an audience wants it.")
+            + stop + '<div class="stack">' + channels + work + (consents + U.card(rtab, title="Supervised runs", ic="workflow", flush=True) if cons or runs else
+                U.callout("No supervised runs yet", "A supervised run does named steps by itself for a limited time, after you give consent. Runs and consents appear here once there are any.", tone="info"))
+            + U.card(produced, title="What it has made", ic="chart-line", sub="Counts from the records. Finishing a video is not evidence that an audience wants it.")
             + "</div>")
 
 
@@ -485,7 +489,7 @@ def render_run(conn, rid) -> str:
               f"<span class=meta>{e('; '.join(f'{x.get("outcome")}: ' + '; '.join(x.get('reasons') or []) for x in s_['permissions'])[:200])}</span>",
               _peek(s_["consent"]), _peek(s_["resources"]), e(s_["error"][:200]))
              for s_ in h["steps"]]
-    about = U.kv([("Kind", r["kind"]), ("Channel", U.raw(f"<code>{e(str(r['channel_id'])[:8])}</code>")), ("Mode", r["mode"]),
+    about = U.kv([("Kind", r["kind"]), ("Channel", _channel_name(conn, r["channel_id"])), ("Mode", r["mode"]),
                   ("Started by", r["started_by"]), ("Consent", r["consent_id"] or "none"), ("Why", r["status_reason"] or "—")])
     prog = U.card(U.progress(done / total if total else 0, tone="ok" if r["status"] == "completed" else "bad" if r["status"] in ("failed", "stopped") else "")
                   + f'<p class="meta num" style="margin-top:6px">{done} of {total} steps</p>', title="Progress", ic="activity")
@@ -520,6 +524,6 @@ def render_interventions(items) -> str:
 def render_inbox(conn, vis=None) -> str:
     U = _U()
     items = I.inbox(conn, vis)
-    return (U.header("Needs a person", lede="Every item stopped automated work. Each choice is checked by the policy engine and written to the audit log.",
+    return (U.header("Needs a person", lede="The production engine stopped and asks you to choose. Each choice is kept in the activity log.",
                      badges=" " + U.badge(f"{len(items)} open", "warn" if items else "ok"))
             + U.card(render_interventions(items), flush=True))

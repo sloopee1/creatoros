@@ -366,7 +366,7 @@ def mount(app, *, store, person, same_site_post):
         from .. import auth
         chans = {c["id"] for c in auth.channels_for(conn, me["user_id"])} | {None}
         from ..ui.web import render
-        return render(conn, uid, title="Review inbox", body=render_inbox(inbox.items(conn, store, ws, channels=chans)), active="inbox")
+        return render(conn, uid, title="Review", body=render_inbox(inbox.items(conn, store, ws, channels=chans), conn, me), active="review")
 
 
 def _uuid(x) -> bool:
@@ -381,34 +381,61 @@ def e(x):
     return html.escape(str(x if x is not None else ""))
 
 
-def render_inbox(items) -> str:
-    """The approval inbox: what waits for a person, grouped by urgency, each with its evidence and the allowed actions."""
+CHECKS = {"placeholder_content": "a stand-in voice or picture is still in it", "static_shots": "a picture stays still too long", "stray_frames": "frames of another shot at a cut",
+          "streaming_logo": "a streaming logo may be on screen", "loudness": "the sound is too loud or too quiet", "captions": "the captions have a problem"}
+WORDS = {"waive": "Accept it anyway", "request_changes": "Ask for changes", "approve": "Approve", "reject": "Reject", "defer": "Decide later", "accept": "It is fine", "disclose": "Disclose it", "do_not_disclose": "Do not disclose",
+         "confirmed": "It is right", "rejected": "It is wrong", "unresolved": "Cannot tell", "resolved": "It is fixed", "reopened": "Not fixed", "promote": "Use it"}
+STATES = {"warning": "Needs a look", "decision needed": "Needs your decision", "ready_for_approval": "Ready for your approval", "awaiting_review": "Repaired, needs a look", "unconfirmed": "Not confirmed"}
+
+
+def render_inbox(items, conn=None, me=None, channel=None) -> str:
+    """What waits for a decision, each with its reason and the buttons that settle it. With a channel, only that one's."""
     from ..ui import components as U
-    order = {"block": 0, "changes": 1}
-    rows, cls = [], []
+    rows, cls, names = [], [], {}
+    if conn is not None:
+        names = {str(c["id"]): c["name"] for c in conn.execute("select id, name from channel").fetchall()}
+    tests = [it for it in items if it.get("video") and not it["video"].get("channel")]          # renders of no channel: tests of the engine
+    if tests and conn is not None:
+        inner = render_inbox(tests, None)
+        tests = f'<details class="fold"><summary>Test renders that belong to no channel <span class="count">{len(tests)}</span></summary>{inner}</details>'
+        items = [it for it in items if not (it.get("video") and not it["video"].get("channel"))]
+    else:
+        tests = ""
     for it in items:
         extra = {"check": it.get("check")} if it.get("check") else {}
         acts = [a for a in it["actions"] if a not in ("grant_exception", "replace_asset", "update incidents", "change limit")]
-        btns = "".join(U.button(a.replace("_", " ").capitalize(), size="sm", kind="primary" if a in ("approve",) else
+        what = CHECKS.get(it["check"], it["check"].replace("_", " ")) if it.get("check") else it["what"]
+        what = what[:1].upper() + what[1:]
+        why = "Fix it, or accept it with a reason." if it.get("check") else it["why"]
+        btns = "".join(U.button(WORDS.get(a, a.replace("_", " ").capitalize()), size="sm", kind="primary" if a in ("approve",) else
                                 ("danger-ghost" if a in ("reject",) else ""), act="/api/v1/inbox/decide",
                                 body={"type": it["type"], "subject": it["subject"], "action": a, "detail": extra},
-                                form={"title": f"{a.replace('_', ' ').capitalize()}: {it['what']}", "body": "The note is kept with the"
-                                      " decision in the audit log.", "fields": [{"name": "note", "label": "Note for the record",
-                                                                                "type": "textarea", "required": a in ("reject", "request_changes")}],
+                                form={"title": f"{WORDS.get(a, a.replace('_', ' ').capitalize())}: {what}", "body": "The note is kept with the"
+                                      " decision in the activity log.", "fields": [{"name": "note", "label": "Note for the record",
+                                                                                "type": "textarea", "required": a in ("reject", "request_changes", "waive")}],
                                       "danger": a == "reject"}, done="Recorded") for a in acts)
         v = it.get("video") or {}
-        link = U.link(f"/review/{v.get('production')}", v.get("title") or "render") if v.get("production") else "—"
+        link = U.link(f"/review/{v.get('production')}", v.get("title") or "Open it") if v.get("production") else "Not about one video"
+        if v.get("production") and not channel:
+            link = U.raw(f'{link}<div class="meta">{e(names.get(v.get("channel"), "No channel: a test"))}</div>')
         ev = json.dumps(it["evidence"], default=str)
-        rows.append([U.raw(f"<b>{e(it['what'])}</b><div class=meta>{e(it['why'])}</div>"), link, U.status(it["status"]),
-                     U.raw(f'<details><summary class="meta" style="cursor:pointer">evidence</summary><pre>{e(ev[:1200])}</pre></details>'),
-                     U.raw(f'<div class="row">{btns}</div>')])
+        rows.append([U.raw(f"<b>{e(what)}</b><div class=meta>{e(why)}</div>"), link, U.badge(STATES.get(it["status"], it["status"].replace("_", " ").capitalize()), U.tone_of(it["status"])),
+                     U.raw(f'<div class="row">{btns}</div><details><summary class="meta" style="cursor:pointer">Technical detail</summary><pre>{e(ev[:1200])}</pre></details>')])
         cls.append("row-bad" if it["status"] in ("blocked", "block") else "row-warn" if U.tone_of(it["status"]) == "warn" else "")
-    body = U.table(["Needs", "Video", "Status", "Evidence", "Decide"], rows, row_cls=cls,
-                   empty_state=U.empty("Nothing is waiting on you", "Videos, waivers, exceptions and repairs that need a person appear here"
-                                       " as soon as their checks finish.", ic="inbox"))
-    return (U.header("Approval inbox", lede="Only a person decides here. Every decision is checked by the policy engine and written to the"
-                                            " audit log. Nothing here publishes.", badges=" " + U.badge(f"{len(items)} waiting", "warn" if items else "ok")) +
-            U.card(body, flush=True))
+    body = U.table(["What needs deciding", "Video", "State", "Decide"], rows, row_cls=cls,
+                   empty_state=U.empty("Nothing is waiting for you here", "Videos made with CreatorOS's own engine come here once their checks finish.", ic="inbox"))
+    if conn is None:
+        return U.card(body, flush=True, cls="stack-tbl")
+    out = U.header("Review", lede="Decisions only you can make. Each one is kept in the activity log. Nothing here publishes.",
+                   badges=" " + U.badge(f"{len(items)} waiting", "warn" if items else "ok"))
+    out += U.section("Waiting for your decision", U.card(body, flush=True, cls="stack-tbl"))
+    if conn is not None and me is not None:                 # the videos Claude's checker looks at: not his job, but he can see where they are
+        from .. import board
+        from ..ui import parts as P
+        its = [i for i in board.items(conn, me, channel=channel)["items"] if i["phase"] == "check" or i["word"] == "Needs fixes"]
+        out += U.section("With Claude's checker", U.card(P.video_list(its, channel=not channel) if its else U.empty("No finished video is waiting for its check", "Every finished video has been checked.", ic="circle-check", compact=True), flush=True),
+                         sub="An independent check of each finished video. You do nothing here.")
+    return out + tests
 
 
 def chapters(lay: dict) -> tuple[list[str], str]:

@@ -171,9 +171,11 @@ def _fit(ids, comps, iters=200):
     return s
 
 
-def ranking(conn) -> dict:
+def ranking(conn, channel_id=None) -> dict:
+    """With a channel, only that channel's ideas and the comparisons between them."""
     ideas = {str(r["id"]): r for r in conn.execute("select id, working_title, status from idea where status not in"
-                                                   " ('rejected', 'archived', 'published')")}
+                                                   " ('rejected', 'archived', 'published') and (%s::uuid is null or channel_id = %s::uuid)",
+                                                   (channel_id, channel_id))}
     comps = [c for c in _weighted(conn) if c["a"] in ideas and c["b"] in ideas]
     compared = {x for c in comps for x in (c["a"], c["b"])}
     ids = sorted(compared)

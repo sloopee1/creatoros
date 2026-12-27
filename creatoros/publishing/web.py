@@ -233,25 +233,27 @@ def mount(app, *, store, person, same_site_post, google):
     def page(p=Depends(person, scope="function")):
         conn, me, uid, ws = who(p)
         from ..ui.web import render as shell
-        return shell(conn, uid, title="Publishing", body=render(conn), active="publishing")
+        return shell(conn, uid, title="Publishing", body=render(conn, me), active="publishing")
 
 
 def e(x):
     return html.escape(str(x if x is not None else ""))
 
 
-def render(conn) -> str:
-    """Publishing: the lock first and unmissable, then the queue, what a person must do by hand, packages and consents,
-    and today's API quota. There is deliberately no unlock control on this page."""
+def render(conn, me=None, channel=None) -> str:
+    """Publishing: the lock first and unmissable, then what is ready for the owner to upload by hand, then CreatorOS's own
+    upload records, which stay empty while the lock is on. With a channel, only that one's. There is deliberately no unlock
+    control on this page."""
+    from .. import board, clock
+    from ..ui import parts as P
     from ..ui import components as U
     from ..ui.icons import icon
     lk = controls.locked(conn)
     last = conn.execute("select state, reason, created_at, author_ref from publishing_lock order by created_at desc limit 1").fetchone()
     if lk:
         hero = (f'<div class="lock-hero" role="status"><div class="big">{icon("lock", 22)}</div><div class="grow">'
-                f'<h2>Real publishing is LOCKED</h2><p>Nothing can be uploaded, scheduled or made public on YouTube. Only the owner can unlock'
-                f' it, by typing a confirmation phrase, and only after a real publishing connection exists. Simulator runs still work.</p>'
-                + (f'<p class="num">Locked {e(str(last["created_at"])[:16])} · {e(last["reason"])}</p>' if last else "") + '</div>'
+                f'<h2>CreatorOS cannot publish: it is locked</h2><p>Nothing here can upload, schedule or make a video public. You upload each finished video yourself in YouTube Studio.</p>'
+                + (f'<p>Locked {e(clock.at(last["created_at"]))}. {e(last["reason"])}</p>' if last else "") + '</div>'
                 f'{U.badge("LOCKED", "locked")}</div>')
     else:
         hero = U.callout("Real publishing is UNLOCKED", "Every upload still goes through the policy engine and a person's consent. Lock it again"
@@ -261,7 +263,7 @@ def render(conn) -> str:
                                           done="Publishing locked"))
     q_rows, q_cls = [], []
     for j in conn.execute("select j.*, p.title, p.publish_at, p.display_timezone, p.visibility from upload_job j join"
-                          " publish_package p on p.id = j.package_id order by j.created_at desc limit 100"):
+                          " publish_package p on p.id = j.package_id where (%s::uuid is null or p.channel_id = %s::uuid) order by j.created_at desc limit 100", (channel, channel)):
         st = j["steps"] or {}
         when = PK.local_time(j) if j["publish_at"] else j["visibility"]
         live = j["status"] not in ("done", "cancelled", "failed", "published", "refused")
@@ -274,11 +276,10 @@ def render(conn) -> str:
                                       for k in ("thumbnail", "captions", "playlist"))), U.raw(cancel)])
         q_cls.append("row-bad" if j["status"] in ("failed", "refused") else "")
     queue = U.card(U.table(["Video", "Target", "Status", "Goes out", "YouTube id", "Steps", ""], q_rows, row_cls=q_cls,
-                           empty_state=U.empty("The upload queue is empty", "An approved package with a person's consent becomes a job here."
-                                               " While the lock is on, only simulator jobs can run.", ic="send", compact=True)),
-                   title="Upload queue", ic="send", flush=True)
+                           empty_state=U.empty("Empty, because publishing is locked" if lk else "The queue is empty", "While the lock is on, only practice runs can appear here.", ic="send", compact=True)),
+                   title="CreatorOS's own uploads", ic="send", flush=True)
     m_rows = []
-    for s_ in conn.execute("select * from manual_step where status in ('open', 'in_progress') order by created_at"):
+    for s_ in conn.execute("select * from manual_step where status in ('open', 'in_progress') and (%s::uuid is null or channel_id = %s::uuid) order by created_at", (channel, channel)):
         done = U.button("Mark done", size="sm", act=f"/api/v1/publishing/manual-steps/{s_['id']}", body={"status": "done"}, done="Marked done",
                         form={"title": f"Done: {s_['task']}", "fields": [{"name": "evidence", "label": "What you did and how you checked it",
                                                                            "type": "textarea", "min": 5}, {"name": "note", "label": "Note",
@@ -290,7 +291,7 @@ def render(conn) -> str:
     p_rows = []
     for pk in conn.execute("select p.*, (select count(*) from publish_consent_item i join publish_consent c on c.id = i.consent_id"
                            " where i.package_id = p.id and c.revoked_at is null and c.expires_at > now()) as consents"
-                           " from publish_package p order by created_at desc limit 50"):
+                           " from publish_package p where (%s::uuid is null or p.channel_id = %s::uuid) order by created_at desc limit 50", (channel, channel)):
         p_rows.append([U.raw(f"<b>{e(pk['title'])}</b> <span class=meta>v{pk['version']}</span>"), pk["visibility"],
                        "yes" if pk["made_for_kids"] else "no", U.status(pk["status"]),
                        U.badge(f"{pk['consents']} active", "ok") if pk["consents"] else U.badge("none", "idle"), U.time_rel(pk["created_at"])])
@@ -303,9 +304,16 @@ def render(conn) -> str:
                U.raw(f'<span class="meta">{e(v["limit_source"])}</span>')] for b, v in qr["buckets"].items()]
     quota = U.card(U.table(["Bucket", "", "Used", "Left", "Limit from"], b_rows), title="YouTube API quota today (Pacific time)", ic="gauge",
                    flush=True, foot=qr["note"])
-    return (U.header("Publishing", lede="Every route here calls the same functions the worker uses, so a direct API call meets exactly the"
-                                        " same policy decisions as this page.", badges=" " + U.badge("LOCKED" if lk else "UNLOCKED", "locked" if lk else "bad"))
-            + hero + f'<div class="stack">{queue}{manual}{packages}{quota}</div>')
+    plan = ""
+    if me is not None:
+        its = board.items(conn, me, channel=channel)["items"]
+        ready, up = [i for i in its if i["phase"] == "ready"], [i for i in its if i["phase"] == "uploaded"]
+        plan = U.section("Ready for you to upload", U.card(P.video_list(ready, channel=not channel) if ready else U.empty("Nothing is ready to upload", "Finished and checked videos appear here, soonest first.", ic="send", compact=True), flush=True),
+                         sub="Upload each as Private, wait for YouTube's copyright check, then set the time shown here. Then press Mark as uploaded, or drag its folder to 2 Uploaded.")
+        if up:
+            plan += U.section("Uploaded lately", U.card(P.video_list(up, channel=not channel), flush=True))
+    return (U.header("Publishing", lede="What is ready to go out, and what already did. CreatorOS prepares; you upload.", badges=" " + U.badge("Locked" if lk else "UNLOCKED", "locked" if lk else "bad"))
+            + hero + plan + f'<details class="fold"><summary>CreatorOS\'s own uploading (switched off)</summary><div class="stack">{queue}{manual}{packages}{quota if not channel else ""}</div></details>')
 
 
 __all__ = ["mount", "render", "db"]

@@ -14,11 +14,17 @@ import uuid
 import psycopg
 from psycopg.rows import dict_row
 
+from .. import clock
+
 APP_ROLE = "creatoros_app"
 
 
 def connect(dsn: str | None = None) -> psycopg.Connection:
-    return psycopg.connect(dsn or os.environ["CREATOROS_DSN"], row_factory=dict_row, autocommit=True)
+    """A connection whose day is the owner's day: "today" in a query and every timestamp read back follow CREATOROS_TZ, not the
+    server's UTC. Moments are stored exactly the same either way."""
+    conn = psycopg.connect(dsn or os.environ["CREATOROS_DSN"], row_factory=dict_row, autocommit=True)
+    conn.execute("select set_config('TimeZone', %s, false)", (clock.tz().key,))
+    return conn
 
 
 class Refused(PermissionError):

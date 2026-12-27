@@ -7,11 +7,11 @@ import datetime as dt
 import json
 import pathlib
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import auth, finance, policy
+from .. import auth, clock, finance, policy
 from ..opportunity.common import visible_channels
 from . import charts as CH
 from .components import (Raw, badge, button, callout, card, e, empty, feed, grid, header, kv, link, meter, num, raw, section,
@@ -23,8 +23,9 @@ from .shell import page
 STATIC = pathlib.Path(__file__).parent / "static"
 
 
-def render(conn, user_id, *, title, body, active=None, crumbs=None) -> HTMLResponse:
-    return HTMLResponse(page(conn, user_id, title=title, body=body, active=active, crumbs=crumbs))
+def render(conn, user_id, *, title, body, active=None, crumbs=None, channel=None) -> HTMLResponse:
+    """channel: the id of the one channel this page is about, so the shell names it and every link stays inside it."""
+    return HTMLResponse(page(conn, user_id, title=title, body=body, active=active, crumbs=crumbs, channel=channel))
 
 
 def uid(p):
@@ -50,13 +51,22 @@ ACTION_WORDS = {
     "stop_switch.released": ("play", "ok", "released the stop switch"), "variant.planned": ("layers", "info", "planned a variant"),
     "publish.package_created": ("send", "info", "prepared a publishing package"), "idea.created": ("lightbulb", "info", "added an idea"),
     "opportunity.created": ("radar", "info", "added an opportunity"), "trial.created": ("flask-conical", "info", "registered an experiment"),
+    "session.start": ("user", "info", "signed in"), "session.end": ("log-out", "info", "signed out"), "plan.slot": ("calendar", "info", "put a video in the plan"),
+    "plan.slot_dropped": ("calendar", "warn", "took a slot out of the plan"), "plan.template": ("film", "info", "took over this week's winning video"),
+    "standin.go": ("circle-check", "ok", "passed a check"), "standin.fix": ("triangle-alert", "warn", "asked for fixes"), "standin.stop": ("octagon-alert", "bad", "stopped a video"),
+    "making.delivered": ("circle-check", "ok", "finished a video"), "making.refused": ("octagon-alert", "bad", "sent a job back"), "making.failed": ("octagon-alert", "bad", "could not make a video"),
+    "channel.setup": ("tv", "info", "saved a channel's settings"), "control.taken_back": ("x", "info", "took a request back"),
 }
+WHO = {"stand-in": "Claude's checker", "claude-run": "Claude", "posting-plan": "CreatorOS", "maker": "CreatorOS"}
 
 
 def humanise(action):
     if action in ACTION_WORDS:
         return ACTION_WORDS[action]
     head = action.split(".")[0]
+    if head == "control":                                     # his own buttons, in the words on them
+        from ..control import NAMES
+        return "hand", "info", "asked: " + NAMES.get(action.split(".", 1)[1], action.split(".", 1)[1].replace("_", " ").replace(".", " ")).lower()
     ic = {"production": "clapperboard", "review": "inbox", "publish": "send", "variant": "layers", "autonomy": "gauge", "idea": "lightbulb",
           "opportunity": "radar", "trial": "flask-conical", "lesson": "book-open", "pipeline": "workflow", "auth": "user", "youtube": "tv",
           "policy": "shield-check", "voice": "mic", "glossary": "languages", "derivative": "split", "readiness": "badge-check"}.get(head, "activity")
@@ -66,7 +76,7 @@ def humanise(action):
 
 def _who(conn, kind, ref, cache):
     if kind != "person":
-        return "CreatorOS" if kind == "step" else kind
+        return WHO.get(ref) or ("CreatorOS" if kind == "step" else str(ref or kind).replace("-", " ").capitalize())
     if ref not in cache:
         import uuid as _u
         try:
@@ -85,7 +95,10 @@ def activity_items(conn, limit=12, prefix=None):
     for r in rows:
         ic, tone, words = humanise(r["action"])
         who = _who(conn, r["author_kind"], r["author_ref"], cache)
-        out.append((ic, tone, raw(f"<b>{e(who)}</b> {e(words)} <span class=faint>· {e(r['action'])}</span>"), r["at"]))
+        d = r["detail"] if isinstance(r["detail"], dict) else {}
+        about = d.get("title") or d.get("summary") or (d.get("target") or {}).get("title") if isinstance(d.get("target") or {}, dict) else ""
+        about = " · ".join(str(x) for x in (d.get("channel") if isinstance(d.get("channel"), str) and len(d["channel"]) < 30 else "", about) if x)
+        out.append((ic, tone, raw(f'<b>{e(who)}</b> {e(words)}{f"<div class=meta>{e(about[:160])}</div>" if about else ""}<span class="sr-only"> ({e(r["action"])})</span>'), r["at"]))
     return out
 
 
@@ -136,7 +149,7 @@ def attention(conn, vis):
 
 
 def channel_views(conn, ch_id, days=28):
-    today = dt.date.today()
+    today = clock.now().astimezone(clock.PACIFIC).date()             # YouTube's analytics days are Pacific days
     rows = conn.execute("select period_start, value, is_sample from metric_value where channel_id = %s and yt_video_id = '' and"
                         " metric = 'views' and grain = 'day' and dimension = '' and period_start >= %s order by period_start",
                         (ch_id, today - dt.timedelta(days=days))).fetchall()
@@ -145,131 +158,41 @@ def channel_views(conn, ch_id, days=28):
     return [by.get(d) for d in labels], labels, any(r["is_sample"] for r in rows), bool(rows)
 
 
-def home_body(conn, store, user_id, me):
+def system_body(conn, user_id, me):
+    """Is CreatorOS itself running correctly: the video maker, the engine, the queue, the lock, the money and the clip fetcher."""
+    from .. import control
+    from ..acquisition import health
+    from ..publishing import controls
     vis = _vis(conn, user_id)
-    chans = [c for c in auth.channels_for(conn, user_id)]
-    name = conn.execute("select display_name from user_account where id = %s", (user_id,)).fetchone()
-    att = attention(conn, vis)
-    now = dt.datetime.now().astimezone()
-    out = [header(f"Control room", eyebrow=now.strftime("%A %-d %B"),
-                  lede=f"Hello {name['display_name'] if name and name['display_name'] else ''}. What is happening, what needs you,"
-                       " and whether CreatorOS is running correctly.", ic=None,
-                  actions=button("Search", ic="search", onclick="document.querySelector('.search-trigger').click()") +
-                  button("New idea", ic="plus", kind="primary", href="/plan"))]
-    # 1. what needs attention
-    if att:
-        rows = "".join(
-            f'<li style="display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)">'
-            f'<span class="feed"><span class="ico {t}" style="width:30px;height:30px">{icon(ic, 16)}</span></span>'
-            f'<div class="grow"><b style="color:var(--text);font-weight:600">{e(ti)}</b><div class="meta">{e(d)}</div></div>'
-            + (button(lab, size="sm", onclick="document.querySelector('.top [aria-label^=Notifications]').click()") if href == "#bell" else
-               button(lab, href=href, size="sm", kind="primary" if t == "bad" else "")) + '</li>' for t, ic, ti, d, href, lab in att)
-        out.append(card(f'<ul style="list-style:none;margin:0;padding:0">{rows}</ul>', title="Needs your attention", ic="triangle-alert",
-                        flush=True, cls="attn" if any(a[0] == "bad" for a in att) else "warn", sub=f"{len(att)} item{'s' if len(att) != 1 else ''}"))
-    else:
-        out.append(callout("Nothing needs you right now", "No open requests, failures, stuck connections or decisions waiting.", tone="ok"))
-    # 2. headline numbers (all counted from records)
-    running = conn.execute("select count(*) as n from production where status = 'running'").fetchone()["n"]
-    ready = sum(1 for r in _latest_readiness(conn) if r["state"] == "ready_for_approval" and _in(vis, r["channel_id"]))
-    runs = conn.execute("select count(*) filter (where status = 'running') as r, count(*) filter (where status = 'waiting_human') as w"
-                        " from autonomy_run").fetchone()
-    cap = finance.current_cap(conn, "USD")
-    spent = finance.month_spend(conn, "USD")
-    out.append(Raw('<div style="height:16px"></div>'))
-    out.append(grid(
-        stat("Rendering now", num(running), ic="clapperboard", sub="productions in progress", href="/productions"),
-        stat("Waiting for your decision", num(ready), ic="badge-check", sub="passed their checks and review", href="/inbox",
-             tone="warn" if ready else ""),
-        stat("Supervised runs", num(runs["r"] + runs["w"]), ic="gauge", sub=f"{runs['w']} waiting for a person" if runs["w"] else "none waiting",
-             href="/autonomy", tone="warn" if runs["w"] else ""),
-        stat("Spend this month", Raw(f"US${spent / 1e6:,.2f}"), ic="wallet",
-             sub=f"cap US${cap / 1e6:,.2f}" if cap is not None else "no budget set: nothing paid is allowed", href="/settings",
-             tone="bad" if cap is not None and spent > cap else ""),
-        cols=4))
-    # 3. idea -> published flow
-    ideas = conn.execute("select count(*) filter (where status in ('candidate', 'proposed', 'new', 'draft')) as c, count(*) as n from idea"
-                         ).fetchone() if _cols(conn, "idea") else {"c": 0, "n": 0}
-    slots = conn.execute("select count(*) as n from calendar_slot where publish_date >= current_date").fetchone()["n"]
-    states = {}
-    for r in _latest_readiness(conn):
-        states[r["state"]] = states.get(r["state"], 0) + 1
-    pubs = conn.execute("select count(*) as n from publication").fetchone()["n"]
-    approved = conn.execute("select count(*) as n from (select distinct on (subject_id) decision from approval where subject_type = 'video'"
-                            " order by subject_id, created_at desc) a where decision = 'approved'").fetchone()["n"]
-    flow = [("Ideas", ideas["n"], "/plan"), ("On the calendar", slots, "/plan"), ("Rendering", running, "/productions"),
-            ("In review", sum(v for k, v in states.items() if k in ("not_reviewed", "in_review", "changes_requested", "blocked")), "/inbox"),
-            ("Approved", approved, "/productions"), ("Published", pubs, "/measure")]
-    fl = "".join((f'<span class="arrow">{icon("chevron-right", 16)}</span>' if k else "") +
-                 f'<a class="stage" href="{h}" style="color:inherit;text-decoration:none"><div class="n">{n}</div><div class="t">{e(t)}</div></a>'
-                 for k, (t, n, h) in enumerate(flow))
-    out.append(section("From idea to published", card(f'<div class="flow">{fl}</div>'),
-                       sub="Counted from ideas, the calendar, productions, review records and publications."))
-    # 4. channels and upcoming
-    ch_cards = []
-    for c in chans:
-        vals, labels, smp, has = channel_views(conn, c["id"])
-        tot = sum(v for v in vals if v is not None)
-        g = conn.execute("select status from youtube_grant where channel_id = %s and access = 'read' order by created_at desc limit 1",
-                         (c["id"],)).fetchone()
-        body = (f'<div class="row" style="justify-content:space-between"><b>{e(c["name"])}</b>'
-                f'{status(g["status"]) if g else badge("not connected", "idle", ic="unplug")}</div>'
-                + (f'<div class="row" style="margin-top:8px;align-items:baseline"><span class="num" style="font-size:22px;font-weight:600">'
-                   f'{tot:,.0f}</span><span class="meta">views, last 28 days</span>{badge("sample", "warn", cls="sample") if smp else ""}</div>'
-                   f'{CH.spark(vals, title="daily views, 28 days")}' if has else
-                   '<p class="meta" style="margin-top:8px">No analytics ingested for this channel, so no views are shown.</p>'))
-        ch_cards.append(f'<a class="card" href="/channels/{c["id"]}" style="padding:16px">{body}</a>')
-    up = conn.execute("select s.publish_date, s.status, i.working_title, c.name as ch, s.channel_id from calendar_slot s left join idea i on"
-                      " i.id = s.idea_id left join channel c on c.id = s.channel_id where s.publish_date >= current_date order by"
-                      " s.publish_date limit 8").fetchall()
-    up = [u for u in up if _in(vis, u["channel_id"])]
-    up_html = table(["Date", "Video", "Channel", "Status"], [
-        [Raw(f'<span class="num">{u["publish_date"]:%a %-d %b}</span>'), u["working_title"] or "untitled", u["ch"] or "", status(u["status"])]
-        for u in up], empty_state=empty("Nothing scheduled", "Slots appear when ideas are put on the calendar.", ic="calendar", compact=True,
-                                        actions=button("Open the calendar", href="/plan", size="sm")))
-    out.append(section("Channels and what is next", Raw(
-        f'<div class="grid g-main"><div class="grid g2">{"".join(ch_cards) or card(empty("No channels you can reach", "An owner grants channel access in settings.", ic="tv", compact=True))}</div>'
-        f'{card(up_html, title="Upcoming on the calendar", ic="calendar", flush=True, actions=link("/plan", "Calendar"))}</div>')))
-    # 5. active work + activity
+    w = conn.execute("select count(*) filter (where revoked_at is null and last_seen_at > now() - interval '2 minutes') as live,"
+                     " count(*) filter (where revoked_at is null) as total, max(last_seen_at) as seen from worker").fetchone()
+    q = {r["status"]: r["n"] for r in conn.execute("select status, count(*) as n from task where created_at > now() - interval '7 days' group by status")}
+    cap, spent, locked = finance.current_cap(conn, "USD"), finance.month_spend(conn, "USD"), controls.locked(conn)
+    stop = conn.execute("select stop_engaged(null) as s").fetchone()["s"]
+    mk, dl = control.maker(), health.downloader(conn)
+    fetched = conn.execute("select max(finished_at) as t from ingest_run where kind = 'analytics' and status in ('done', 'partial')").fetchone()["t"]
+    rows = [
+        ("Video maker", ("Running", "ok") if mk["alive"] else ("Not running", "bad"), "Turns the jobs Claude hands over into finished videos." + ("" if mk["alive"] else " It has not reported in the last 3 minutes. Start CreatorOS with START.cmd.")),
+        ("Production engine", ("Running", "ok") if w["live"] else ("Not answering", "warn") if w["total"] else ("Not set up", "idle"), Raw(f"{w['live']} of {w['total']} helper programs answered in the last 2 minutes. Last seen {time_rel(w['seen'])}.")),
+        ("Work in the last 7 days", (f"{q.get('failed', 0)} failed", "bad") if q.get("failed") else ("No failures", "ok"), ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in sorted(q.items())) or "Nothing was asked of the engine."),
+        ("Clip fetcher", ("No report", "idle") if dl is None else ("Paused", "warn") if dl.get("paused") else ("Running", "ok"),
+         "It has not reported yet." if dl is None else Raw(f"{e(dl.get('pause_reason') or 'Nothing wrong')}. A separate program. Reported {time_rel(dl['reported_at'])}.")),
+        ("YouTube figures", ("Fetched", "ok") if fetched else ("Never fetched", "idle"), Raw(f"Last fetch that worked: {time_rel(fetched)}.") if fetched else "No channel has been read yet."),
+        ("Publishing", ("Locked", "locked") if locked else ("Unlocked", "bad"), "Nothing can be uploaded, scheduled or published from here." if locked else "Real uploads are possible."),
+        ("Stop switch", ("On", "bad") if stop else ("Off", "ok"), "Everything automatic is stopped." if stop else "Automatic work may run within its limits."),
+        ("Money this month", (f"US${spent / 1e6:,.2f}", "bad" if cap is not None and spent > cap else "ok"), f"The cap is US${cap / 1e6:,.2f}." if cap is not None else "No budget is set, so every paid step is refused."),
+    ]
+    out = header("System health", lede=f"Whether CreatorOS itself runs correctly. Checked {clock.at(clock.now())}, {clock.place()} time.") + card(
+        table(["Part", "State", "What that means"], [[Raw(f"<b>{e(n)}</b>"), badge(*s), d] for n, s, d in rows]), flush=True)
     act = conn.execute("select p.id, p.title, p.status, p.created_at, p.channel_id, (select count(*) from step_run s where s.production_id = p.id"
                        " and s.status in ('done', 'reused')) as done, (select count(*) from step_run s where s.production_id = p.id) as total"
                        " from production p where p.status in ('running', 'held') order by p.created_at desc limit 6").fetchall()
-    act_rows = [[link(f"/review/{a['id']}", a["title"]), status(a["status"]),
-                 Raw(f'<div style="min-width:120px">{CH_progress(a)}</div>'), time_rel(a["created_at"])] for a in act if _in(vis, a["channel_id"])]
-    out.append(section("Activity", Raw(
-        '<div class="grid g2">' +
-        card(table(["Production", "Status", "Steps", "Started"], act_rows,
-                   empty_state=empty("Nothing rendering", "Productions appear here while their steps run on a worker.", ic="clapperboard",
-                                     compact=True)), title="Rendering now", ic="clapperboard", flush=True, actions=link("/productions", "All")) +
-        (card(feed(activity_items(conn, 10)), title="Recent actions", ic="history", flush=True, actions=link("/activity", "Audit log"))
-         if me.get("role") == "owner" else card(empty("The audit log is shown to the owner", "Your own actions are recorded there too.",
-                                                      ic="history", compact=True), title="Recent actions", ic="history")) +
-        "</div>")))
-    # 6. system health + learning
-    w = conn.execute("select count(*) filter (where revoked_at is null and last_seen_at > now() - interval '2 minutes') as live,"
-                     " count(*) filter (where revoked_at is null) as total from worker").fetchone()
-    q = {r["status"]: r["n"] for r in conn.execute("select status, count(*) as n from task where created_at > now() - interval '7 days'"
-                                                  " group by status")}
-    from ..publishing import controls
-    sys_kv = kv([
-        ("Publishing", badge("locked", "locked") if controls.locked(conn) else badge("unlocked", "bad")),
-        ("Stop switch", badge("engaged", "bad", ic="octagon") if conn.execute("select * from (select distinct on (channel_id) channel_id, state, reason, created_at from stop_switch order by channel_id,"
-                        " created_at desc, id desc) s where state = 'engaged' order by channel_id nulls first limit 1").fetchone()
-         else badge("off", "ok", ic="circle-check")),
-        ("Workers", Raw(f'{num(w["live"])} live of {num(w["total"])} registered')),
-        ("Task queue, 7 days", Raw(" ".join(f'{badge(f"{k} {n}", "bad" if k == "failed" else "idle")}' for k, n in sorted(q.items())) or "empty")),
-        ("Budget", f"US${spent / 1e6:,.2f} of US${cap / 1e6:,.2f}" if cap is not None else "no budget set (US$0: nothing paid runs)"),
-    ])
-    tri = {r["status"]: r["n"] for r in conn.execute("select status, count(*) as n from trial group by status")}
-    les = {r["status"]: r["n"] for r in conn.execute("select status, count(*) as n from lesson_card group by status")}
-    learn = kv([
-        ("Experiments running", num(tri.get("running", 0))), ("Awaiting approval", num(tri.get("awaiting_approval", 0))),
-        ("Finished", num(tri.get("completed", 0) + tri.get("inconclusive", 0))),
-        ("Lessons adopted", num(les.get("adopted", 0))), ("Lessons to review", num(les.get("proposed", 0) + les.get("in_review", 0))),
-    ])
-    out.append(section("System and learning", Raw(
-        '<div class="grid g2">' + card(sys_kv, title="Is CreatorOS running correctly?", ic="server", actions=link("/autonomy", "Automation")) +
-        card(learn, title="Experiments and lessons", ic="flask-conical", actions=link("/experiments", "Experiments")) + "</div>")))
-    return "".join(out)
+    act_rows = [[link(f"/review/{a['id']}", a["title"]), status(a["status"]), Raw(f'<div style="min-width:120px">{CH_progress(a)}</div>'), time_rel(a["created_at"])] for a in act if _in(vis, a["channel_id"])]
+    if act_rows:
+        out += section("The engine is rendering", card(table(["Render", "State", "Steps", "Started"], act_rows), flush=True))
+    if me.get("role") == "owner":
+        out += section("Latest actions", card(feed(activity_items(conn, 8)), flush=True), actions=link("/activity", "Whole log"))
+    return out
 
 
 def CH_progress(a):
@@ -285,65 +208,23 @@ def _cols(conn, t):
 
 # -- channels -------------------------------------------------------------------------------------------------------------
 
-def channels_body(conn, user_id):
-    chans = auth.channels_for(conn, user_id)
-    rows = []
-    for c in chans:
-        g = conn.execute("select status, last_ok_at from youtube_grant where channel_id = %s and access = 'read' order by created_at desc"
-                         " limit 1", (c["id"],)).fetchone()
-        mode = policy._mode(conn, c["id"], "production.start")
-        prods = conn.execute("select count(*) filter (where status = 'running') as r, count(*) as n from production where channel_id = %s",
-                             (c["id"],)).fetchone()
-        pubs = conn.execute("select count(*) as n from publication where channel_id = %s", (c["id"],)).fetchone()["n"]
-        rows.append([link(f"/channels/{c['id']}", c["name"]), status(g["status"]) if g else badge("not connected", "idle", ic="unplug"),
-                     badge(mode, "info" if mode != "manual" else "idle", ic="gauge"), num(prods["n"]), num(prods["r"]), num(pubs)])
-    return header("Channels", lede="Every channel you can reach: its YouTube connection, operating mode and work.", ic=None) + card(
-        table(["Channel", "YouTube (read)", "Mode", "Productions", "Rendering", "Published"], rows, numeric=(3, 4, 5),
-              empty_state=empty("No channels you can reach", "An owner grants access to channels. Ask the workspace owner.", ic="tv")),
-        flush=True)
-
-
-def channel_body(conn, store, user_id, ch_id):
-    c = conn.execute("select * from channel where id = %s", (ch_id,)).fetchone()
-    if c is None or not auth.may_reach_channel(conn, user_id, c["id"]):
-        raise HTTPException(404, "no such channel")
-    g = conn.execute("select * from youtube_grant where channel_id = %s order by created_at desc", (c["id"],)).fetchall()
-    mode = policy._mode(conn, c["id"], "production.start")
-    vals, labels, smp, has = channel_views(conn, c["id"], 28)
-    chart = CH.line([{"name": "Views", "values": vals, "slot": 1}], [f"{d:%-d %b}" for d in labels], unit=" views",
-                    title=f"Daily views for {c['name']}, last 28 days", empty_title="No analytics for this channel",
-                    empty_body="Connect this channel on the Analytics page and fetch; nothing is estimated here.")
-    vids = conn.execute("select p.*, (select state from readiness_record r where r.production_id = p.id order by created_at desc limit 1)"
-                        " as rstate from production p where channel_id = %s order by created_at desc limit 12", (c["id"],)).fetchall()
-    vid_rows = [[link(f"/review/{v['id']}", v["title"]), status(v["status"]), status(v["rstate"]) if v["rstate"] else badge("no review", "idle"),
-                 time_rel(v["created_at"])] for v in vids]
-    up = conn.execute("select s.publish_date, s.status, i.working_title from calendar_slot s left join idea i on i.id = s.idea_id where"
-                      " s.channel_id = %s and s.publish_date >= current_date order by s.publish_date limit 8", (c["id"],)).fetchall()
-    people = conn.execute("select u.display_name, u.email, m.role from membership m join user_account u on u.id = m.user_id where"
-                          " m.revoked_at is null order by m.role").fetchall()
-    access = [[p["display_name"] or p["email"], badge(p["role"], "info" if p["role"] == "owner" else "idle", ic="user"),
-               "all channels" if p["role"] == "owner" else "granted per channel"] for p in people]
-    auths = conn.execute("select distinct on (action) action, max_per_day, revoked from mode_authorisation where channel_id = %s order by"
-                         " action, created_at desc", (c["id"],)).fetchall()
-    conn_rows = [[x["access"], status(x["status"]), time_rel(x["last_ok_at"]), e(x["last_error"] or "")] for x in g]
-    body = header(c["name"], eyebrow="Channel", badges=" " + badge(mode, "info", ic="gauge") + (" " + badge("sample", "warn", cls="sample") if c["is_sample"] else ""),
-                  lede=f"YouTube channel id {c['youtube_channel_id'] or 'not linked'}.",
-                  actions=button("Analytics", href="/measure", ic="chart-line") + button("Ideas", href="/plan", ic="lightbulb"))
-    body += grid(card(chart, title="Views, last 28 days", ic="chart-line", sub="first-party YouTube Analytics" + (" · sample data" if smp else "")),
-                 card(kv([("Operating mode", badge(mode, "info", ic="gauge")),
-                          ("Authorised system steps", ", ".join(f"{a['action']} ({a['max_per_day']}/day)" for a in auths if not a["revoked"]) or "none"),
-                          ("YouTube read", status(g[0]["status"]) if g else "not connected"),
-                          ("Upcoming slots", num(len(up)))]), title="Control", ic="gauge"), cols=2, cls="g-main")
-    body += identity_block(c["name"], c["profile"])
-    body += section("Recent videos", card(table(["Video", "Render", "Review", "Created"], vid_rows,
-                                                empty_state=empty("No videos yet", "Productions for this channel appear here.", ic="clapperboard",
-                                                                  compact=True)), flush=True))
-    body += section("Connections and people", grid(
-        card(table(["Access", "Status", "Last OK", "Last error"], conn_rows,
-                   empty_state=empty("Not connected", "The owner connects YouTube read-only from the Analytics page.", ic="unplug", compact=True)),
-             title="YouTube connections", ic="link", flush=True),
-        card(table(["Person", "Role", "Channel access"], access), title="Who can work here", ic="users", flush=True), cols=2))
-    return body
+def channels_body(conn, me):
+    """Every channel side by side: this week, what is next, its connection."""
+    from .. import board
+    from . import overview, parts as P
+    monday = clock.week_start(clock.today())
+    got, rows = board.items(conn, me, start=overview._since()), []
+    its = got["items"]
+    for c in board.channels(conn, me["user_id"]):
+        g = conn.execute("select status, last_ok_at from youtube_grant where channel_id = %s and access = 'read' order by created_at desc limit 1", (c["id"],)).fetchone()
+        w = board.week(c, its, monday)
+        off = not got["ruled"]["making"] or c["name"] in got["ruled"]["paused_channels"]
+        rows.append([Raw(f'<a href="{P.area_href("home", c["id"])}">{P.tag(c)}</a> {badge("Paused", "warn") if off else ""}'), Raw(f'{P.pips(w)} {badge(w["word"], w["tone"])}<div class="meta">{e(P.counted(w))}</div>'),
+                     Raw(status(g["status"]) + f'<div class="meta">worked {time_rel(g["last_ok_at"])}</div>') if g else badge("Not connected", "idle", ic="unplug"),
+                     overview.MODES.get(policy._mode(conn, c["id"], "production.start"), ""), link(P.area_href("channel-settings", c["id"]), "Channel settings")])
+    return header("Channels and connections", lede="Every channel side by side. To work in one, choose it in the bar at the top.") + card(
+        table(["Channel", "This week", "YouTube figures", "Who starts work", ""], rows,
+              empty_state=empty("No channels you can reach", "An owner grants access to channels. Ask the workspace owner.", ic="tv")), flush=True)
 
 
 # -- activity, assets, settings -------------------------------------------------------------------------------------------
@@ -357,7 +238,7 @@ def activity_body(conn, prefix):
     ok, bad = audit.verify(conn)
     integ = callout("The audit log is intact", "Every entry's hash links to the one before it; nothing was altered or removed.", tone="ok") if ok \
         else callout("The audit log failed its integrity check", f"First broken entry: {bad}.", tone="bad")
-    return (header("Activity", lede="Every action by people and by CreatorOS, from the hash-chained audit log. Newest first.") + integ +
+    return (header("Activity log", lede="Every action by people, Claude and CreatorOS, newest first. Nothing in it can be changed.") + integ +
             f'<div class="row" style="margin-bottom:12px">{chips}</div>' +
             card(feed(activity_items(conn, 80, prefix or None)), flush=True))
 
@@ -368,8 +249,8 @@ def assets_body(conn):
     def rights(a):
         t = "ok" if a["verification"] == "verified" else "bad" if a["verification"] == "rejected" else "warn"
         return badge(f"{a['rights_basis']}, {a['verification']}", t, ic="shield-check")
-    return (header("Assets", lede="Every registered asset with its rights basis, verification and use. Assets are registered by the"
-                                  " production tools; rights are checked before anything renders.") +
+    return (header("Assets and rights", lede="Every picture, clip and sound the production engine holds, with the right to use it. Rights are checked before"
+                                  " anything renders.") +
             card(table(["Asset", "Kind", "Rights", "Licence", "Expires", "Used by", "Added"],
                        [[Raw(f"<b>{e(a['title'])}</b>" + (" " + badge("placeholder", "warn") if a["placeholder"] else "")), a["kind"], rights(a),
                          a["licence"] or "—", time_rel(a["expires_at"]) if a["expires_at"] else "—", num(a["used"]), time_rel(a["created_at"])]
@@ -390,8 +271,7 @@ def settings_body(conn, user_id, me):
     from ..publishing import controls
     budget = (meter("This month", spent / 1e6, cap / 1e6, unit=" USD") if cap else
               callout("No monthly budget is set", "With no budget, every paid step is refused. The authorised cap is US$0.", tone="info"))
-    return (header("Settings", lede="Workspace, people, money, capacity, notifications and safety controls. Changes that matter go through"
-                                    " the owner and are written to the audit log.") +
+    return (header("Global settings", lede="For the whole of CreatorOS. What belongs to one channel is on that channel's own settings page.") +
             tabs([
                 ("workspace", "Workspace", card(kv([("Name", ws["name"]), ("Workspace id", short_id(ws["id"])), ("Your role", badge(me["role"], "info", ic="user")),
                                                     ("Publishing", badge("locked", "locked") if controls.locked(conn) else badge("unlocked", "bad"))]),
@@ -421,13 +301,16 @@ def search(conn, user_id, q):
     def add(name, icon_, rows):
         if rows:
             groups.append({"name": name, "icon": icon_, "items": rows[:6]})
-    add("Videos", "clapperboard", [{"title": r["title"], "url": f"/review/{r['id']}", "meta": r["status"]} for r in conn.execute(
+    names = {c["id"]: c["name"] for c in auth.channels_for(conn, user_id)}
+    add("Videos in the plan", "calendar", [{"title": r["title"], "url": f"/video/{r['id']}", "meta": f"{names[r['channel_id']]}, {clock.day(r['publish_at'])}"} for r in conn.execute(
+        "select id, title, publish_at, channel_id from planned_slot where not dropped and slug is not null and title ilike %s order by publish_at desc limit 20", (like,)) if r["channel_id"] in names])
+    add("Renders", "clapperboard", [{"title": r["title"], "url": f"/review/{r['id']}", "meta": r["status"]} for r in conn.execute(
         "select id, title, status, channel_id from production where title ilike %s order by created_at desc limit 20", (like,)) if _in(vis, r["channel_id"])])
-    add("Ideas", "lightbulb", [{"title": r["working_title"], "url": "/plan", "meta": r["status"]} for r in conn.execute(
-        "select working_title, status, channel_id from idea where working_title ilike %s limit 20", (like,)) if _in(vis, r["channel_id"])])
+    add("Ideas", "lightbulb", [{"title": r["working_title"], "url": f"/ideas/{r['id']}", "meta": names.get(r["channel_id"], "no channel")} for r in conn.execute(
+        "select id, working_title, status, channel_id from idea where working_title ilike %s limit 20", (like,)) if _in(vis, r["channel_id"])])
     add("Opportunities", "radar", [{"title": r["name"], "url": f"/opportunities/{r['id']}", "meta": r["status"]} for r in conn.execute(
         "select id, name, status, channel_id from opportunity where name ilike %s limit 20", (like,)) if _in(vis, r["channel_id"])])
-    add("Derivatives & languages", "layers", [{"title": r["title"], "url": f"/variants/{r['id']}", "meta": f"{r['kind']} · {r['status']}"}
+    add("Shorts and languages", "layers", [{"title": r["title"], "url": f"/variants/{r['id']}", "meta": f"{r['kind']} · {r['status']}"}
                                               for r in conn.execute("select id, title, kind, status, channel_id from variant where title ilike %s limit 20",
                                                                     (like,)) if _in(vis, r["channel_id"])])
     add("Pipelines", "workflow", [{"title": r["name"], "url": f"/pipelines/{r['name']}/edit", "meta": f"v{r['v']}"} for r in conn.execute(
@@ -445,10 +328,53 @@ def mount(app, *, store, person, same_site_post):
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
     post = {"dependencies": [Depends(same_site_post)]}
 
-    @app.get("/control-room", response_class=HTMLResponse)
-    def home(p=Depends(person, scope="function")):
+    @app.get("/system", response_class=HTMLResponse)
+    def system(p=Depends(person, scope="function")):
         conn, me, u = uid(p)
-        return render(conn, u, title="Control room", body=home_body(conn, store, u, me), active="home")
+        return render(conn, u, title="System health", body=system_body(conn, u, me), active="system")
+
+    # addresses from before the navigation was rebuilt: old links and bookmarks still arrive
+    for old, new in (("/control-room", "/"), ("/schedule", "/calendar"), ("/plan", "/ideas"), ("/review", "/inbox"), ("/analytics", "/measure")):
+        app.add_api_route(old, (lambda n: lambda p=Depends(person, scope="function"): RedirectResponse(n, 307))(new), methods=["GET"], include_in_schema=False)
+
+    @app.get("/calendar", response_class=HTMLResponse)
+    def calendar(view: str = "week", start: str = "", to: str = "", p=Depends(person, scope="function")):
+        from . import calendar_page
+        conn, me, u = uid(p)
+        return render(conn, u, title="Calendar", body=calendar_page.page(conn, me, view=view, start=start, to=to), active="calendar")
+
+    @app.get("/videos", response_class=HTMLResponse)
+    def videos(state: str = "", p=Depends(person, scope="function")):
+        from . import videos_page
+        conn, me, u = uid(p)
+        return render(conn, u, title="Videos", body=videos_page.page(conn, me, state=state), active="videos")
+
+    @app.get("/ideas", response_class=HTMLResponse)
+    def ideas(show: str = "open", p=Depends(person, scope="function")):
+        from . import ideas_page
+        conn, me, u = uid(p)
+        return render(conn, u, title="Ideas", body=ideas_page.page(conn, me, show=show), active="ideas")
+
+    @app.get("/ideas/compare", response_class=HTMLResponse)
+    def ideas_compare(p=Depends(person, scope="function")):
+        from . import ideas_page
+        conn, me, u = uid(p)
+        return render(conn, u, title="Compare two ideas", body=ideas_page.compare_page(conn, me), active="ideas", crumbs=[("Compare two ideas", None)])
+
+    @app.get("/ideas/{iid}", response_class=HTMLResponse)
+    def idea(iid: str, p=Depends(person, scope="function")):
+        from . import ideas_page
+        conn, me, u = uid(p)
+        got = ideas_page.one(conn, me, iid)
+        if got is None:
+            raise HTTPException(404, "no such idea")
+        return render(conn, u, title=got[1]["working_title"], body=got[0], active="ideas", channel=got[1]["channel_id"], crumbs=[(got[1]["working_title"], None)])
+
+    @app.get("/winning-videos", response_class=HTMLResponse)
+    def winning(p=Depends(person, scope="function")):
+        from .. import postplan
+        conn, me, u = uid(p)
+        return render(conn, u, title="Winning videos", body=postplan.templates_page(conn, me), active="templates")
 
     @app.get("/api/v1/search")
     def api_search(q: str = Query("", max_length=80), p=Depends(person, scope="function")):
@@ -468,32 +394,68 @@ def mount(app, *, store, person, same_site_post):
     @app.get("/channels", response_class=HTMLResponse)
     def channels(p=Depends(person, scope="function")):
         conn, me, u = uid(p)
-        return render(conn, u, title="Channels", body=channels_body(conn, u), active="channels")
+        return render(conn, u, title="Channels and connections", body=channels_body(conn, me), active="channels")
+
+    def one(conn, u, ch_id):
+        from .. import board
+        c = next((c for c in board.channels(conn, u) if str(c["id"]) == ch_id), None)
+        if c is None:
+            raise HTTPException(404, "no such channel")
+        return c
 
     @app.get("/channels/{ch_id}", response_class=HTMLResponse)
     def channel(ch_id: str, p=Depends(person, scope="function")):
+        from . import overview
         conn, me, u = uid(p)
-        try:
-            body = channel_body(conn, store, u, ch_id)
-        except (ValueError, TypeError):
-            raise HTTPException(404, "no such channel") from None
-        name = conn.execute("select name from channel where id = %s", (ch_id,)).fetchone()["name"]
-        return render(conn, u, title=name, body=body, active="channels", crumbs=[(name, "")])
+        c = one(conn, u, ch_id)
+        return render(conn, u, title=c["name"], body=overview.channel_page(conn, me, c), active="home", channel=c["id"])
+
+    @app.get("/channels/{ch_id}/ideas/compare", response_class=HTMLResponse)
+    def channel_compare(ch_id: str, p=Depends(person, scope="function")):
+        from . import ideas_page
+        conn, me, u = uid(p)
+        c = one(conn, u, ch_id)
+        return render(conn, u, title="Compare two ideas", body=ideas_page.compare_page(conn, me, c["id"]), active="ideas", channel=c["id"], crumbs=[("Compare two ideas", None)])
+
+    @app.get("/channels/{ch_id}/{area}", response_class=HTMLResponse)
+    def channel_area(ch_id: str, area: str, request: Request, p=Depends(person, scope="function")):
+        """One area of one channel. The same page as for all channels, held to this one."""
+        from .. import api, postplan
+        from ..opportunity import web as opp
+        from ..publishing import web as pub
+        from ..review import inbox, web as rev
+        from . import calendar_page, ideas_page, overview, videos_page
+        conn, me, u = uid(p)
+        c, q = one(conn, u, ch_id), request.query_params
+        cid = c["id"]
+        ws = me["workspace_id"]
+        pages = {"calendar": ("Calendar", "calendar", lambda: calendar_page.page(conn, me, view=q.get("view", "week"), start=q.get("start"), to=q.get("to"), channel=cid)),
+                 "videos": ("Videos", "videos", lambda: videos_page.page(conn, me, state=q.get("state", ""), channel=cid)),
+                 "ideas": ("Ideas", "ideas", lambda: ideas_page.page(conn, me, show=q.get("show", "open"), channel=cid)),
+                 "review": ("Review", "review", lambda: rev.render_inbox(inbox.items(conn, store, ws, channels={cid}, one=True), conn, me, cid)),
+                 "publishing": ("Publishing", "publishing", lambda: pub.render(conn, me, cid)),
+                 "analytics": ("Analytics", "analytics", lambda: api.render_dashboard(conn, me, cid)),
+                 "lessons": ("Experiments and lessons", "learning", lambda: opp.render_learning(conn, ("person", u), cid)),
+                 "settings": ("Channel settings", "channel-settings", lambda: overview.channel_settings(conn, me, c))}
+        if area not in pages:
+            raise HTTPException(404, "no such page")
+        title, active, body = pages[area]
+        return render(conn, u, title=title, body=body(), active=active, channel=cid)
 
     @app.get("/activity", response_class=HTMLResponse)
     def activity(prefix: str = "", p=Depends(person, scope="function")):
         conn, me, u = uid(p)
         body = (activity_body(conn, prefix.strip()[:20]) if me["role"] == "owner" else
-                header("Activity") + callout("The full audit log is shown to the owner", "It holds every channel's actions; ask the owner"
+                header("Activity log") + callout("The full audit log is shown to the owner", "It holds every channel's actions; ask the owner"
                                              " if you need an entry.", tone="info", ic="lock"))
-        return render(conn, u, title="Activity", body=body, active="activity")
+        return render(conn, u, title="Activity log", body=body, active="activity")
 
     @app.get("/assets", response_class=HTMLResponse)
     def assets(p=Depends(person, scope="function")):
         conn, me, u = uid(p)
-        return render(conn, u, title="Assets", body=assets_body(conn), active="assets")
+        return render(conn, u, title="Assets and rights", body=assets_body(conn), active="assets")
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings(p=Depends(person, scope="function")):
         conn, me, u = uid(p)
-        return render(conn, u, title="Settings", body=settings_body(conn, u, me), active="settings")
+        return render(conn, u, title="Global settings", body=settings_body(conn, u, me), active="settings")

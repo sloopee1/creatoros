@@ -6,7 +6,9 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import re
 
+from .. import clock
 from .icons import icon
 
 e = lambda x: html.escape(str(x if x is not None else ""))  # noqa: E731
@@ -44,6 +46,11 @@ STATUS = {  # status word -> tone
 }
 
 
+# database words that say nothing to a person, and what they mean
+WORDS = {"engineering_complete": "Made, not reviewed", "production_ready": "Ready to publish", "waiting_human": "Waits for you", "changes_requested": "Changes asked for", "not_reviewed": "Not reviewed",
+         "in_review": "In review", "ready_for_approval": "Ready for your approval", "awaiting_approval": "Waits for approval", "active": "Connected", "done": "Done", "held": "On hold"}
+
+
 def tone_of(status) -> str:
     return STATUS.get(str(status or "").lower().strip().replace(" ", "_").replace("-", "_"), "idle")
 
@@ -52,7 +59,9 @@ def badge(text, tone=None, *, ic=None, title=None, cls="") -> str:
     tone = tone or tone_of(text)
     word = str(text)
     if word.replace("_", "").isalpha():              # a status token such as ready_for_approval reads as words
-        word = word.replace("_", " ")
+        word = WORDS.get(word, word.replace("_", " "))
+    word = re.sub(r"(?<=[a-z])_(?=[a-z])", " ", word)
+    word = word[:1].upper() + word[1:]
     i = icon(ic or TONE_ICON.get(tone, "circle-dashed"), 13)
     t = f' title="{e(title)}"' if title else ""
     return Raw(f'<span class="badge {tone} {cls}"{t}>{i}{e(word)}</span>')
@@ -82,8 +91,8 @@ def time_rel(t) -> str:
         except ValueError:
             return e(t)
     if isinstance(t, dt.date) and not isinstance(t, dt.datetime):
-        return Raw(f'<time datetime="{t.isoformat()}">{t:%-d %b %Y}</time>')
-    return Raw(f'<time data-rel datetime="{t.isoformat()}">{t:%-d %b %Y, %H:%M}</time>')
+        return Raw(f'<time datetime="{t.isoformat()}">{clock.day(t)}</time>')
+    return Raw(f'<time data-rel datetime="{t.isoformat()}" title="{e(clock.full(t))}">{clock.at(t)}</time>')
 
 
 def num(v, digits=0, unit="") -> str:
@@ -257,8 +266,8 @@ def steps(items) -> str:
     """items: list of (label, state, detail) with state in done/cur/bad/wait/todo."""
     lis = []
     for label, state, detail in items:
-        ic = {"done": "check", "bad": "x", "wait": "circle-pause", "cur": "loader-circle"}.get(state)
-        lis.append(f'<li class="{state}"><div class="bar"></div><div class="st">{icon(ic, 12) if ic else ""}{e(label)}</div>'
+        ic = {"done": "check", "bad": "x", "wait": "circle-pause", "cur": "loader-circle", "here": "arrow-right"}.get(state)
+        lis.append(f'<li class="{"cur" if state == "here" else state}"{" aria-current=step" if state in ("cur", "here") else ""}><div class="bar"></div><div class="st">{icon(ic, 12) if ic else ""}{e(label)}</div>'
                    f'{f"<div class=sd>{_h(detail)}</div>" if detail else ""}</li>')
     return Raw(f'<ol class="steps">{"".join(lis)}</ol>')
 

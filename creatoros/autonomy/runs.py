@@ -23,7 +23,7 @@ import time
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .. import audit, broker, db, notifications, policy
+from .. import audit, broker, clock, db, notifications, policy
 from ..production import engine, local
 from ..production import recommend
 from ..review import common as RC
@@ -93,7 +93,7 @@ def workload(conn, v) -> dict:
 def portfolio(conn, channel_id=None) -> dict:
     """Workload of planned and in-progress variants this week, against people's and machines' capacity."""
     from ..planning import capacity
-    week = capacity.week_of(dt.date.today())
+    week = capacity.week_of(clock.today())
     s = capacity.settings(conn)
     q = "select * from variant where status in ('planned', 'queued', 'producing', 'validating', 'in_review')"
     rows = conn.execute(q + (" and channel_id = %s" if channel_id else ""), ([channel_id] if channel_id else [])).fetchall()
@@ -103,14 +103,14 @@ def portfolio(conn, channel_id=None) -> dict:
     uploads = {}
     for v in conn.execute("select channel_id, count(*) as n from variant where format <> 'subtitles' and status in"
                           " ('producing', 'validating', 'in_review', 'approved') and created_at >= %s group by channel_id",
-                          (week,)):
+                          (clock.start_of(week),)):
         uploads[str(v["channel_id"])] = v["n"]
     for k, n in base["per_channel"].items():
         uploads[k] = uploads.get(k, 0) + n
     return {"week": week.isoformat(), "variants": len(rows), "render_minutes": round(sum(x["render_minutes"] for x in loads), 2),
             "review_hours_needed": round(review_need, 2), "review_hours_available": float(s["review_hours_per_week"]),
             "workers": capacity.workers(conn), "planned_uploads": uploads,
-            "upload_target_note": "the target (3 a week per channel unless the owner set another) is for planning; it is"
+            "upload_target_note": "the weekly target is for planning; it is"
                                   " not permission to publish"}
 
 

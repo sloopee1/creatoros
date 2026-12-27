@@ -716,7 +716,7 @@ def test_review_player_shows_everything_and_takes_notes_but_cannot_publish(conn,
     with TestClient(app, follow_redirects=False) as c:
         sign_in(c, idp)
         page = c.get(f"/review/{pid}").text
-        for want in ("engineering complete", "<video", "s001", "b04", "footage", "own_work, verified", "placeholder_content",
+        for want in ("engineering complete", "<video", "s001", "b04", "footage", "Own work, verified", "placeholder_content",
                      "timeline (OpenTimelineIO)", "publishing is switched off", "Request repair"):
             assert want in page, want
         v = c.get(f"/api/v1/productions/{pid}/video", headers={"Range": "bytes=0-99"})

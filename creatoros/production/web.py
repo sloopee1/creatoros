@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
-from .. import audit, db
+from .. import audit, auth, db
 from . import engine, pipeline, recommend
 from .registry import STEPS, TREATMENTS, load_all
 
@@ -272,18 +272,27 @@ def mount(app, *, store, person, same_site_post, need, worker_session):
     @app.get("/productions", response_class=HTMLResponse)
     def list_page(p=Depends(person, scope="function")):
         conn, _ = p
-        rows = conn.execute("select p.id, p.title, p.status, p.readiness, p.created_at, d.name, d.version from production p"
-                            " join pipeline_definition d on d.id = p.pipeline_id order by p.created_at desc limit 100").fetchall()
+        rows = conn.execute("select p.id, p.title, p.status, p.readiness, p.created_at, p.channel_id, c.name as channel, d.name, d.version from production p"
+                            " join pipeline_definition d on d.id = p.pipeline_id left join channel c on c.id = p.channel_id order by p.created_at desc limit 100").fetchall()
+        rows = [r for r in rows if r["channel_id"] is None or auth.may_reach_channel(conn, str(_["user_id"]), r["channel_id"])]
         from ..ui.web import render
-        return render(conn, str(_["user_id"]), title="Productions", body=render_productions(conn, rows), active="productions")
+        return render(conn, str(_["user_id"]), title="Renders", body=render_productions(conn, rows), active="productions")
 
     @app.get("/review/{pid}", response_class=HTMLResponse)
     def review(pid: str, p=Depends(person, scope="function")):
         conn, me = p
         pr = _prod(conn, pid)
+        if pr["channel_id"] and not auth.may_reach_channel(conn, str(me["user_id"]), pr["channel_id"]):
+            raise HTTPException(404, "no such production")
+        from ..ui import components as U
         from ..ui.web import render
-        return render(conn, str(me["user_id"]), title="Review: " + pr["title"], body=render_review(conn, store, me["workspace_id"], pr),
-                      active="productions", crumbs=[(pr["title"], "")])
+        try:
+            with conn.transaction():
+                body = render_review(conn, store, me["workspace_id"], pr)
+        except FileNotFoundError:
+            body = U.header(pr["title"], eyebrow="Render") + U.callout("The files of this render are not here", "CreatorOS remembers it, but its stored files are missing on this machine, so it cannot be shown or decided on.", tone="bad")
+        return render(conn, str(me["user_id"]), title=pr["title"], body=body,
+                      active="review" if pr["channel_id"] else "productions", channel=pr["channel_id"], crumbs=[(pr["title"], "")])
 
 
 COLOURS = {"footage": "#3d7a5a", "bite": "#1f7fa6", "title_card": "#444", "text_on_screen": "#666", "generated_image": "#358",
@@ -306,18 +315,17 @@ def render_productions(conn, rows) -> str:
         x = st.get(r["id"])
         prog = U.raw(f'{U.progress(float(x["done"]) / float(x["total"]) if x["total"] else 0, tone="ok" if r["status"] == "done" else "bad" if r["status"] in ("failed", "blocked") else "")}'
                      f'<div class="meta num">{x["done"]}/{x["total"]} steps · {x["reused"]} reused</div>') if x else U.raw('<span class="meta">no steps yet</span>')
-        body.append([U.raw(f'<a href="/review/{r["id"]}"><b>{html.escape(r["title"])}</b></a>'), f"{r['name']} v{r['version']}", U.status(r["status"]),
+        body.append([U.raw(f'<a href="/review/{r["id"]}"><b>{html.escape(r["title"])}</b></a>'), r["channel"] or "None: a test", f"{r['name'].replace('_', ' ')} v{r['version']}", U.status(r["status"]),
                      U.raw(f'<div style="min-width:140px">{prog}</div>'), U.status(r["readiness"]),
                      U.raw(f'<span class="num">{(float(x["wall"] or 0) / 1000 if x else 0):,.1f} s</span>'),
                      U.raw(f'<span class="num">US${float(cost.get(str(r["id"]), 0) or 0) / 1e6:,.2f}</span>'), U.time_rel(r["created_at"])])
     cls = ["row-bad" if r["status"] in ("failed", "blocked") else "" for r in rows]
     summary = " ".join(U.badge(f"{k} {n}", None) for k, n in sorted(counts.items()))
-    return (U.header("Productions", lede="Every render the universal engine has made or is making: its pipeline version, progress through"
-                                         " its steps (reused steps come from the segment cache), checks, work time and cost.",
+    return (U.header("Renders", lede="Every run of CreatorOS's own production engine. The videos in the plan are under Videos; most of those are made outside this engine.",
                      badges=" " + summary) +
-            U.card(U.table(["Video", "Pipeline", "Status", "Steps", "Readiness", "Work time", "Cost", "Started"], body, row_cls=cls,
-                           filter_placeholder="Filter productions",
-                           empty_state=U.empty("No productions yet", "Productions start from an approved idea or a pipeline in the editor.",
+            U.card(U.table(["Render", "Channel", "Pipeline", "State", "Steps", "Review", "Work time", "Cost", "Started"], body, row_cls=cls,
+                           filter_placeholder="Find a render",
+                           empty_state=U.empty("No renders yet", "A render starts from an approved idea or a pipeline in the editor.",
                                                ic="clapperboard", actions=U.button("Open pipelines", href="/pipelines", size="sm"))), flush=True))
 
 

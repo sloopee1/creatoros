@@ -540,7 +540,8 @@ def test_plan_routes_enforce_roles_and_the_page_renders(conn, dsn, env):
         assert cl.post(f"/api/v1/approvals/idea/{a}", headers=H, json={}).status_code == 422     # still in inbox
         r = cl.get("/api/v1/ranking").json()
         assert r["ranked"][0]["title"] == "Alpha"
-        assert "Ranking" in cl.get("/plan").text and "Alpha" in cl.get("/plan").text
+        page = cl.get("/ideas").text                                # an idea without a channel is said to have none, never given one
+        assert "Alpha" in page and "Bravo" in page.split("No channel chosen", 1)[1] and "Strongest on" not in page
         assert cl.get("/api/v1/calendar").status_code == 200
         assert cl.get(f"/api/v1/ideas/{a}").json()["pipelines"]["options"]
         paths = {r.path for r in app.routes}

@@ -863,8 +863,7 @@ def test_the_dashboard_offers_consent_connect_and_fetch(conn, dsn, ws, g, app_g)
                                    google_http=g.client()), follow_redirects=False) as c:
         sign_in(c, idp)
         assert "Morning" in c.get("/").text                    # the first page; the control room moved to its own address
-        home = c.get("/control-room")
-        assert home.status_code == 200 and "whether CreatorOS is running correctly" in home.text
+        assert c.get("/control-room").headers["location"] == "/" and "itself runs correctly" in c.get("/system").text
         page = c.get("/measure").text
         assert "I have done the security checklist" in page and "Connect Character Trial to YouTube" in page
         assert "Connect YouTube (read-only)" not in page

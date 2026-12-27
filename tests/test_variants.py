@@ -1050,7 +1050,7 @@ def test_s4_pages_show_what_is_happening_and_respect_channels(E, dsn):
             page = cl.get(f"/variants/{vid}").text
             assert "Source beats" in page and "Its own checks" in page and "Rights snapshot" in page
             run = cl.get(f"/autonomy/runs/{rid}").text
-            assert "approval_request" in run and "outside action" in run
+            assert "approval_request" in run and "Outside action" in run
             auto = cl.get("/autonomy").text
             assert "LOCKED" in auto and "Batch consents" in auto and "not permission to publish" in auto
             if os.environ.get("PHASE9_PAGES") and who == "owner":

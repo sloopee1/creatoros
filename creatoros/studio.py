@@ -23,7 +23,7 @@ from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
-from . import auth, db, postplan
+from . import auth, clock, db, postplan
 from .production import episode, voice
 
 log = logging.getLogger("creatoros.studio")
@@ -267,6 +267,8 @@ def _state(conn, ep, c):
                 return word, tone, f"/review/{p['id']}"
             word, tone = { **dict.fromkeys(("failed", "blocked", "held"), ("Stopped", "bad"))}.get(p["status"], ("Being made", "info"))
             return word, tone, f"/review/{p['id']}"
+    if c["channel_id"] and conn.execute("select 1 from publication where channel_id = %s and published_at is not null and lower(title) = lower(%s)", (c["channel_id"], ep["title"])).fetchone():
+        return "On YouTube already", "ok", None
     if j.get("state") == "failed" and not c["problems"]:
         return "Did not start", "bad", None
     return ("Not ready", "warn", None) if c["problems"] else ("Ready to make", "ok", None)
@@ -295,8 +297,8 @@ def _seen(conn, me):
 def episodes_body(conn, me) -> str:
     from .ui import components as U
     chans = [c["name"] for c in conn.execute("select id, name from channel order by name") if auth.may_reach_channel(conn, str(me["user_id"]), c["id"])]
-    new = U.button("New episode", ic="plus", act="/api/v1/episodes", done="Saved. Open it to check and make it.", form={
-        "title": "New episode", "body": "Write or paste a script. Name a clip by its YouTube ID, for example N[footage from=c74U_PQ8ykI at=30-36]: The line.",
+    new = U.button("New script", ic="plus", act="/api/v1/episodes", done="Saved. Open it to check and make it.", form={
+        "title": "New script", "body": "Write or paste a script. Name a clip by its YouTube ID, for example N[footage from=c74U_PQ8ykI at=30-36]: The line.",
         "fields": [{"name": "title", "label": "Title", "min": 1}, {"name": "channel", "label": "Channel", "type": "select", "options": [[n, n] for n in chans]},
                    {"name": "script", "label": "Script, one line each", "type": "textarea"}]}) if chans else ""
     lib, rows = library(), []
@@ -304,10 +306,10 @@ def episodes_body(conn, me) -> str:
         c = check(conn, ep, lib)
         word, tone, url = _state(conn, ep, c)
         rows.append([U.link(f"/episodes/{ep['slug']}", ep["title"]), ep["channel"] or "None", U.badge(word, tone), U.num(c["lines"]), U.num(len(c["files"])),
-                     U.link(url, "Open the video") if url else (c["problems"][0] if c["problems"] else "")])
-    return (U.header("Episodes", lede="Scripts that are ready to become videos. Claude leaves them here, or you write your own.", actions=new)
-            + U.card(U.table(["Episode", "Channel", "State", "Voiced lines", "Clips used", "Next"], rows, numeric=(3, 4),
-                             empty_state=U.empty("No episodes yet", "New scripts appear here by themselves.", ic="file-text")), flush=True))
+                     U.link(url, "Open the video") if url else ("" if word == "On YouTube already" else c["problems"][0] if c["problems"] else "")])
+    return (U.header("Scripts", lede="Scripts the production engine can turn into a video. Claude leaves them here, or you write your own.", actions=new)
+            + U.card(U.table(["Script", "Channel", "State", "Voiced lines", "Clips used", "Next"], rows, numeric=(3, 4),
+                             empty_state=U.empty("No scripts yet", "New scripts appear here by themselves.", ic="file-text")), flush=True))
 
 
 def episode_body(conn, ep) -> str:
@@ -334,10 +336,13 @@ def episode_body(conn, ep) -> str:
     return out + U.section("Script", U.card(U.code_block(ep["script"])))
 
 
-def clips_body(q: str) -> str:
+def clips_body(q: str, conn=None) -> str:
     from .ui import components as U
     clips, lib = clip_list(), library()
     held, health = {f.stem for f in lib.values()}, _read(_p("CREATOROS_DOWNLOADER_HEALTH", "/downloader-health/health.json"), None)
+    if health is None and conn is not None:                  # its file is not readable now: the last report CreatorOS stored, as on the Footage finder
+        from .acquisition import health as H
+        health = H.downloader(conn)
     st = _read(_p("CREATOROS_CLIP_STORE", "/clip-store") / "status.json", {})
     ask = U.button("Ask for clips", ic="plus", kind="primary", act="/api/v1/clips/requests", done="Added. The clip fetcher will pick them up.", form={
         "title": "Ask for clips", "body": "Paste official YouTube links, one per line. The separate clip fetcher downloads them slowly, when YouTube allows it.",
@@ -345,9 +350,10 @@ def clips_body(q: str) -> str:
     if health is None:
         dl = U.stat("Downloads", "No report", sub="The clip fetcher has not reported yet", ic="triangle-alert")
     else:
-        dl = U.stat("Downloads", "Paused" if health.get("paused") else "Running", sub=f"{health.get('requests_today', 0)} of {health.get('daily_limit', 20)} asked for today", ic="history")
+        until = health.get("paused_until")
+        dl = U.stat("Downloads", "Paused" if health.get("paused") else "Running", sub=(f"until {clock.at(dt.datetime.fromisoformat(until.replace('Z', '+00:00')))}, then it carries on by itself" if health.get("paused") and until else f"{health.get('requests_today', 0)} of {health.get('daily_limit', 20)} asked for today"), ic="history")
     out = U.header("Clips", lede="Every show clip you hold. Search what is said in them, watch them, and ask for more.", actions=ask)
-    out += U.grid(U.stat("Videos held", str(len(lib)), ic="folder-open"), dl, U.stat("Waiting to download", str(len(waiting())), ic="history"),
+    out += U.grid(U.stat("Videos held", str(len(lib)), ic="folder-open"), dl, U.stat("Waiting to download", str(len(waiting()) or (health or {}).get("queue", 0)), ic="history"),
                   U.stat("Searchable", str(sum(1 for c in clips if c["transcribed"])), sub=f"{st.get('waiting', 0)} being transcribed" if st else None, ic="search"), cols=4)
     out += U.raw(f'<form method="get" action="/clips" role="search" class="row" style="margin:16px 0;display:flex;gap:8px"><input class="input" type="search" name="q" value="{U.e(q)}"'
                  ' placeholder="Words someone says, such as blood slides" aria-label="Words spoken in a clip" style="flex:1"><button class="btn primary" type="submit"><span>Search</span></button></form>')
@@ -374,16 +380,11 @@ def mount(app, *, dsn, store, person, same_site_post):
             raise HTTPException(404, "no such episode")
         return ep
 
-    @app.get("/schedule", response_class=HTMLResponse)
-    def schedule_page(p=Depends(person, scope="function")):
-        conn, me = p
-        return render(conn, str(me["user_id"]), title="Posting plan", body=postplan.page(conn, me), active="schedule")
-
     @app.get("/episodes", response_class=HTMLResponse)
     def episodes_page(p=Depends(person, scope="function")):
         conn, me = p
         postplan.sync(conn)
-        return render(conn, str(me["user_id"]), title="Episodes", body=episodes_body(conn, me), active="episodes")
+        return render(conn, str(me["user_id"]), title="Scripts", body=episodes_body(conn, me), active="episodes")
 
     @app.get("/episodes/{slug}", response_class=HTMLResponse)
     def episode_page(slug: str, p=Depends(person, scope="function")):
@@ -426,7 +427,7 @@ def mount(app, *, dsn, store, person, same_site_post):
     @app.get("/clips", response_class=HTMLResponse)
     def clips_page(q: str = "", p=Depends(person, scope="function")):
         conn, me = p
-        return render(conn, str(me["user_id"]), title="Clips", body=clips_body(q.strip()[:200]), active="clips")
+        return render(conn, str(me["user_id"]), title="Clips", body=clips_body(q.strip()[:200], conn), active="clips")
 
     def clip(cid):
         f = next((f for f in library().values() if f.stem == cid), None)

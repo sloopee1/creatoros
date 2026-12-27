@@ -33,19 +33,25 @@ UPDATES
  sources once, and puts the clip fetcher in charge of itself (it then starts whenever you sign in to Windows).
 
 FOOTAGE
- Make > Footage sourcing takes a script and finds or makes a picture for every line by itself. It uses openly
+ Shared > Production engine > Footage finder takes a script and finds or makes a picture for every line by itself. It uses openly
  licensed files and original visuals. It never asks YouTube. The clip fetcher is a separate program that works
  only through your own HQ\tvclips\queue.txt, updates itself, and stops asking when YouTube refuses.
 
-YOUR CONTROLS (Morning page)
- Pause or carry on with everything, one channel or one video. Press Change on a video to move, swap or skip its slot,
- refuse its topic, put it first, ask for a change in your own words, or mark it as uploaded. CreatorOS does at once what it can.
- What needs Claude waits for Claude's next run, and the page says when that is. The first time, press Allow it to let
- CreatorOS voice videos by itself from credits you already have.
+WHERE THINGS ARE
+ The bar at the top picks a channel, or all of them. The menu on the left follows it: Overview, Calendar, Videos, Ideas,
+ Review, Publishing, Analytics, Experiments and lessons. Under "Shared by all channels" are the production engine, clips,
+ shorts, automation, system and research records. All times are Sydney times.
+
+YOUR CONTROLS
+ Open a video (from Morning, Calendar or Videos) to get its upload pack, move, swap or skip it, refuse its topic, put it
+ first, ask for a change in your own words, or mark it as uploaded. Pause everything on Morning, or one channel on its own
+ page. CreatorOS does at once what it can. What needs Claude waits for Claude's next run, and the page says when that is.
+ The first time, press Allow it under Switches on Morning to let CreatorOS voice videos from credits you already have.
+ A folder you drag to "2 Uploaded" counts as uploaded by itself.
 
 EVERY DAY USE
- Open http://localhost:8000. The first page, Morning, lists the videos that are ready to schedule, with the text to
- paste and the thumbnails, and what is late or at risk in the next 7 days. You upload and schedule them yourself.
+ Open http://localhost:8000. Morning says what needs you and how each channel stands this week. You upload and schedule
+ finished videos yourself.
  START.cmd starts it, STOP.cmd stops it (data is kept). It measures only while it runs.
  In Testing mode Google ends each channel connection after 7 days: click Connect again.
 

@@ -1,13 +1,14 @@
 """The Footage sourcing page: what each run is doing, why each picture was chosen, and how the sources are holding up."""
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 from fastapi import Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from .. import auth
+from .. import auth, clock
 from . import health, runs, sources
 
 WORDS = {"not_started": "Not started", "searching": "Searching", "candidate_found": "Candidate found", "rights_verification": "Checking rights",
@@ -69,11 +70,11 @@ def page_body(conn, me) -> str:
         t = dl["tool"]
         fails = ", ".join(f"{PROBLEM.get(k, k.replace('_', ' '))}: {v}" for k, v in sorted((dl.get("failures") or {}).items(), key=lambda x: -x[1])) or "none"
         d = U.kv([("State", U.badge("Paused", "warn") if dl.get("paused") else U.badge("Running", "ok")), ("Why", dl.get("pause_reason") or "Nothing wrong"),
-                  ("Paused until", str(dl.get("paused_until") or "").replace("T", " ").replace("Z", " UTC") or "Not paused"),
+                  ("Paused until", clock.at(dt.datetime.fromisoformat(dl["paused_until"].replace("Z", "+00:00"))) if dl.get("paused_until") else "Not paused"),
                   ("yt-dlp in use", f"{t.get('version') or 'not found'} (newest {t.get('latest') or 'not checked'})"), ("Installed at", t.get("exe") or "not found"),
                   ("Last update check", str(t.get("last_maintenance") or "not run").replace("_", " ")), ("Failures so far", fails), ("Waiting in its queue", str(dl.get("queue", 0))),
                   ("Reported", U.time_rel(dl["reported_at"]))])
-    return (U.header("Footage sourcing", lede="Finds a picture for every line of a script, checks it may be used, and replaces only what fails. It never asks YouTube.", actions=new)
+    return (U.header("Footage finder", lede="Finds a picture for every line of a script, checks it may be used, and replaces only what fails. It never asks YouTube.", actions=new)
             + U.grid(_pct(U, "Lines given real footage", fig["footage_found_pct"], f"{fig['settled']} lines settled in {fig['days']} days", "search"),
                      U.stat("Files refused over rights", str(fig["rights_refused"]), sub=f"of {fig['outside']} outside files looked at", ic="shield-check"),
                      U.stat("Requests that failed", str(sum(fig["requests_failed"].values())), sub=f"of {fig['requests']} made", ic="triangle-alert"),
@@ -113,7 +114,7 @@ def mount(app, *, person, same_site_post):
     @app.get("/sourcing", response_class=HTMLResponse)
     def sourcing(p=Depends(person, scope="function")):
         conn, me = p
-        return render(conn, str(me["user_id"]), title="Footage sourcing", body=page_body(conn, me), active="sourcing")
+        return render(conn, str(me["user_id"]), title="Footage finder", body=page_body(conn, me), active="sourcing")
 
     @app.get("/sourcing/{rid}", response_class=HTMLResponse)
     def sourcing_run(rid: uuid.UUID, p=Depends(person, scope="function")):

@@ -1,6 +1,7 @@
 """The owner's controls on the Morning page: each does what it says, says honestly what waits for Claude, is written in the audit log, and
 clashes with nobody's files."""
 import datetime as dt
+import html
 import json
 import re
 import uuid
@@ -61,15 +62,17 @@ def alive(C, **kw):
 
 
 def row(C, title):
-    """The table row of one video on the Morning page, as text."""
-    t = C.cl.get("/").text
-    r = next(x for x in re.findall(r"<tr.*?</tr>", t[t.index('id="videos"'):], re.S) if title in x)
-    return " ".join(re.sub(r"<[^>]+>", " ", r).split())
+    """One video as he sees it: its row on the Videos page, then what its own page says holds it up and happens next."""
+    t = C.cl.get("/videos").text
+    r = next(x for x in re.findall(r'<li class="vrow.*?</li>', t[t.index('id="videos"'):], re.S) if title in x)
+    v = C.cl.get(re.search(r'href="(/video/[^"]+)"', r).group(1)).text
+    text = lambda h: html.unescape(" ".join(re.sub(r"<[^>]+>", " ", h).split()))  # noqa: E731
+    return text(r) + " " + text(re.search(r"What is holding it up.*?</dl>", v, re.S).group(0))
 
 
 def test_every_upcoming_video_shows_its_stage_what_holds_it_up_and_what_is_next(C):
     alive(C)
-    assert "Ready to schedule Nothing." in row(C, "Quinn Knew") and "set the time" in row(C, "Quinn Knew")
+    assert "Ready to schedule" in row(C, "Quinn Knew") and "holding it up Nothing." in row(C, "Quinn Knew") and "set the time" in row(C, "Quinn Knew")
     r = row(C, "Hank")
     assert "Topic chosen" in r and "script and shots are not made yet" in r and "Clips: Asked for" in r and "nightly run" in r
     assert "No topic yet" in row(C, "No topic yet")
@@ -130,7 +133,7 @@ def test_a_slot_is_moved_by_claude_and_the_plan_file_is_never_written(C):
     C.plan(next=to)
     answer(C, x["id"], result=f"Moved to {to:%a %d %b}.")
     page = C.cl.get("/").text
-    assert "Done" in page and f"Moved to {to:%a %d %b}." in page and f"{to:%a %-d %b, %H:%M}" in row(C, "Hank")
+    assert "Done" in page and f"Moved to {to:%a %d %b}." in page and f"{to:%a %-d %b %H:%M}" in row(C, "Hank")
 
 
 def test_a_time_that_cannot_work_is_refused_and_a_tight_one_is_pointed_out(C):
@@ -177,7 +180,7 @@ def test_a_change_in_his_own_words_and_uploaded(C):
     assert "Not done" in C.cl.get("/").text and "The clip carries the argument" in C.cl.get("/").text
     assert C.ask("uploaded", slot_id=C.id("next")).status_code in (200, 422)
     r = C.ask("uploaded", slot_id=C.id("done")).json()
-    assert r["status"] == "done" and "ep06-quinn" in C.req()["now"]["uploaded"] and "Uploaded" in row(C, "Quinn Knew") and "You marked as uploaded" in C.cl.get("/").text
+    assert r["status"] == "done" and "ep06-quinn" in C.req()["now"]["uploaded"] and "Uploaded" in row(C, "Quinn Knew") and "You marked it as uploaded" in C.cl.get("/videos").text
     C.ask("not_uploaded", slot_id=C.id("done"))
     assert "Ready to schedule" in row(C, "Quinn Knew")
 
@@ -208,7 +211,7 @@ def test_credits_are_the_real_number_or_said_to_be_unavailable(C):
     assert "Not available" in C.cl.get("/").text
     alive(C, credits={"left": 96711, "read_at": dt.datetime.now().timestamp()}, held_back={"slug": "ep07-finale", "characters": 13000})
     t = C.cl.get("/").text
-    assert "96,711" in t and "13,000 kept for ep07-finale" in t and "read from ElevenLabs" in t
+    assert "96,711" in t and "13,000 kept for ep07-finale" in t and "Read from ElevenLabs" in t
     alive(C, credits={"problem": "ElevenLabs could not be reached (ConnectError)"})
     assert "could not be reached" in C.cl.get("/").text and "96,711" not in C.cl.get("/").text
 

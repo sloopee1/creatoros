@@ -147,7 +147,7 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && app.classList.contains("nav-open")) { app.classList.remove("nav-open");
       $$(".menu-btn").forEach((b) => { b.setAttribute("aria-expanded", "false"); b.focus(); }); } });
     const closed = store.get("groups-closed", []);
-    $$(".nav-group").forEach((g) => { const id = g.dataset.group; const h = $(".gh", g);
+    $$(".nav-group[data-group]").forEach((g) => { const id = g.dataset.group; const h = $(".gh", g);
       if (closed.includes(id) && !$("[aria-current=page]", g)) { g.classList.add("closed"); h.setAttribute("aria-expanded", "false"); }
       h.addEventListener("click", () => { const c = g.classList.toggle("closed"); h.setAttribute("aria-expanded", String(!c));
         const s = new Set(store.get("groups-closed", [])); c ? s.add(id) : s.delete(id); store.set("groups-closed", [...s]); }); });
@@ -157,7 +157,7 @@
   function initPalette() {
     const pal = $(".palette"); if (!pal) return;
     const input = $("input", pal), list = $("ul", pal);
-    const pages = $$(".nav a").map((a) => ({ t: a.dataset.label || a.textContent.trim(), u: a.getAttribute("href"), k: "Page" }));
+    const pages = JSON.parse(($("#pages") || { textContent: "[]" }).textContent);
     let items = [], sel = 0, timer = null, seq = 0;
     const draw = (groups) => {
       items = []; let h = "";
@@ -169,7 +169,8 @@
     const mark = () => $$("a", list).forEach((a, i) => { a.classList.toggle("sel", i === sel); a.setAttribute("aria-selected", String(i === sel)); if (i === sel) a.scrollIntoView({ block: "nearest" }); });
     const search = () => {
       const q = input.value.trim().toLowerCase();
-      const p = pages.filter((x) => !q || x.t.toLowerCase().includes(q)).slice(0, 8).map((x) => ({ ...x, icon: "arrow-right" }));
+      const hit = (x) => q.split(/\s+/).every((w) => (x.t + " " + x.w).toLowerCase().includes(w));
+      const p = pages.filter((x) => !q ? x.k !== "Channel" : hit(x)).sort((a, b) => (q ? b.t.toLowerCase().includes(q) - a.t.toLowerCase().includes(q) : 0)).slice(0, 8).map((x) => ({ ...x, icon: "arrow-right" }));
       draw([["Go to", p]]);
       if (q.length < 2) return;
       clearTimeout(timer); const my = ++seq;
@@ -208,6 +209,30 @@
     });
   }
 
+  /* ---------- list filter: <input data-filter-list="#box li">; a folded part opens while it holds a match */
+  function initListFilters() {
+    $$("[data-filter-list]").forEach((inp) => {
+      const none = document.createElement("p"); none.className = "muted"; none.hidden = true; inp.closest(".toolbar").after(none);
+      inp.addEventListener("input", () => { const q = inp.value.trim().toLowerCase(); let n = 0;
+        $$(inp.dataset.filterList).forEach((r) => { const show = !q || r.textContent.toLowerCase().includes(q); r.hidden = !show; r.style.display = show ? "" : "none"; n += show;
+          const f = r.closest("details.fold"); if (f && q && show) f.open = true; });
+        $$("#videos .section, #ideas .section").forEach((s) => { s.style.display = !q || $$("li", s).some((r) => !r.hidden) ? "" : "none"; });
+        none.hidden = n > 0 || !q; none.textContent = `Nothing here matches "${inp.value}".`; });
+    });
+  }
+
+  /* ---------- the channel bar scrolls to the chosen channel on a phone; its clock keeps going */
+  function initScope() {
+    const cur = $(".scope-tab[aria-current]"), box = $(".scope-tabs");
+    if (/\/calendar$/.test(location.pathname)) $$(".scope-tab").forEach((a) => { if (/\/calendar$/.test(a.pathname)) a.search = location.search; });   /* the same week on the next channel */
+    if (cur && box) box.scrollLeft = Math.max(0, cur.offsetLeft - box.offsetLeft - 60);
+    /* a page left open over midnight says so, instead of quietly showing yesterday as today */
+    const day = document.body.dataset.day, zone = document.body.dataset.zone;
+    if (day && zone) setInterval(() => { const now = new Date().toLocaleDateString("en-CA", { timeZone: zone });
+      if (now !== day && !$(".banner.newday")) { const b = document.createElement("div"); b.className = "banner sample newday"; b.setAttribute("role", "status");
+        b.innerHTML = "<span>This page was opened on another day. <a href=''>Load it again</a> to see today.</span>"; $(".main").prepend(b); } }, 60000);
+  }
+
   /* ---------- chart tooltips: any element with data-tip-h (svg marks, timeline segments) */
   function initCharts() {
     let tip = $(".chart-tip");
@@ -227,7 +252,7 @@
     const upd = () => $$("time[data-rel]").forEach((t) => { const d = new Date(t.getAttribute("datetime")); if (isNaN(d)) return;
       const s = (d - Date.now()) / 1000, a = Math.abs(s);
       const [v, u] = a < 60 ? [s, "second"] : a < 3600 ? [s / 60, "minute"] : a < 86400 ? [s / 3600, "hour"] : a < 2592000 ? [s / 86400, "day"] : [s / 2592000, "month"];
-      t.textContent = rtf.format(Math.round(v), u); if (!t.title) t.title = d.toLocaleString(); });
+      t.textContent = rtf.format(Math.round(v), u);  });
     upd(); setInterval(upd, 60000);
   }
 
@@ -256,5 +281,5 @@
 
   /* scrollable code blocks must be reachable by keyboard */
   const focusPre = () => $$("pre").forEach((p) => { if (p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1) { p.tabIndex = 0; p.setAttribute("role", "region"); p.setAttribute("aria-label", "Code"); } });
-  document.addEventListener("DOMContentLoaded", () => { setTimeout(focusPre, 0); initShell(); initPalette(); initTabs(document); initFilters(); initCharts(); initTimes(); });
+  document.addEventListener("DOMContentLoaded", () => { setTimeout(focusPre, 0); initShell(); initPalette(); initTabs(document); initFilters(); initListFilters(); initScope(); initCharts(); initTimes(); });
 })();

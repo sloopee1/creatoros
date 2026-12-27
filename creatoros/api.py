@@ -18,7 +18,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import reach, analytics, audit, auth, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
+from . import reach, analytics, audit, auth, board, policy, broker, competitors, db, launch, ledger, storage, uploads as uploads_mod, youtube
 from .identity import ROLE_RANK
 
 log = logging.getLogger("creatoros.api")
@@ -732,22 +732,36 @@ def pub_last(v):
     return _dt.datetime.fromisoformat(v["last_retrieved"]) if v["last_retrieved"] else None
 
 
-def render_dashboard(conn, me) -> str:
+def render_dashboard(conn, me, only=None) -> str:
     """Analytics: per channel, the read connection and its controls, daily views (actual, labelled by source), every
-    published video's data completeness, and each prediction against what actually happened. Returns a page body."""
+    published video's data completeness, and each prediction against what actually happened. Returns a page body.
+    For all channels: one line each, with the detail folded away. `only`: one channel, in full."""
     from html import escape as e
-    from zoneinfo import ZoneInfo
-    from . import connect_page
+    from . import clock, connect_page
     from .ui import charts as CH
     from .ui import components as U
     from .ui.web import channel_views
-    syd = ZoneInfo("Australia/Sydney")
+    from .ui import parts as P
 
     def when(t):
-        return t.astimezone(syd).strftime("%-d %b %Y, %-I:%M %p") + " Sydney" if t else "never"
+        return clock.at(t) if t else "never"
     owner = me["role"] == "owner"
-    out = [U.header("Analytics", lede=f"{ledger.DISCLOSURE} Days are Pacific time; the last 3 days are provisional. Impressions and"
-                                      " click-through rate come from a separate daily YouTube report, switched on per channel.")]
+    out = [U.header("Analytics", lede="Views and results, only as YouTube reports them. YouTube counts its days in Pacific time and is 2 to 3 days behind;"
+                                      f" every other time here is {clock.place()} time.")]
+    chans = [c for c in auth.channels_for(conn, me["user_id"]) if only in (None, c["id"], str(c["id"]))]
+    looks = {c["id"]: c for c in board.channels(conn, me["user_id"])}
+    if only is None:
+        rows = []
+        for ch in chans:
+            g = conn.execute("select status, last_ok_at from youtube_grant where channel_id = %s and access = 'read' order by created_at desc limit 1", (ch["id"],)).fetchone()
+            vals, _, sample, has = channel_views(conn, ch["id"], 28)
+            pub = conn.execute("select title, published_at from publication where channel_id = %s and published_at is not null order by published_at desc", (ch["id"],)).fetchall()
+            rows.append([U.raw(f'<a href="{P.area_href("analytics", ch["id"])}">{P.tag(looks[ch["id"]])}</a>'),
+                         U.raw(f'<b class="num">{sum(v for v in vals if v is not None):,.0f}</b>{" " + U.sample_badge() if sample else ""}') if has else "No figures yet",
+                         U.raw(f'<div style="min-width:120px">{CH.spark(vals, title="daily views, 28 days")}</div>') if has else "", U.num(len(pub)),
+                         U.raw(f'{e(pub[0]["title"])}<div class="meta">{e(when(pub[0]["published_at"]))}</div>') if pub else "None yet",
+                         U.raw(U.status(g["status"]) + f'<div class="meta">read {U.time_rel(g["last_ok_at"])}</div>') if g else U.badge("Not connected", "idle", ic="unplug")])
+        out.append(U.card(U.table(["Channel", "Views, 28 days (YouTube is 2 to 3 days behind)", "Day by day", "Videos out", "Newest", "YouTube"], rows, numeric=(3,), empty_state=U.empty("No channels you can reach", "An owner grants access to channels.", ic="tv")), flush=True))
     if owner:
         c = conn.execute("select kind from consent_record where action_class = 'youtube.connect.read'"
                          " order by created_at desc limit 1").fetchone()
@@ -758,7 +772,7 @@ def render_dashboard(conn, me) -> str:
                                                   body={"security_checklist_done": True}, done="Recorded",
                                                   confirm={"title": "Is the security checklist done for every channel Gmail?",
                                                            "body": "This unlocks connecting YouTube read-only. It is written to the audit log."})))
-    for ch in auth.channels_for(conn, me["user_id"]):
+    for ch in chans:
         g = conn.execute("select status, last_ok_at, last_authorized_at from youtube_grant where channel_id = %s and"
                          " access = 'read' order by created_at desc limit 1", (ch["id"],)).fetchone()
         cid = str(ch["id"])
@@ -828,7 +842,7 @@ def render_dashboard(conn, me) -> str:
                            U.raw(f'{e(when(pub["published_at"]))}<div class="meta">{e(SOURCE_LABEL.get(pub["published_at_source"], "?"))}</div>'),
                            U.raw((U.badge("incomplete", "warn") + " " if bad and v["days_expected_settled"] else "") + f'<span class="small">{e(days)}</span>'),
                            U.raw(e(when(last_dt) if last_dt else "never") + (" " + U.badge("stale", "warn") if v["stale"] else "")),
-                           U.raw(f'<span class="num">{len(preds)} made, {len(measured)} measured</span>'), e(str(auto["created_at"])[:16]) if auto else "none"])
+                           U.raw(f'<span class="num">{len(preds)} made, {len(measured)} measured</span>'), e(when(auto["created_at"])) if auto else "none"])
             v_cls.append("row-warn" if bad and v["days_expected_settled"] else "")
             for x in preds:
                 pva.append({"label": f'{v["title"][:18]} · {x["metric"]} {x["horizon_hours"]}h', "low": x["low"], "high": x["high"],
@@ -838,12 +852,13 @@ def render_dashboard(conn, me) -> str:
         lag = (U.callout(f"Detailed figures up to {upto_day:%-d %b %Y}",
                          "YouTube releases each day's analytics 2–3 days after it ends, so the newest days are in Studio first."
                          " Views now (above) is current.", tone="info", ic="clock") if upto_day else "")
-        out.append(U.section(ch["name"], f'<div class="stack">{live_card}{lag}{U.grid(U.card(U.kv(conn_kv), title="Connection", ic="link"), U.card(chart, title="Daily views", ic="chart-line", sub="last 28 days" + (" · sample data" if sample else "")), cols=2, cls="g-side")}'
+        full = U.section(ch["name"] if only is None else "Results", f'<div class="stack">{live_card}{lag}{U.grid(U.card(U.kv(conn_kv), title="Connection", ic="link"), U.card(chart, title="Daily views", ic="chart-line", sub="last 28 days" + (" · sample data" if sample else "")), cols=2, cls="g-side")}'
                              + U.card(vids, title="Published videos", ic="film", flush=True)
-                             + U.card(CH.predicted_vs_actual(pva), title="Predicted against actual", ic="target",
+                             + U.card(CH.predicted_vs_actual(pva), title="Predicted against what happened", ic="target",
                                       sub="Ranges are the prediction's own; nothing here is estimated after the fact.") + "</div>",
-                             actions=btns + (" " + U.sample_badge() if sample else "")))
-    comps = conn.execute("select id, label, yt_channel_id from competitor order by label").fetchall()
+                         actions=btns + (" " + U.sample_badge() if sample else ""))
+        out.append(full if only is not None else f'<details class="fold"><summary>{P.tag(looks[ch["id"]])} in detail</summary>{full}</details>')
+    comps = conn.execute("select id, label, yt_channel_id from competitor order by label").fetchall() if only is None else []
     if comps:
         rows = []
         for c in comps:
@@ -851,7 +866,9 @@ def render_dashboard(conn, me) -> str:
             stats = competitors.readable_stats(conn, c["id"])
             oldest = min((x["fetched_at"] for x in stats), default=None)
             rows.append([c["label"], U.raw(f'<span class="num">{n_obs}</span>'), U.raw(f'<span class="num">{len(stats)}</span>'
-                                                                                      + (f' <span class="meta">oldest {e(str(oldest)[:16])}</span>' if oldest else ""))])
+                                                                                      + (f' <span class="meta">oldest {e(when(oldest))}</span>' if oldest else ""))])
+    out.append(f'<p class="meta" style="margin-top:20px">{e(ledger.DISCLOSURE)}</p>')
+    if comps:
         out.append(U.section("Competitors", U.card(U.table(["Competitor", "Observations kept", "API figures held (each kept 29 days at most)"], rows), flush=True)))
     return "".join(out)
 

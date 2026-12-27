@@ -19,11 +19,10 @@ import logging
 import os
 import pathlib
 import shutil
-from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from . import audit
+from . import audit, clock
 
 log = logging.getLogger("creatoros.postplan")
 ACTOR = ("step", "posting-plan")
@@ -86,21 +85,22 @@ def _channel(conn, name, c, out):
         at = _when(s["at"])
         keep.append(at)
         new = {"title": s["title"], "slug": s.get("slug"), "footage": s.get("footage", ""), "note": s.get("note", ""),
-               "outside": bool(s.get("outside")), "dropped": False}
+               "outside": bool(s.get("outside")), "why": str(s.get("why") or "")[:300], "dropped": False}
         old = conn.execute("select * from planned_slot where channel_id = %s and publish_at = %s", (ch["id"], at)).fetchone()
         if old and all(old[k] == v for k, v in new.items()):
             continue
-        conn.execute("insert into planned_slot (workspace_id, channel_id, publish_at, title, slug, footage, note, outside, author_kind,"
-                     " author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (workspace_id, channel_id,"
+        conn.execute("insert into planned_slot (workspace_id, channel_id, publish_at, title, slug, footage, note, outside, why, author_kind,"
+                     " author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict (workspace_id, channel_id,"
                      " publish_at) do update set title = excluded.title, slug = excluded.slug, footage = excluded.footage, note ="
-                     " excluded.note, outside = excluded.outside, dropped = false, updated_at = clock_timestamp()",
-                     (ch["id"], at, new["title"], new["slug"], new["footage"], new["note"], new["outside"], *ACTOR))
+                     " excluded.note, outside = excluded.outside, why = excluded.why, dropped = false, updated_at = clock_timestamp()",
+                     (ch["id"], at, new["title"], new["slug"], new["footage"], new["note"], new["outside"], new["why"], *ACTOR))
         audit.append(conn, actor_kind=ACTOR[0], actor_ref=ACTOR[1], action="plan.slot", subject=at.isoformat(),
                      detail={"channel": name, "title": new["title"], "was": old["title"] if old and not old["dropped"] else None})
         out["slots"] += 1
-    if "slots" in c:                             # a future slot that left the file left the plan
+    if "slots" in c:                             # a future slot that left the file left the plan; so did a past one whose video now has another time
+        slugs = [s["slug"] for s in c["slots"] if s.get("slug")]
         for r in conn.execute("update planned_slot set dropped = true, updated_at = clock_timestamp() where channel_id = %s and not dropped"
-                              " and publish_at > now() and publish_at <> all(%s) returning publish_at, title", (ch["id"], keep)).fetchall():
+                              " and (publish_at > now() or slug = any(%s)) and publish_at <> all(%s) returning publish_at, title", (ch["id"], slugs, keep)).fetchall():
             audit.append(conn, actor_kind=ACTOR[0], actor_ref=ACTOR[1], action="plan.slot_dropped", subject=r["publish_at"].isoformat(),
                          detail={"channel": name, "title": r["title"]})
     t = c.get("template")
@@ -216,7 +216,7 @@ def export(conn, store, ws) -> list[str]:
 def template(conn, channel_id) -> dict | None:
     t = conn.execute("select t.*, f.figures, f.expires_at from winning_template t left join winning_template_figures f on f.template_id = t.id"
                      " and f.expires_at > now() where t.channel_id = %s order by t.week_of desc, t.created_at desc limit 1", (channel_id,)).fetchone()
-    return {**t, "stale": (dt.date.today() - t["week_of"]).days > 8} if t else None
+    return {**t, "stale": (clock.today() - t["week_of"]).days > 8} if t else None
 
 
 def template_problem(conn, channel_id) -> str | None:
@@ -231,66 +231,16 @@ def template_problem(conn, channel_id) -> str | None:
     return "this channel's winning template was never watched in full" if not t["body"].get("structure") else None
 
 
-def slot_state(conn, s, episodes: dict, lib=None) -> tuple[str, str, str | None]:
-    """(what is true of this slot now, tone, link). Read from CreatorOS's own records, never from the plan file."""
-    from . import studio
-    if s["outside"]:
-        return "Made outside CreatorOS", "info", None
-    ep = episodes.get(s["slug"] or "")
-    if ep is None:
-        return "Needs a script", "warn", None
-    url = f"/episodes/{ep['slug']}"
-    j = studio.job(ep["slug"])
-    if j.get("state") == "started":
-        p = conn.execute("select id, status from production where id = %s", (j["production"],)).fetchone()
-        if p and p["status"] == "done":
-            v = video_state(conn, p["id"])
-            r = f"/review/{p['id']}"
-            if v["passed"]:
-                return "Passed the stand-in", "ok", r
-            return ("Stand-in wants fixes", "bad", r) if v["bad"] else ("Made, waiting for the stand-in", "info", r)
-        if p:
-            return ("Being made", "info", url) if p["status"] == "running" else ("Stopped", "bad", url)
-    sv = verdict(conn, "script", script_sha(ep["script"]))
-    if sv is None:
-        return "Script waiting for the stand-in", "warn", url
-    if sv["verdict"] != "GO":
-        return "Script needs fixes", "bad", url
-    c = studio.check(conn, ep, lib)
-    return ("Waiting for clips", "warn", url) if c["problems"] else ("Ready to make", "ok", url)
-
-
-def page(conn, me) -> str:
-    from . import auth, studio
+def templates_page(conn, me) -> str:
+    """The winning video each channel follows this week. Research, kept for Claude: the owner never needs it."""
+    from . import auth
     from .ui import components as U
-    got = sync(conn)
-    out = U.header("Posting plan", lede="What goes out when, and the winning video each channel is following this week. Planning only: nothing here uploads.")
-    for p in got["problems"]:
-        out += U.callout("Not read", p, tone="bad")
-    chans = [c for c in conn.execute("select id, name from channel order by name").fetchall() if auth.may_reach_channel(conn, str(me["user_id"]), c["id"])]
-    eps, lib, shown = {e["slug"]: e for e in studio._seen(conn, me)}, studio.library(), 0
-    tz = ZoneInfo(os.environ.get("CREATOROS_TZ", "Australia/Sydney"))
-    for c in chans:
-        slots = conn.execute("select * from planned_slot where channel_id = %s and not dropped and publish_at > now() - interval '2 days' order by"
-                             " publish_at limit 20", (c["id"],)).fetchall()
-        t = template(conn, c["id"])
-        if not slots and not t:
-            continue
-        shown += 1
-        rows, nxt = [], None
-        for s in slots:
-            word, tone, url = slot_state(conn, s, eps, lib)
-            past = s["publish_at"] < dt.datetime.now(dt.timezone.utc)
-            if not past and nxt is None and word not in ("Passed the stand-in", "Made outside CreatorOS"):
-                nxt = (s, word)
-            rows.append([s["publish_at"].astimezone(tz).strftime("%a %d %b, %H:%M"), U.link(url, s["title"]) if url else s["title"],
-                         U.badge("Slot passed", "idle") if past else U.badge(word, tone), s["footage"], s["note"]])
-        body = U.callout("Next to work on", f"{nxt[0]['title']}, for {nxt[0]['publish_at'].astimezone(tz):%A %d %B at %H:%M}. {nxt[1]}.", tone="info") if nxt else ""
-        body += U.card(U.table(["Goes out (Sydney)", "Video", "State", "Clips", "Note"], rows, empty_state=U.empty("No slots planned", "The weekly scan fills these in.", ic="calendar")), flush=True)
-        out += U.section(c["name"], body) + (_template_card(U, t) if t else "")
-    if not shown:
-        out += U.empty("No plan yet", "The plan arrives from the weekly scan and appears here by itself.", ic="calendar")
-    return out
+    got, shown = sync(conn), ""
+    for c in conn.execute("select id, name from channel order by name").fetchall():
+        if auth.may_reach_channel(conn, str(me["user_id"]), c["id"]) and (t := template(conn, c["id"])):
+            shown += f'<details class="fold"><summary>{U.e(c["name"])}: {U.e(t["body"].get("title") or "")} {U.badge("Out of date", "warn") if t["stale"] else U.badge("Up to date", "ok")}</summary>{_template_card(U, t)}</details>'
+    return (U.header("Winning videos", lede="The video each channel's structure follows this week. Claude reads this; you never need to.")
+            + "".join(U.callout("Not read", p, tone="bad") for p in got["problems"]) + (shown or U.empty("None yet", "Claude's Sunday research brings one for each channel.", ic="film")))
 
 
 def _template_card(U, t) -> str:
@@ -316,7 +266,7 @@ def verdict_card(conn, prod_id) -> str:
         return ""
     rows = [[{"cut": "Finished cut", "package": "Title and thumbnail"}[g], U.badge(v["verdict"], {"GO": "ok", "FIX": "warn"}.get(v["verdict"], "bad")) if v
              else U.badge("Not checked yet", "warn"), v["summary"] if v else "", v["not_checked"] if v else ""] for g, v in s["verdicts"].items()]
-    return U.section("Stand-in", U.card(U.table(["Check", "Verdict", "Why", "Could not check"], rows), flush=True),
+    return U.section("Claude's checker", U.card(U.table(["Check", "Verdict", "Why", "Could not check"], rows), flush=True),
                      sub="An independent check of this exact file. It can hold a video back; it never approves one.")
 
 

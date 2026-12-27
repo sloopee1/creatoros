@@ -72,7 +72,7 @@ def test_setup_replaces_saved_settings_and_touches_nothing_else(pc, tmp_path):  
 def test_the_channel_page_shows_who_the_channel_is_and_offers_no_button_for_it(S):  # noqa: F811
     ids = {r["name"]: r["id"] for r in _q(S.dsn, "select id, name from channel")}
     for name, c in BY.items():
-        page = S.cl.get(f"/channels/{ids[name]}")
+        page = S.cl.get(f"/channels/{ids[name]}/settings")
         assert page.status_code == 200
         block = page.text.split('<section class="ident"', 1)[1].split("</section>", 1)[0]
         assert c["identity"]["one_line"] in block and FOLLOWS in block and c["identity"]["look"]["colours"][0][1] in block

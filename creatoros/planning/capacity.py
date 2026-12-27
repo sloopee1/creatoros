@@ -1,6 +1,6 @@
 """Channel calendar and capacity.
 
-Target: three uploads a week per channel (owner-set, per channel). Each planned video carries its workload by
+Target: uploads a week, set per channel (three until one is set). Each planned video carries its workload by
 stage, each figure labelled with where it came from:
 - render hours: measured from this workspace's finished productions of the chosen pipeline when there are any,
   otherwise an estimate from the pipeline's registered step runtimes (labelled so);
@@ -17,6 +17,7 @@ import datetime as dt
 
 from psycopg.types.json import Jsonb
 
+from .. import clock
 from ..production import recommend
 from ..production.pipeline import compile as compile_pipeline
 from ..production.registry import STEPS
@@ -91,6 +92,21 @@ def workload(conn, idea_id) -> dict:
             "people_basis": s["basis"], "pipeline": pipe, "minutes": minutes}
 
 
+def uploads(conn, a: dt.date, b: dt.date) -> dict:
+    """Videos planned from day a up to day b, per channel. The live posting plan is the truth; an approved idea given a date
+    here counts as well, unless the plan already holds it."""
+    n, held = {}, set()
+    for r in conn.execute("select channel_id, lower(title) as title from planned_slot where not dropped and publish_at >= %s and publish_at < %s",
+                          (clock.start_of(a), clock.start_of(b))).fetchall():
+        n[str(r["channel_id"])] = n.get(str(r["channel_id"]), 0) + 1
+        held.add((r["channel_id"], r["title"]))
+    for r in conn.execute("select s.channel_id, lower(i.working_title) as title from calendar_slot s join idea i on i.id = s.idea_id where s.status = 'planned'"
+                          " and s.publish_date >= %s and s.publish_date < %s", (a, b)).fetchall():
+        if (r["channel_id"], r["title"]) not in held:
+            n[str(r["channel_id"])] = n.get(str(r["channel_id"]), 0) + 1
+    return n
+
+
 def week_load(conn, week: dt.date, extra: dict | None = None) -> dict:
     s = settings(conn)
     end = week + dt.timedelta(days=7)
@@ -103,9 +119,7 @@ def week_load(conn, week: dt.date, extra: dict | None = None) -> dict:
     have = {"render_h": float(s["render_hours_per_day"]) * 7 * workers(conn),
             "writing_h": float(s["writing_hours_per_week"]), "review_h": float(s["review_hours_per_week"])}
     over = {k: round(need[k] - have[k], 2) for k in need if need[k] > have[k] + 1e-9}
-    per_channel = {}
-    for x in slots:
-        per_channel[str(x["channel_id"])] = per_channel.get(str(x["channel_id"]), 0) + 1
+    per_channel = uploads(conn, week, end)
     return {"week": week.isoformat(), "videos": len(slots), "need": {k: round(v, 2) for k, v in need.items()},
             "have": have, "over": over, "per_channel": per_channel, "workers": workers(conn)}
 
@@ -116,7 +130,7 @@ def schedule(conn, idea_id, publish_date: dt.date, *, actor) -> dict:
         raise CapacityError("only an approved idea can be scheduled")
     if idea["channel_id"] is None:
         raise CapacityError("give the idea a channel first")
-    if publish_date < dt.date.today():
+    if publish_date < clock.today():
         raise CapacityError("that date has passed")
     w = workload(conn, idea_id)
     week = week_of(publish_date)
@@ -154,5 +168,5 @@ def calendar(conn, start: dt.date, weeks: int = 4) -> list[dict]:
             n, t = load["per_channel"].get(str(c["id"]), 0), target(conn, c["id"])
             rows.append({"channel": c["name"], "planned": n, "target": t,
                          "status": "short" if n < t else "over target" if n > t else "on target"})
-        out.append({**load, "channels": rows})
+        out.append({**load, "ends": (wk + dt.timedelta(days=6)).isoformat(), "when": clock.week_word(wk), "channels": rows})
     return out

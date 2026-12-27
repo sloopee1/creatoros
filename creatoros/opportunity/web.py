@@ -15,7 +15,7 @@ import uuid
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .. import policy
+from .. import clock, policy
 from . import comparer, intel, lessons, proposals, rules, trials
 from .common import OpportunityError
 
@@ -110,7 +110,7 @@ def mount(app, *, person, same_site_post):
 
     ACTIVE = {"Opportunities": "opportunities", "Compare opportunities": "opportunities", "Opportunity": "opportunities",
               "Channel proposals": "proposals", "Channel proposal": "proposals", "Launch and stop rules": "rules",
-              "Experiments": "experiments", "Experiment": "experiments", "Lessons": "lessons", "Comparer accuracy": "comparer"}
+              "Experiments": "experiments", "Experiment": "experiments", "Lessons": "lessons", "Comparison accuracy": "comparer"}
     PARENT = {"Opportunity": ("Opportunities", "/opportunities"), "Compare opportunities": ("Opportunities", "/opportunities"),
               "Channel proposal": ("Channel proposals", "/proposals"), "Experiment": ("Experiments", "/experiments")}
 
@@ -173,7 +173,7 @@ def mount(app, *, person, same_site_post):
     @app.get("/comparer", response_class=HTMLResponse)
     def acc(p=Depends(person, scope="function")):
         conn, actor = who(p)
-        return page("Comparer accuracy", render_comparer(conn, actor), conn, actor)
+        return page("Comparison accuracy", render_comparer(conn, actor), conn, actor)
 
 
 def _uuid(x):
@@ -194,7 +194,7 @@ def _table(head, rows, empty=None, row_cls=None):
 
 
 def _when(x):
-    return e(f"{x:%Y-%m-%d %H:%M}") if x else "—"
+    return e(clock.at(x)) if x else "—"
 
 
 def render_dashboard(conn, actor):
@@ -243,8 +243,8 @@ def render_opportunity(conn, actor, oid):
     evl = intel.latest_evaluation(conn, oid)
     erows = [[U.badge(x["classification"], CLS.get(x["classification"], "idle")), e(x["type"]).replace("_", " "), e(x["component"]),
               e(x["stance"]), f'<div style="min-width:220px">{e(x["statement"])}</div>', e(x["source"]) + (f'<div class=meta>{e(x["source_ref"])}</div>' if x["source_ref"] else ""),
-              f'<span class=num>{x["observed_at"]:%Y-%m-%d}</span>', U.status(x["verification"]), e(x["confidence"]),
-              e(x["retention"]) + (f' until {x["expires_at"]:%Y-%m-%d}' if x["expires_at"] else ""),
+              f'<span class=num>{clock.day(x["observed_at"])}</span>', U.status(x["verification"]), e(x["confidence"]),
+              e(x["retention"]) + (f' until {clock.day(x["expires_at"])}' if x["expires_at"] else ""),
               f'<details><summary class=meta style="cursor:pointer">show</summary><pre>{e(json.dumps(x["provenance"])[:600])}</pre></details>'] for x in ev]
     comp = ""
     if evl:
@@ -256,7 +256,7 @@ def render_opportunity(conn, actor, oid):
                       e("; ".join(c["missing"])) or "—"] for c in evl["components"]]
         comp = U.card(U.callout(evl["summary"]["verdict"], f'{evl["summary"]["why"]}. {evl["summary"]["note"]}', tone="info", ic="list-checks")
                       + _table(["Component", "Question", "Assessment", "Confidence", "Evidence kinds", "Evidence and calculations", "Missing"], comp_rows),
-                      title="Evaluation", ic="list-checks", sub=f'{evl["created_at"]:%Y-%m-%d %H:%M}')
+                      title="Evaluation", ic="list-checks", sub=clock.at(evl["created_at"]))
     dec = _table(["When", "Rule set", "Recommendation", "Why", "Person"],
                  [[_when(d["created_at"]), e(f'{d["rule_set"]}@{d["version"]}'), f'<b>{e(d["recommendation"])}</b>',
                    e(d["explanation"]) + "<div class=meta>" + "<br>".join(f'{e(r["rule"])}: {e(r["result"])} — {e(r["why"])}' for r in d["results"]) + "</div>",
@@ -350,15 +350,26 @@ def render_rules(conn, actor):
             + '<div class="stack">' + "".join(cards) + recent + "</div>")
 
 
-def render_trials(conn, actor):
+def render_learning(conn, actor, channel) -> str:
+    """One channel's experiments and lessons on one page. Lessons for every channel are named as such."""
     from ..ui import components as U
-    ts = trials.listing(conn, actor)
+    ls = [x for x in lessons.library(conn, actor) if x["channel_id"] in (channel, None)]
+    rows = [[e(x["statement"]), "This channel" if x["channel_id"] else "Every channel", U.status(x["status"]), e(x["confidence"])] for x in ls]
+    return (U.header("Experiments and lessons", lede="What was tested on this channel, and what it taught. An experiment changes one thing and says in advance what would count as success.")
+            + U.section("Experiments", render_trials(conn, actor, channel))
+            + U.section("Lessons", U.card(_table(["Lesson", "Holds for", "Status", "Confidence"], rows, ("No lessons yet", "A lesson is proposed from a finished experiment and reviewed by a person.")), flush=True)))
+
+
+def render_trials(conn, actor, channel=None):
+    from ..ui import components as U
+    ts = [t for t in trials.listing(conn, actor) if channel is None or t["channel_id"] == channel]
     rows = [[f'<a href="/experiments/{t["id"]}"><b>{e(t["name"])}</b></a>', U.status(t["status"]), e(t["predicted_outcome"] or "—"),
              U.status(t["outcome"]) if t["outcome"] else "—", e(t["confidence"]), f'<code>{e(t["rule_key"])}</code>' if t["rule_key"] else "—"] for t in ts]
-    return (U.header("Experiments", lede="Results are computed from cited first-party figures or a linked YouTube test; too little data is"
-                                         " inconclusive. Running an experiment changes nothing on YouTube.")
-            + U.card(_table(["Experiment", "Status", "Predicted", "Outcome", "Confidence", "Rule tested"], rows,
-                            ("No experiments", "An experiment changes one thing and says in advance what would count as success.")), flush=True))
+    body = U.card(_table(["Experiment", "Status", "Predicted", "Outcome", "Confidence", "Rule tested"], rows,
+                         ("No experiments yet", "An experiment changes one thing and says in advance what would count as success.")), flush=True)
+    if channel is not None:
+        return body
+    return U.header("Experiments", lede="Results come from YouTube's own figures; too little data is called inconclusive. Running one changes nothing on YouTube.") + body
 
 
 def render_trial(conn, actor, tid):
@@ -416,7 +427,7 @@ def render_comparer(conn, actor):
     r = comparer.report(conn, actor=actor, save=False)
     stats = [U.stat(k.replace("_", " ").capitalize(), f'{v["correct"]} of {v["scored"]}', sub=f'accuracy {v["accuracy"] if v["accuracy"] is not None else "not measurable yet"} · {v["inconclusive"]} inconclusive · {v["verdict"]}',
                     ic="target", tone="warn" if v["verdict"] == "insufficient evidence" else None) for k, v in r["by_judge"].items()]
-    return (U.header("Comparer accuracy", lede=f'{r["note"]}. Fewer than {r["min_resolved"]} scored comparisons is insufficient evidence.')
+    return (U.header("Comparison accuracy", lede=f'{r["note"]}. Fewer than {r["min_resolved"]} scored comparisons is insufficient evidence.')
             + (U.grid(*stats, cols=min(4, max(1, len(stats)))) if stats else U.empty("Nothing scored yet", "Comparisons are scored once real results exist.", ic="target"))
             + '<div class="stack section">'
             + U.card(_table(["Confidence", "Stated", "Observed", "Scored", "Finding"], [[e(c["band"]), e(c["stated"]), e(c["observed"]), c["scored"], e(c["finding"])]

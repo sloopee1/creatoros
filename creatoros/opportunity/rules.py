@@ -13,7 +13,7 @@ import uuid
 
 from psycopg.types.json import Jsonb
 
-from .. import audit, finance
+from .. import audit, clock, finance
 from .common import OpportunityError, ask
 
 KINDS = {
@@ -176,7 +176,7 @@ def evaluate(conn, subject_type, subject_id, *, actor, rule_set="launch_default"
             "launch_candidate": "every rule passed. This is a recommendation for more planning time, not an authorisation:"
                                 " nothing is created or spent until a person decides",
             "continue": "keep validating: " + "; ".join(f"{x['rule']}: {x['why']}" for x in results if x["result"] != "pass")}[rec]
-    review_by = dt.date.today() + dt.timedelta(days=rs["review_days"])
+    review_by = clock.today() + dt.timedelta(days=rs["review_days"])
     did = conn.execute("insert into rule_decision (workspace_id, rule_set_id, subject_type, subject_id, results, recommendation,"
                        " explanation, review_by, author_kind, author_ref) values (app_workspace(), %s, %s, %s, %s, %s, %s, %s,"
                        " %s, %s) returning id", (rs["id"], subject_type, subject_id, Jsonb(results), rec, expl, review_by,

@@ -208,7 +208,7 @@ def test_every_channel_needs_a_winning_template_of_its_own(S):
     assert "Ready to make" in S.cl.get("/episodes").text
 
 
-def test_the_posting_plan_shows_what_is_really_true_and_figures_expire(S):
+def test_the_plan_shows_what_is_really_true_and_figures_expire(S):
     now = dt.datetime.now(dt.timezone.utc)
     at = [(now + dt.timedelta(days=k)).replace(microsecond=0).isoformat() for k in (1, 2, 3)]
     put(S)
@@ -216,20 +216,21 @@ def test_the_posting_plan_shows_what_is_really_true_and_figures_expire(S):
          "craft": ["Captions word by word"], "figures": {"views": 334496}, "figures_read_at": now.isoformat()}
     slots = [{"at": at[0], "title": "One", "slug": "ep05"}, {"at": at[1], "title": "Two"}, {"at": at[2], "title": "Three", "outside": True}]
     plan_file(S, slots, t)
-    page = S.cl.get("/schedule").text
-    assert "Ready to make" in page and "Needs a script" in page and "Made outside CreatorOS" in page
+    page = S.cl.get("/videos").text
+    assert "Ready to make" in page and "Topic chosen" in page and "Made outside CreatorOS" in page and "Needs a script" not in page
+    page = S.cl.get("/winning-videos").text                                                  # research has its own page, out of the way
     assert "334,496" in page and "He Knew &lt;b&gt;" in page and "Captions word by word" in page
     plan_file(S, slots[:1], t)
-    assert "Two" not in S.cl.get("/schedule").text                                            # it left the plan
+    assert "Two" not in S.cl.get("/videos").text                                            # it left the plan
     assert len(_q(S.dsn, "select 1 from winning_template where source_url = 'https://youtu.be/x'")) == 1                               # read twice, stored once
     with db.admin_connect(S.dsn) as c:
         c.execute("update winning_template_figures set read_at = now() - interval '30 days', expires_at = now() - interval '1 day'")
-    assert "334,496" not in S.cl.get("/schedule").text                                        # unreadable once expired
+    assert "334,496" not in S.cl.get("/winning-videos").text                                        # unreadable once expired
     with db.connect(S.dsn) as c:
         assert retention.run(c, _q(S.dsn, "select id from workspace")[0]["id"])["verified"]["ok"]
     assert not _q(S.dsn, "select 1 from winning_template_figures") and _q(S.dsn, "select 1 from winning_template")
     plan_file(S, slots[:1], {**t, "craft": ["It got 334,496 views"]})                          # a number hidden in the notes
-    assert "under &#x27;figures&#x27;" in S.cl.get("/schedule").text or "under 'figures'" in S.cl.get("/schedule").text
+    assert "under &#x27;figures&#x27;" in S.cl.get("/winning-videos").text or "under 'figures'" in S.cl.get("/winning-videos").text
 
 
 def test_a_finished_episode_is_held_until_the_stand_in_passes_that_exact_video(S, monkeypatch):

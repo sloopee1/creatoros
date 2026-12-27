@@ -10,7 +10,8 @@ from . import disclosure, readiness, repairs, rights
 ACTIONS = ["approve", "reject", "request_changes", "defer"]
 
 
-def items(conn, store, ws, *, channels=None) -> list[dict]:
+def items(conn, store, ws, *, channels=None, one=False) -> list[dict]:
+    """channels: only these. one: a single channel's page, so nothing that belongs to the whole workspace is added."""
     repairs.sync(conn)
     out = []
     latest = conn.execute("select distinct on (coalesce(parent_root, id)) * from (select p.*, (with recursive up as (select id,"
@@ -60,19 +61,21 @@ def items(conn, store, ws, *, channels=None) -> list[dict]:
                             "why": f"{c['severity']} failure; fix it or waive it with a reason", "evidence": c["evidence"],
                             "video": vid, "status": "warning", "actions": ["waive", "request_changes"],
                             "check": c["check_id"]})
-    for r in conn.execute("select * from repair_request where status = 'awaiting_review' order by created_at"):
+    for r in conn.execute("select r.*, p.channel_id, p.title from repair_request r left join production p on p.id = r.fixed_in where r.status = 'awaiting_review' order by r.created_at").fetchall():
+        if channels is not None and r["channel_id"] not in channels:
+            continue
         out.append({"type": "repair", "subject": str(r["id"]), "what": f"Repair: {r['problem']}",
                     "why": "the repair render finished; a person checks it before it counts as resolved",
                     "evidence": {"history": [dict(e) for e in repairs.history(conn, r["id"])][-1:], "fixed_in": str(r["fixed_in"])},
-                    "video": {"production": str(r["fixed_in"])}, "status": r["status"], "actions": ["resolved", "reopened"]})
+                    "video": {"production": str(r["fixed_in"]), "title": r["title"], "channel": str(r["channel_id"] or "")}, "status": r["status"], "actions": ["resolved", "reopened"]})
     for pv in conn.execute("select p.* from prompt_version p where status = 'draft' and exists (select 1 from eval_run r where"
-                           " r.prompt_version_id = p.id and r.passed)"):
+                           " r.prompt_version_id = p.id and r.passed)").fetchall() if not one else []:
         out.append({"type": "prompt_promotion", "subject": str(pv["id"]), "what": f"Promote {pv['role']} v{pv['version']}",
                     "why": "it passed its evaluation set; promotion needs a person", "evidence": {"model": pv["model"]},
                     "video": None, "status": "passed evaluation", "actions": ["promote"]})
     for e in conn.execute("select distinct on (coalesce(channel_id::text, '')) * from risk_event order by"
                           " coalesce(channel_id::text, ''), created_at desc"):
-        if e["kind"] == "threshold_reached":
+        if e["kind"] == "threshold_reached" and (channels is None or e["channel_id"] in channels):
             out.append({"type": "risk", "subject": str(e["id"]), "what": "Risk limit reached", "why": e["trigger"].get("summary"),
                         "evidence": e["trigger"], "video": None, "status": "restricted: " + ", ".join(e["restricted_actions"]),
                         "actions": ["update incidents", "change limit"]})
