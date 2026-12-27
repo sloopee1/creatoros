@@ -85,8 +85,8 @@
       if (opts.go && opts.go.includes("/")) {   /* a page to open next; {key} is filled from the reply, then the form */
         toast("ok", opts.done || "Done", "");
         location = opts.go.replace(/\{(\w+)\}/g, (m, k) => encodeURIComponent(j[k] ?? payload[k] ?? "")); return j; }
-      toast("ok", opts.done || "Done", opts.doneBody || "");
-      if (opts.then) opts.then(j); else if (opts.reload !== false) setTimeout(() => location.reload(), 450);
+      toast("ok", opts.done || (j.status === "open" ? "Asked" : "Done"), opts.doneBody || j.say || "", j.say ? 9000 : undefined);
+      if (opts.then) opts.then(j); else if (opts.reload !== false) setTimeout(() => location.reload(), j.say ? 2600 : 450);   /* time to read what it says */
       return j;
     } catch (err) { const [t, b] = explain(err); toast("bad", t, b); return null; }
     finally { if (btn) { btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); } }

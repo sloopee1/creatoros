@@ -679,6 +679,8 @@ def create_app(dsn: str | None = None, store=None, provider: auth.Provider | Non
     acquisition_web.mount(app, person=person, same_site_post=same_site_post)
     from . import morning                                # the first page: what is ready to schedule
     morning.mount(app, person=person)
+    from . import control                                # the owner's controls: pause, move, refuse, ask for a change
+    control.mount(app, person=person, same_site_post=same_site_post)
     from . import studio                                # episodes and the clip library: load, check, make, search, request
     studio.mount(app, dsn=dsn, store=store, person=person, same_site_post=same_site_post)
     from .planning import web as planning_web           # Phase 4: planning and packaging

@@ -37,6 +37,12 @@ FOOTAGE
  licensed files and original visuals. It never asks YouTube. The clip fetcher is a separate program that works
  only through your own HQ\tvclips\queue.txt, updates itself, and stops asking when YouTube refuses.
 
+YOUR CONTROLS (Morning page)
+ Pause or carry on with everything, one channel or one video. Press Change on a video to move, swap or skip its slot,
+ refuse its topic, put it first, ask for a change in your own words, or mark it as uploaded. CreatorOS does at once what it can.
+ What needs Claude waits for Claude's next run, and the page says when that is. The first time, press Allow it to let
+ CreatorOS voice videos by itself from credits you already have.
+
 EVERY DAY USE
  Open http://localhost:8000. The first page, Morning, lists the videos that are ready to schedule, with the text to
  paste and the thumbnails, and what is late or at risk in the next 7 days. You upload and schedule them yourself.

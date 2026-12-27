@@ -40,7 +40,8 @@ services:
       - ./downloader-health:/downloader-health:ro      # the clip fetcher's status file, read only
       - "${CLIPS_DIR:-./no-clips}:/clips:ro"           # the show clips held, read only
       - ../clip-store:/clip-store:ro                   # the searchable transcripts, read only
-      - ../episodes:/episodes:ro                       # scripts ready to be made
+      - ../episodes:/episodes:ro                       # scripts, jobs and finished videos, read only
+      - ../episodes/_control:/episodes/_control        # what you ask for on the Morning page; the only part of it CreatorOS's pages write
       - ../check-out:/check-out                        # finished videos waiting for the stand-in; removed once it says go
       - ./clip-requests:/clip-requests                 # links the owner asks for; the separate fetcher reads them
     depends_on:
@@ -59,7 +60,13 @@ services:
       CREATOROS_CACHE_DIR: /tmp/cache
       CREATOROS_WORKER_NAME: this-pc
       CREATOROS_VOICE_SAVED: /data/voice-saved      # lines already voiced and paid for; reused, never bought twice
-    volumes: [files:/data:ro]
+      CREATOROS_MAKING: /making
+    volumes:
+      - files:/data:ro
+      - "${CLIPS_DIR:-./no-clips}:/clips:ro"           # the show clips held, read only
+      - ../episodes:/episodes                          # the maker reads jobs from _jobs and puts finished videos beside them
+      - ../episodes/_control:/episodes/_control:ro     # your choices; the maker only reads them
+      - making:/making                                 # painted pieces, which can always be painted again
     depends_on: [app]
     restart: unless-stopped
-volumes: {db: {}, id-data: {}, id-cache: {}, files: {}}
+volumes: {db: {}, id-data: {}, id-cache: {}, files: {}, making: {}}

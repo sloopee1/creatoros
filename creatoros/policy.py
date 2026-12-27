@@ -175,6 +175,8 @@ PERSON_ONLY = {
     "variant.subtitles.approve": "owner", "batch.consent": "owner", "batch.consent.revoke": "owner",
     "resource.limit.set": "owner", "intervention.resolve": "editor", "intervention.resolve.owner": "owner",
     "autonomy.run.cancel": "editor", "autonomy.run.resume": "editor",
+    # Phase 14: the owner's controls on the Morning page. Letting videos be voiced by themselves is the owner's alone.
+    "making.control": "editor", "making.plan": "owner", "making.voice": "owner",
 }
 SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
 # Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or

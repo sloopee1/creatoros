@@ -1,6 +1,6 @@
 """The morning page: what is ready to schedule, with everything to paste, and what is late or at risk this week.
 
-It reads the same files as the posting plan and changes none of them:
+The owner's controls are on this page too (control.py). It reads the same files as the posting plan and changes none of them:
 
     episodes/_plan/plan.json          the slots (through postplan)
     episodes/<slug>/*_FINAL.mp4       the finished video
@@ -331,7 +331,9 @@ def risk(x: dict, now: dt.datetime) -> tuple[str, str, str] | None:
 def gather(conn, me, now: dt.datetime | None = None) -> dict:
     """The page's facts, for the channels this person can reach."""
     now = now or dt.datetime.now(dt.timezone.utc)
+    from . import control
     got, out = postplan.sync(conn), []
+    marked = {k for k, v in control.current(conn)["videos"].items() if v.get("uploaded")}
     chans = [c for c in conn.execute("select id, name, youtube_channel_id from channel order by name").fetchall()
              if auth.may_reach_channel(conn, str(me["user_id"]), c["id"])]
     for c in chans:
@@ -340,7 +342,8 @@ def gather(conn, me, now: dt.datetime | None = None) -> dict:
         items = []
         for s in rows:
             x = look(conn, s, c["name"])
-            x["up"] = on_youtube(conn, c["id"], x)
+            x["seen"] = on_youtube(conn, c["id"], x)
+            x["up"] = x["seen"] or s["slug"] in marked
             x["risk"] = None if x["up"] else risk(x, now)
             items.append(x)
         if items:
@@ -391,7 +394,9 @@ def _card(U, x, linked) -> str:
 
 
 def page(conn, me) -> str:
+    from . import control
     from .ui import components as U
+    control.take_answers(conn)
     g, tz = gather(conn, me), _tz()
     now = g["now"].astimezone(tz)
     items = [(c, x) for c in g["channels"] for x in c["items"]]
@@ -399,7 +404,7 @@ def page(conn, me) -> str:
     risky = sorted([(c, x) for c, x in items if x["risk"]], key=lambda y: y[1]["slot"]["publish_at"])
     late = sum(x["risk"][0] == "Late" for _, x in risky)
     out = U.header("Morning", eyebrow=f"{now:%A %-d %B, %H:%M} Sydney",
-                   lede="What you can schedule now, with everything to paste, and what is late or at risk in the next 7 days. You upload it yourself: set it to Private, "
+                   lede="Every video, where it stands, and what you can do about it. You upload finished ones yourself: set them to Private, "
                         "wait for YouTube's copyright check, then set the time.", actions=U.button("Posting plan", ic="calendar", href="/schedule"))
     for p in g["problems"]:
         out += U.callout("Not read", p, tone="bad")
@@ -411,6 +416,7 @@ def page(conn, me) -> str:
     out += U.grid(U.stat("Ready to schedule", U.num(len(ready)), sub=f"next: {first['slot']['publish_at'].astimezone(tz):%a %-d %b, %H:%M}" if first else "nothing has passed every check", ic="circle-check"),
                   U.stat("Late", U.num(late), sub=f"under {LATE_HOURS} hours to go, or the slot has passed", ic="octagon-alert", tone="bad" if late else ""),
                   U.stat("At risk", U.num(len(risky) - late), sub=f"in the next {DAYS} days, not ready yet", ic="triangle-alert", tone="warn" if len(risky) > late else ""), cols=3)
+    out += '<div style="height:16px"></div>' + control.top(conn, me, g) + control.board(conn, g)
     if ready:
         rows = [[f"{x['slot']['publish_at'].astimezone(tz):%a %-d %b, %H:%M}", c["name"], U.link("#" + x["slot"]["slug"], x["pack"]["title"])] for c, x in ready]
         out += U.section("Ready to schedule", U.card(U.table(["Slot (Sydney)", "Channel", "Video"], rows), flush=True), sub="In order. Click one to jump to its text and thumbnails.")
@@ -425,7 +431,9 @@ def page(conn, me) -> str:
             nxt = next((x for x in c["items"] if x["slot"]["publish_at"] > g["now"]), None)
             body = U.callout("Nothing ready for this channel", f"Next slot: {nxt['slot']['publish_at'].astimezone(tz):%A %-d %B, %H:%M}, {nxt['slot']['title']}." if nxt else "No slot is planned.", tone="info")
         if up:
-            body += U.callout("Already on YouTube", ", ".join(x["slot"]["title"] for x in up) + ".", tone="ok")
+            for word, rows in (("Already on YouTube", [x for x in up if x["seen"]]), ("You marked as uploaded", [x for x in up if not x["seen"]])):
+                if rows:
+                    body += U.callout(word, ", ".join(x["slot"]["title"] for x in rows) + ".", tone="ok")
         half = [x for x in c["items"] if not x["ready"] and not x["up"] and x["sha"]]
         for x in half:                                     # a finished file that did not pass: say exactly what stopped it
             body += U.card(U.table(["Check", "Result", "Detail"], [[w, U.badge("Passed", "ok") if ok else U.badge("Not passed", "bad"), t] for w, ok, t in x["checks"]], dense=True),
