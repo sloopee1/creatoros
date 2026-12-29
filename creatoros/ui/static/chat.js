@@ -28,12 +28,16 @@
         await new Promise((r) => setTimeout(r, document.hidden ? 3000 : 700));
         let j;
         try { j = await (await get("/api/v1/chat/messages/" + id)).json(); miss = 0; }
-        catch (err) { if (err.status === 401) { say(err); return; } if (++miss === 6) CreatorOS.toast("bad", "No connection", "CreatorOS does not answer. This page keeps trying."); if (miss > 120) return; continue; }
+        catch (err) { if (err.status === 401) { const w = document.getElementById("m-" + id); if (w) $(".working", w).outerHTML = '<div class="note-line bad"><span>You are signed out, so this page cannot show the rest. <a href="/auth/login">Sign in</a>, then open the chat again: the answer is kept.</span></div>'; return; } if (++miss === 6) CreatorOS.toast("bad", "No connection", "CreatorOS does not answer. This page keeps trying."); if (miss > 120) return; continue; }
         const old = document.getElementById("m-" + id); if (!old) return;
         const log = $(".clog", c), stick = nearEnd(log), final = !["waiting", "working"].includes(j.state);
-        const keep = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.chatStop;
-        old.outerHTML = j.html;
-        if (keep && !final) { const s = $(`[data-chat-stop="${id}"]`, c); s && s.focus({ preventScroll: true }); }
+        if (final) old.outerHTML = j.html;
+        else {                                         /* only the words change: the Stop button stays the same button under his finger */
+          const n = document.createElement("template"); n.innerHTML = j.html;
+          const text = $(".cb", n.content), was = $(".cb", old), doing = $(".doing", n.content);
+          if (text && !was) old.prepend(text); else if (text && was.innerHTML !== text.innerHTML) was.innerHTML = text.innerHTML;
+          if (doing) $(".doing", old).textContent = doing.textContent;
+        }
         if (stick) toEnd(log);
         if (final) { $(".cstatus", c).innerHTML = j.status; return; }
       }
@@ -41,14 +45,15 @@
   }
 
   async function send(c, text) {
-    text = text.trim(); if (!text || c.dataset.busy) return;
+    text = text.trim(); if (!text) return;
+    if (c.dataset.busy) { CreatorOS.toast("info", "Claude is still answering", "Your message stays in the box. Wait, or press Stop."); return; }
     const t = $(".csay textarea", c), log = $(".clog", c);
     busy(c, true);
     try {
       const j = await CreatorOS.api("/api/v1/chat", { text, talk: c.dataset.talk || null, ...(c.closest(".chat-drawer") ? here() : { path: "/chat" }) });
       const e = $(".cempty", log); e && e.remove();
       log.insertAdjacentHTML("beforeend", j.html);
-      t.value = ""; grow(t); toEnd(log);
+      t.value = ""; store.set("chat-draft", null); grow(t); toEnd(log);
       if (!c.dataset.talk) { c.dataset.talk = j.talk; if (!c.closest(".chat-drawer")) history.replaceState(null, "", "/chat/" + j.talk); const f = $(".dh a", c); if (f) f.href = "/chat/" + j.talk; }
       if (c.closest(".chat-drawer")) store.set("chat-talk", j.talk);
       busy(c, false); watch(c, j.message);
@@ -57,13 +62,26 @@
   }
   const grow = (t) => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * .4) + "px"; };
 
+  /* not connected yet: look again now and then, for five minutes, and open the box as soon as it is */
+  async function comeBack(c) {
+    for (let k = 0; k < 75 && document.contains(c); k++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      if (document.hidden) continue;
+      let j; try { j = await (await get("/api/v1/chat/status")).json(); } catch (e) { if (e.status === 401) return; continue; }
+      const t = $(".csay textarea", c); if (!t) return;
+      $(".cstatus", c).innerHTML = j.html;
+      if (j.ok) { t.disabled = false; busy(c, false); return; }
+    }
+  }
+
   function start(c) {
     toEnd($(".clog", c));
+    const t = $(".csay textarea", c); if (t) { t.value = store.get("chat-draft") || ""; grow(t); if (t.disabled) comeBack(c); }
     $$(".cm.claude", c).filter((m) => ["waiting", "working"].includes(m.dataset.state)).forEach((m) => watch(c, m.dataset.message));
   }
 
   document.addEventListener("submit", (e) => { const f = e.target.closest(".csay"); if (!f) return; e.preventDefault(); send(box(f), $("textarea", f).value); });
-  document.addEventListener("input", (e) => { if (e.target.matches(".csay textarea")) grow(e.target); });
+  document.addEventListener("input", (e) => { if (e.target.matches(".csay textarea")) { grow(e.target); store.set("chat-draft", e.target.value || null); } });
   document.addEventListener("keydown", (e) => {
     if (e.target.matches && e.target.matches(".csay textarea") && e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); send(box(e.target), e.target.value); }
     if (e.key === "Escape" && !$("dialog[open]")) { const d = $(".chat-drawer"); if (d && !d.hidden) close(); }

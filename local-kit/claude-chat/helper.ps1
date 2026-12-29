@@ -3,6 +3,7 @@
 # It opens no network port, runs nothing but the official program with the limits below, and holds no key, password or token.
 param([string]$Phase0 = (Split-Path (Split-Path $PSScriptRoot)), [int]$KeeperPid = 0, [string]$Program = '', [int]$Quiet = 300, [int]$Longest = 1200, [int]$Rest = 400)
 . (Join-Path $PSScriptRoot 'common.ps1')
+$Phase0 = Get-Folder $Phase0
 $Loc = Get-Places $Phase0
 $made = $false
 $mutex = New-Object Threading.Mutex($true, (Get-MutexName $Phase0 'work'), [ref]$made)
@@ -17,9 +18,13 @@ $script:limits = $null; $script:shut = $null
 # Named folders only. A new folder in phase0 stays closed until it is added here. Never: creatoros-local (keys, the clip downloader,
 # database copies), macbook-link, clip-store (its .env), _old, _to_delete, this helper's own files, and anything outside phase0.
 $Open = '^(episodes|research|identities|0 START HERE|channel-setup|winning-template|pipeline-26dec|check-out|(benny|marlo|kenji|quinn|finale|ep|who|repair)[a-z0-9-]*)$'
-$Secret = '(?i)(^\.env|\.env$|\.env\.|secret.*\.(json|txt|env|key)$|^client_secret|token.*\.(json|txt|env)$|credential|password|api[-_ ]?key|\.(key|pem|pfx|p12|ppk|kdbx|sql|dump)$|^id_(rsa|ed25519|ecdsa)|^\.(git|ssh|aws|docker|claude)$)'
-$SecretGlobs = '.env', '.env.*', '*.env', '*.env.*', '*[Ss]ecret*.json', '*[Ss]ecret*.txt', '*[Ss]ecret*.key', 'client_secret*', '*[Tt]oken*.json', '*[Tt]oken*.txt', '*[Cc]redential*', '*[Pp]assword*', '*[Aa]pi[-_]key*', '*[Aa]pikey*',
-  '*.key', '*.pem', '*.pfx', '*.p12', '*.ppk', '*.kdbx', '*.sql', '*.dump', 'id_rsa*', 'id_ed25519*', '.git/**', '.ssh/**', '.aws/**', '.docker/**', '.claude/**'
+# One list of names that are never read, used by both locks: as rules for Claude Code (its search too) and as patterns for guard.ps1.
+$Names = '.env', '.env.*', '*.env', '*.env.*', '*secret*', '*token*', '*credential*', '*password*', '*passwd*', '*apikey*', '*api?key*', '*.key', '*.pem', '*.pfx', '*.p12', '*.ppk', '*.kdbx', '*.sql', '*.dump',
+  'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*'
+$Folders = '.git', '.ssh', '.aws', '.docker', '.claude', '.gnupg'
+$Secret = '(?i)^(' + ((@($Names | ForEach-Object { [regex]::Escape($_).Replace('\*', '.*').Replace('\?', '.') }) + @($Folders | ForEach-Object { [regex]::Escape($_) })) -join '|') + ')$'
+function Any-Case([string]$s) { -join ($s.ToCharArray() | ForEach-Object { if ([char]::IsLetter($_)) { '[' + [char]::ToUpperInvariant($_) + $_ + ']' } else { $_ } }) }
+$SecretGlobs = @($Names | ForEach-Object { Any-Case $_ }) + @($Folders | ForEach-Object { (Any-Case $_) + '/**' })
 
 function Get-Roots {
   $r = @($Loc.desk)
@@ -117,8 +122,8 @@ function Run-Message($m) {
             $r = ($line | ConvertFrom-Json).rate_limit_info
             $script:limits = @{ at = [DateTime]::UtcNow.ToString('o'); status = $r.status; kind = $r.rateLimitType; resets = $r.resetsAt; five_hour = $r.unifiedWindows.five_hour.utilization; seven_day = $r.unifiedWindows.seven_day.utilization }
             if ($r.isUsingOverage) {                                       # the plan is used up and it would go on for extra money: stop
-              if ($r.resetsAt) { $script:shut = ([DateTime]'1970-01-01').AddSeconds([double]$r.resetsAt) } else { $script:shut = [DateTime]::UtcNow.AddHours(1) }
-              $state = 'failed'; $code = 'paid_use'; $more.resets = $script:shut.ToString('o'); Stop-Tree $p; break
+              if ($r.resetsAt) { $script:shut = [DateTimeOffset]::FromUnixTimeSeconds([long]$r.resetsAt).UtcDateTime } else { $script:shut = [DateTime]::UtcNow.AddHours(1) }
+              $state = 'failed'; $code = 'paid_use'; $more.resets = $script:shut.ToString('o'); Write-Whole (Join-Path $Loc.state 'shut.json') (@{ until = $more.resets } | ConvertTo-Json); Stop-Tree $p; break
             }
           } catch { }
         }
@@ -181,6 +186,8 @@ if ($left -and $left.pid) {
   if ($o -and [Math]::Abs(($o.StartTime.ToUniversalTime() - ([DateTime]$left.started).ToUniversalTime()).TotalSeconds) -lt 2) { Stop-Tree $o }
   try { [IO.File]::Delete((Join-Path $Loc.state 'running.json')) } catch { }
 }
+$kept = Read-Json (Join-Path $Loc.state 'shut.json')                       # "stop before it costs money" outlives a restart
+if ($kept -and $kept.until) { try { $script:shut = ([DateTime]$kept.until).ToUniversalTime() } catch { } }
 Say -Now
 $cleaned = [DateTime]::MinValue
 while ($true) {

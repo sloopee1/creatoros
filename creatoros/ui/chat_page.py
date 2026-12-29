@@ -17,8 +17,8 @@ LIMITS = ("This is its own chat. It cannot see your chats on claude.ai, and cann
 
 def _inline(t: str) -> str:
     keep = []
-    t = re.sub(r"`([^`\n]+)`", lambda m: keep.append(m.group(1)) or f"\0{len(keep) - 1}\0", t)
-    t = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", t)
+    t = re.sub(r"`([^`\n]{1,500})`", lambda m: keep.append(m.group(1)) or f"\0{len(keep) - 1}\0", t)
+    t = re.sub(r"\[([^\[\]\n]{1,300})\]\((https?://[^)\s]{1,500})\)", r"\1 (\2)", t)
     t = re.sub(r"\*\*(\S(?:[^*\n]*\S)?)\*\*", r"<b>\1</b>", t)
     t = re.sub(r"(?<![\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])", r"<i>\1</i>", t)
     return re.sub(r"\0(\d+)\0", lambda m: f"<code>{keep[int(m.group(1))]}</code>", t)
@@ -26,7 +26,7 @@ def _inline(t: str) -> str:
 
 def words(text: str) -> str:
     """Claude's text as safe HTML."""
-    text = chat.OPEN_BLOCK.sub("", chat.BLOCK.sub("", text.replace("\r", "").replace("\0", ""))).strip()
+    text = chat.OPEN_BLOCK.sub("", chat.BLOCK.sub("", chat.clean(text))).strip()
     out, para, lst, code, rows = [], [], None, None, []
 
     def shut():
@@ -97,7 +97,7 @@ def bubble(conn, m) -> str:
         secs = max(0, int((clock.now() - m["created_at"]).total_seconds()))
         doing = s["doing"] or ("Writing" if s["live"] else "Thinking" if s["began"] else "Sending it to your PC")
         body = f'<div class="cb">{words(s["text"])}</div>' if s["text"].strip() else ""
-        return (f'{head}{body}<div class="working"><span class="dot live" aria-hidden="true"></span><b>Claude is working</b><span class="meta">{e(doing)}, {secs // 60}:{secs % 60:02d}</span>'
+        return (f'{head}{body}<div class="working"><span class="dot live" aria-hidden="true"></span><b>Claude is working</b><span class="meta doing">{e(doing)}, {secs // 60}:{secs % 60:02d}</span>'
                 f'<button type="button" class="btn sm" data-chat-stop="{m["id"]}">Stop</button></div></div>')
     text = words(m["body"])
     body = f'<div class="cb">{text}</div>' if text else ""

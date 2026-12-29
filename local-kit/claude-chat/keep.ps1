@@ -1,6 +1,7 @@
 # Keeps the chat helper alive: starts it, and starts it again whenever it ends. One copy only. Runs hidden.
 param([string]$Phase0 = (Split-Path (Split-Path $PSScriptRoot)), [string]$Program = '')
 . (Join-Path $PSScriptRoot 'common.ps1')
+$Phase0 = Get-Folder $Phase0
 $Loc = Get-Places $Phase0
 $made = $false
 $mutex = New-Object Threading.Mutex($true, (Get-MutexName $Phase0 'keep'), [ref]$made)

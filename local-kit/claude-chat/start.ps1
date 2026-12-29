@@ -3,6 +3,7 @@
 #   -Stop      only stops it (STOP.cmd)
 param([string]$Phase0 = (Split-Path (Split-Path $PSScriptRoot)), [string]$Program = '', [switch]$Restart, [switch]$Stop, [switch]$KeepOnly)
 . (Join-Path $PSScriptRoot 'common.ps1')
+$Phase0 = Get-Folder $Phase0
 $Loc = Get-Places $Phase0
 foreach ($d in 'chat', 'in', 'out', 'desk', 'state', 'now', 'notes', 'docs') { New-Item -ItemType Directory -Force -Path $Loc[$d] | Out-Null }
 

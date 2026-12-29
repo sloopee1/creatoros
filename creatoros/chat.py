@@ -22,6 +22,7 @@ import os
 import pathlib
 import re
 import time
+import unicodedata
 import uuid
 
 import psycopg
@@ -34,14 +35,25 @@ from .maker import places
 log = logging.getLogger("creatoros.chat")
 ACTIONS = ("move", "swap", "skip", "refuse_topic", "first", "change", "uploaded", "not_uploaded", "pause", "resume")      # never: voice, retry. Those can use credits
 MAX_TEXT, MAX_CARDS, MAX_NOTE = 12000, 5, 20000
-BLOCK = re.compile(r"^```[ \t]*(creatoros|note)\b[ \t]*([^\n`]*)\n(.*?)^```[ \t]*$", re.M | re.S)
-OPEN_BLOCK = re.compile(r"^```[ \t]*(?:creatoros|note)\b.*\Z", re.M | re.S)
+BLOCK = re.compile(r"^[ \t]*```[ \t]*(creatoros|note)\b[ \t]*([^\n`]*)\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
+OPEN_BLOCK = re.compile(r"^[ \t]*```[ \t]*(?:creatoros|note)\b.*\Z", re.M | re.S)
 GONE = dt.timedelta(seconds=25)               # the helper reports every 4 seconds
 PICK_UP = dt.timedelta(seconds=45)
 
 
 class ChatError(ValueError):
     pass
+
+
+def clean(text) -> str:
+    """Text without anything he could not see: control characters, writing-direction marks, zero-width and private characters, half
+    letters. Hidden words must never ride along on a card he presses. The joiner inside an emoji stays."""
+    out = []
+    t = str(text).replace("\r\n", "\n").replace("\r", "\n")
+    for k, c in enumerate(t):
+        if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co", "Cn") or (c == "\u200d" and k and unicodedata.category(t[k - 1]) in ("So", "Sk", "Mn")):
+            out.append(c)
+    return "".join(out)
 
 
 def root() -> pathlib.Path:
@@ -85,12 +97,14 @@ def health() -> dict:
     h = places.read(d / "out/helper.json") if (d / "in").is_dir() and (d / "out").is_dir() else None
     if h is None:
         return _state("no_folder", {})
-    if not isinstance(h, dict) or not h:
-        return _state("not_running", {})
-    beat, mono = h.get("beat"), time.monotonic()
-    was = _seen.get(str(d))
+    mono, was = time.monotonic(), _seen.get(str(d))
+    if not isinstance(h, dict) or not h:                             # it is replaced every 4 seconds: one bad moment is not the end of it
+        if was is None or mono - was[1] > GONE.total_seconds():
+            return _state("not_running", {})
+        h = was[3]
+    beat = h.get("beat")
     if was is None or was[0] != beat:
-        _seen[str(d)] = was = (beat, mono, was is not None)          # third: it changed while we watched
+        _seen[str(d)] = was = (beat, mono, was is not None, h)       # third: it changed while we watched
     try:
         fresh = abs(_utc() - dt.datetime.fromisoformat(str(h["at"]).replace("Z", "+00:00"))) < GONE
     except (KeyError, ValueError, TypeError):
@@ -221,7 +235,7 @@ def _message(conn, talk, his) -> str:
 
 
 def send(conn, me, body) -> dict:
-    text = body.text.strip()
+    text = clean(body.text).strip()
     if not text:
         raise ChatError("Write something first")
     policy.enforce(conn, action="chat.use", actor_kind="person", actor_ref=str(me["user_id"]), context={"subject_id": body.talk or "new"})
@@ -286,7 +300,7 @@ def read_stream(name) -> dict:
     for ln in lines:
         try:
             x = json.loads(ln)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if not isinstance(x, dict) or x.get("parent_tool_use_id"):
             continue
@@ -333,7 +347,7 @@ def _why(s: dict, end: dict) -> tuple[str, str]:
         return code, f"{STATES[code][2]} {STATES[code][3]}"
     if code in FAILED:
         return code, FAILED[code]
-    if re.search(r"no conversation found|this session was started with", said, re.I):
+    if re.search(r"no conversation found|this session was started with|session id .* already in use", said, re.I):
         return "lost", "This chat's memory on your PC is gone."
     if s["error"] in ("rate_limit", "billing_error") or s["status"] == 429 or re.search(r"hit your .*limit|usage limit|out of usage credits", said, re.I):
         t = _when(s["limit"].get("resetsAt"))
@@ -366,8 +380,6 @@ def collect(conn, me) -> None:
             _finish(conn, me, m, "failed", read_stream(m["handover"]), FAILED["gone"])
         return
     s = read_stream(m["handover"])
-    if s["began"]:
-        conn.execute("update chat_talk set has_session = true where id = %s", (m["talk_id"],))
     r = s["result"]
     if end.get("state") == "stopped":
         return _finish(conn, me, m, "stopped", s, "")
@@ -386,7 +398,9 @@ def collect(conn, me) -> None:
 
 
 def _finish(conn, me, m, state, s, problem) -> None:
-    body = s["text"][:190000]
+    body = clean(s["text"])[:190000]
+    if s["began"]:                                           # it exists on his PC now, however this one ended
+        conn.execute("update chat_talk set has_session = true where id = %s", (m["talk_id"],))
     conn.execute("update chat_message set state = %s, body = %s, problem = %s, finished_at = clock_timestamp() where id = %s", (state, body, problem, m["id"]))
     if state == "done":                                      # a stopped or broken answer never leaves cards behind
         _cards(conn, me, m, body)
@@ -400,26 +414,32 @@ def _finish(conn, me, m, state, s, problem) -> None:
 # -- cards and notes ------------------------------------------------------------------------------------
 
 def _cards(conn, me, m, body) -> None:
+    """What the blocks in an answer become. Whatever is wrong with one of them ends as a card that says so, never as a fault."""
     n = 0
     for k, b in enumerate(BLOCK.finditer(body)):
         if n >= MAX_CARDS:
             _card(conn, m, k, "bad", f"Claude wrote more than {MAX_CARDS} cards in one answer. The rest was left out.", "bad")
             break
         n += 1
-        if b.group(1) == "note":
-            try:
-                name = _keep_note(b.group(2), b.group(3))
-                _card(conn, m, k, "note", f"Note kept: {name}", "kept")
-                audit.append(conn, actor_kind="role", actor_ref="claude-chat", action="chat.note", subject=str(m["talk_id"]), detail={"file": name})
-            except (ChatError, OSError) as e:
-                _card(conn, m, k, "bad", f"The note was not kept: {e}.", "bad")
-            continue
+        note, why = b.group(1) == "note", "it could not be read"
         try:
-            asks, target, says = _proposal(conn, me, b.group(3))
-            _card(conn, m, k, "request", says, "open", asks, target)
+            with conn.transaction():
+                if note:
+                    name = _keep_note(b.group(2), b.group(3))
+                    _card(conn, m, k, "note", f"Note kept: {name}", "kept")
+                    audit.append(conn, actor_kind="role", actor_ref="claude-chat", action="chat.note", subject=str(m["talk_id"]), detail={"file": name})
+                else:
+                    asks, target, says = _proposal(conn, me, b.group(3))
+                    _card(conn, m, k, "request", says, "open", asks, target)
+            continue
         except (ChatError, control.ControlError) as e:
-            why = str(e)
-            _card(conn, m, k, "bad", f"Claude suggested something CreatorOS cannot do: {why[:1].lower() + why[1:]}.", "bad")
+            why = clean(e)
+            why = why[:1].lower() + why[1:]
+        except Exception:  # noqa: BLE001 - text from outside must not be able to stop the chat
+            log.exception("a block in an answer broke")
+        _card(conn, m, k, "bad", f"The note was not kept: {why}." if note else f"Claude suggested something CreatorOS cannot do: {why}.", "bad")
+    if OPEN_BLOCK.search(BLOCK.sub("", body)):
+        _card(conn, m, 1000, "bad", "Claude began a card or a note and did not finish it. Ask again.", "bad")
 
 
 def _card(conn, m, k, kind, says, state, asks=None, target=None):
@@ -431,10 +451,11 @@ def _proposal(conn, me, text) -> tuple[dict, dict, str]:
     """One block, checked against the plan. Returns what a press would send, the slot as it is now, and the sentence on the card."""
     try:
         x = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ChatError("the block could not be read") from None
     if not isinstance(x, dict) or not all(isinstance(v, str) for v in x.values()):
         raise ChatError("the block could not be read")
+    x = {clean(k): clean(v) for k, v in x.items()}
     if odd := set(x) - {"action", "slot_id", "channel", "to", "other", "words"}:
         raise ChatError(f"it does not know “{_plain(sorted(odd)[0], 30)}”")
     a = x.get("action")
@@ -463,12 +484,16 @@ def _proposal(conn, me, text) -> tuple[dict, dict, str]:
         target["other"], asks["other"] = control._target(o), str(o["id"])
     if a == "change" and len(words) < 5:
         raise ChatError("it does not say what should change")
+    if words.lower().startswith("use this idea:"):             # the ideas page says it like this, and it means something else there
+        raise ChatError("an idea is chosen on the Ideas page")
     if words and a in ("change", "refuse_topic"):
         asks["words"] = words
     says = control.what({"action": a, "target": target, "words": ""}) + (f", on {target['channel']}" if target.get("title") else "") + "."
     if a == "move" and know:
         says += f" To know: {know}."
-    return asks, target, says
+    if a == "resume" and control.current(conn)["voice_allowed"]:
+        says += " You allowed CreatorOS to voice by itself, so carrying on can use voice credits you already have."
+    return asks, target, clean(says)
 
 
 def _keep_note(name, text) -> str:
@@ -595,6 +620,11 @@ def mount(app, *, person, same_site_post):
         else:
             t = conn.execute("select * from chat_talk where author_ref = %s and last_at > now() - interval '12 hours' order by last_at desc limit 1", (str(me["user_id"]),)).fetchone()
         return HTMLResponse(page.panel(conn, me, t, drawer=True))
+
+    @app.get("/api/v1/chat/status")
+    def status(p=Depends(owner, scope="function")):
+        h = health()
+        return {"ok": h["ok"], "html": page.status_line(h)}
 
     @app.get("/api/v1/chat/messages/{mid}")
     def message(mid: str, p=Depends(owner, scope="function")):

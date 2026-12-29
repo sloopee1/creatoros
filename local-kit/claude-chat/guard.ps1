@@ -10,12 +10,14 @@ try {
   $win = ($env:OS -eq 'Windows_NT')
   if (@('Read', 'Grep', 'Glob') -cnotcontains $q.tool_name) { No 'only reading and searching files is allowed' }
   $t = $q.tool_input
+  foreach ($n in 'file_path', 'path', 'pattern', 'glob') { $v = $t.$n; if ($null -ne $v -and $v -isnot [string]) { No 'that kind of address is not allowed' } }
   $p = if ($q.tool_name -eq 'Read') { [string]$t.file_path } else { [string]$t.path }
   if ($q.tool_name -eq 'Read' -and -not $p) { No 'no file was named' }
   if ($q.tool_name -eq 'Glob') {
     $g = [string]$t.pattern
     if ($g -match '\.\.' -or $g -match '^\s*[~/\\]' -or $g -match ':') { No 'a search has to start inside an allowed folder' }
   }
+  if ($p -and $p -cne $p.Trim().Trim([char]0xFEFF, [char]0x200B, [char]0xA0)) { No 'an address may not begin or end with a space' }
   if (-not $p) { $p = [string]$rules.desk }
   if ($p -match '^\s*~' -or $p -match '^(\\\\|//)' -or $p -match '[\x00-\x1f%]' -or $p -match '^file:') { No 'that kind of address is not allowed' }
   if ($win) {

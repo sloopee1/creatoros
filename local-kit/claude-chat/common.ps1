@@ -4,6 +4,8 @@ $script:Win = ($env:OS -eq 'Windows_NT')
 $script:Utf8 = New-Object Text.UTF8Encoding($false)
 $script:MinVersion = [version]'2.1.300'          # older versions lack the switches used here
 
+function Get-Folder([string]$Path) { [IO.Path]::GetFullPath($Path).TrimEnd('\', '/') }       # one spelling, so one lock
+
 function Get-Shell { (Get-Process -Id $PID).Path }
 
 function Get-Places([string]$Phase0) {
@@ -38,7 +40,7 @@ function Write-Log([string]$State, [string]$Text) {
 
 function Get-MutexName([string]$Phase0, [string]$What) {
   $h = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Phase0.ToLowerInvariant()))
-  'CreatorOS-chat-' + $What + '-' + (($h[0..7] | ForEach-Object { $_.ToString('x2') }) -join '')
+  'Global\CreatorOS-chat-' + $What + '-' + (($h[0..7] | ForEach-Object { $_.ToString('x2') }) -join '')
 }
 
 # The first of these that exists. Only the real program, a .exe: never a script that calls it, never the copy inside another app.
@@ -95,8 +97,10 @@ function Invoke-Claude([string]$Exe, [string]$Arguments, [string]$Dir, [int]$Sec
 }
 
 function Stop-Tree($p) {
-  try { if ($script:Win) { & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null } else { $p.Kill($true) } } catch { }
-  try { $p.WaitForExit(5000) | Out-Null } catch { }
+  # taskkill writes to its error stream when a child is already gone; in Windows PowerShell that must not end this half way
+  $ErrorActionPreference = 'Continue'
+  try { if ($script:Win) { $null = & taskkill.exe /PID $p.Id /T /F 2>&1 } else { $p.Kill($true) } } catch { }
+  try { $null = $p.WaitForExit(4000); if (-not $p.HasExited) { $p.Kill(); $null = $p.WaitForExit(4000) } } catch { }
 }
 
 # ok, missing, not_official, old, signed_out, other_login (a key or something else instead of the plan), broken
