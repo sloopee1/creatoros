@@ -737,8 +737,9 @@ def render_dashboard(conn, me, only=None) -> str:
     published video's data completeness, and each prediction against what actually happened. Returns a page body.
     For all channels: one line each, with the detail folded away. `only`: one channel, in full."""
     from html import escape as e
-    from . import clock, connect_page
+    from . import clock, connect_page, diagnosis
     from .ui import charts as CH
+    from .ui import results_block
     from .ui import components as U
     from .ui.web import channel_views
     from .ui import parts as P
@@ -796,7 +797,8 @@ def render_dashboard(conn, me, only=None) -> str:
                     "no files yet: YouTube takes up to 2 days for the first ones, then adds the previous 30 days"
                 ob = U.button("Switch off", size="sm", kind="ghost", act=f"/api/v1/channels/{cid}/youtube/reach/off", done="Switched off",
                               confirm="Switch the impressions report off?") if owner else ""
-                chk = (f'{rs["files_with_figures"]} with figures, {rs["empty_files"]} empty'
+                chk = (f'{rs["files_with_figures"]} with figures, {rs["empty_files"]} with no rows for that day'
+                       + (f', {rs["unread_files"]} could not be read (0 bytes) and will be fetched again' if rs["unread_files"] else "")
                        + (f', {rs["unchecked_files"]} to re-check on the next fetch' if rs["unchecked_files"] else "")
                        + (f', {rs["unrecognised_rows"]} row(s) in a format CreatorOS did not recognise' if rs["unrecognised_rows"] else ""))
                 conn_kv.append(("Impressions and CTR", U.raw(U.badge(f"on since {when(rs['since'])}", "ok")
@@ -827,14 +829,14 @@ def render_dashboard(conn, me, only=None) -> str:
                         [d.strftime("%-d %b") for d in labels], height=200, title=f"Daily views, {ch['name']}",
                         empty_title="No daily figures yet", empty_body="Connect this channel to YouTube and fetch; YouTube reports 2–3 days behind.")
         fr = analytics.freshness(conn, ch["id"])["videos"]
+        outs = conn.execute("select * from publication where channel_id = %s and yt_video_id is not null and published_at is not null order by published_at desc limit 12", (ch["id"],)).fetchall() if only is not None else []
         v_rows, v_cls, pva = [], [], []
         for v in fr:
             pub = conn.execute("select id, published_at, published_at_source, method from publication where id = %s",
                                (v["publication_id"],)).fetchone()
             preds = ledger.compare(conn, pub["id"])
             measured = [x for x in preds if x["status"] == "measured"]
-            auto = conn.execute("select created_at from autopsy where publication_id = %s order by created_at desc limit 1",
-                                (pub["id"],)).fetchone()
+            look = next(iter(diagnosis.kept(conn, pub["id"])), None)
             bad = not (v["complete"] and not v["stale"])
             days = ("too recent: YouTube runs 2–3 days behind" if v["days_expected_settled"] == 0 else days_text(v))
             last_dt = pub_last(v)
@@ -842,20 +844,21 @@ def render_dashboard(conn, me, only=None) -> str:
                            U.raw(f'{e(when(pub["published_at"]))}<div class="meta">{e(SOURCE_LABEL.get(pub["published_at_source"], "?"))}</div>'),
                            U.raw((U.badge("incomplete", "warn") + " " if bad and v["days_expected_settled"] else "") + f'<span class="small">{e(days)}</span>'),
                            U.raw(e(when(last_dt) if last_dt else "never") + (" " + U.badge("stale", "warn") if v["stale"] else "")),
-                           U.raw(f'<span class="num">{len(preds)} made, {len(measured)} measured</span>'), e(when(auto["created_at"])) if auto else "none"])
+                           U.raw(f'<span class="num">{len(preds)} made, {len(measured)} measured</span>'), U.raw(f'{e(look["title"])}<div class="meta">{e(when(look["at"]))}</div>') if look else "Not looked at yet"])
             v_cls.append("row-warn" if bad and v["days_expected_settled"] else "")
-            for x in preds:
-                pva.append({"label": f'{v["title"][:18]} · {x["metric"]} {x["horizon_hours"]}h', "low": x["low"], "high": x["high"],
+            for x in [x for x in preds if x["metric"] == "views"]:      # one scale: views. The rest is in each video's own fold
+                pva.append({"label": f'{v["title"][:18]} · day {x["horizon_hours"] / 24:g}', "low": x["low"], "high": x["high"],
                             "predicted": x["predicted"], "actual": x["actual"], "note": x["status"]})
-        vids = U.table(["Video", "Published (source)", "Days settled", "Last data", "Predictions", "Autopsy"], v_rows, row_cls=v_cls,
+        vids = U.table(["Video", "Published (source)", "Days settled", "Last data", "Predictions", "Last look"], v_rows, row_cls=v_cls,
                        empty_state=U.empty("No published videos recorded", "Published videos appear here once YouTube reports them.", ic="film", compact=True))
         lag = (U.callout(f"Detailed figures up to {upto_day:%-d %b %Y}",
                          "YouTube releases each day's analytics 2–3 days after it ends, so the newest days are in Studio first."
                          " Views now (above) is current.", tone="info", ic="clock") if upto_day else "")
         full = U.section(ch["name"] if only is None else "Results", f'<div class="stack">{live_card}{lag}{U.grid(U.card(U.kv(conn_kv), title="Connection", ic="link"), U.card(chart, title="Daily views", ic="chart-line", sub="last 28 days" + (" · sample data" if sample else "")), cols=2, cls="g-side")}'
                              + U.card(vids, title="Published videos", ic="film", flush=True)
-                             + U.card(CH.predicted_vs_actual(pva), title="Predicted against what happened", ic="target",
-                                      sub="Ranges are the prediction's own; nothing here is estimated after the fact.") + "</div>",
+                             + U.card(CH.predicted_vs_actual(pva), title="Views: predicted against what happened", ic="target",
+                                      sub="Ranges are the prediction's own; nothing here is estimated after the fact.")
+                             + (U.section("Each video", results_block.each_video(conn, outs), sub="Where the first weak step was, who sent the viewers, and what was said before. Newest first.") if outs else "") + "</div>",
                          actions=btns + (" " + U.sample_badge() if sample else ""))
         out.append(full if only is not None else f'<details class="fold"><summary>{P.tag(looks[ch["id"]])} in detail</summary>{full}</details>')
     comps = conn.execute("select id, label, yt_channel_id from competitor order by label").fetchall() if only is None else []

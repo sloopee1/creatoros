@@ -620,7 +620,9 @@ def video_page(conn, me, slot_id) -> str:
         pack = U.section("Everything to paste", morning._card(U, x, exists), sub="Upload it as Private, wait for YouTube's copyright check, then set the time.")
     elif x["sha"] and not up:                                 # a finished file that did not pass: say exactly what stopped it
         pack = U.section("What it has passed", U.card(U.table(["Check", "Result", "Detail"], [[w, U.badge("Passed", "ok") if ok else U.badge("Not passed", "bad"), d] for w, ok, d in x["checks"]], dense=True), flush=True))
-    return out + (pack + can if x["ready"] and not up else can + pack)
+    from .ui import results_block
+    known = results_block.for_video(conn, s["channel_id"], slug, x["verdicts"]) if slug else ""      # once it is out, what happened comes before what can be done
+    return out + (known + can + pack if up else pack + can + known if x["ready"] else can + pack + known)
 
 
 class Ask(BaseModel):

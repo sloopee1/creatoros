@@ -38,6 +38,7 @@ WINDOW_REPORTS = {  # dimension -> metrics, over the video's whole life so far
     "elapsedVideoTimeRatio": ["audienceWatchRatio", "relativeRetentionPerformance"],
     "country": ["views", "estimatedMinutesWatched"],
 }
+SENDERS = "relatedVideo"          # window dimension: the videos whose viewers came to ours through Suggested, by ID only
 PROVISIONAL_DAYS = 3
 VIDEO_BATCH = 200
 
@@ -130,6 +131,7 @@ def _query(run, api, token, what, params) -> dict | None:
 
 def discover_uploads(run: Run, api: GoogleAPI, token: str, channel_id, *, max_pages: int = 20) -> None:
     """Record every upload on the channel as a publication, keeping what is already known."""
+    from . import learning
     conn = run.conn
     ch = api.get(DATA_API + "channels", {"part": "contentDetails", "mine": "true"}, token=token)
     uploads = ch["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
@@ -143,7 +145,9 @@ def discover_uploads(run: Run, api: GoogleAPI, token: str, channel_id, *, max_pa
             title = it["snippet"].get("title") or vid
             old = conn.execute("select id, published_at, published_at_source, title from publication where yt_video_id = %s",
                                (vid,)).fetchone()
-            if old is None:
+            if old is None and learning.join_upload(conn, channel_id, vid, title, pub):
+                run.counts["publications_found"] += 1        # it was planned and predicted here before it went out
+            elif old is None:
                 conn.execute("insert into publication (workspace_id, channel_id, yt_video_id, title, published_at,"
                              " published_at_source, method, source, author_kind, author_ref) values (app_workspace(),"
                              " %s, %s, %s, %s, 'youtube_api', 'unknown', 'youtube_api', 'step', 'analytics')",
@@ -161,6 +165,20 @@ def discover_uploads(run: Run, api: GoogleAPI, token: str, channel_id, *, max_pa
         page = res.get("nextPageToken")
         if not page:
             break
+
+
+def senders(run: Run, api: GoogleAPI, token: str, channel_id, vid: str, d0: dt.date, end: dt.date) -> None:
+    """Which videos send viewers to this one through Suggested: YouTube's 25 biggest. IDs and our own figures only; nothing about
+    the other video is asked for. The list is replaced whole, so one that drops out does not linger."""
+    rep = _query(run, api, token, f"senders {vid}", {"startDate": d0.isoformat(), "endDate": end.isoformat(), "dimensions": "insightTrafficSourceDetail",
+                 "filters": f"video=={vid};insightTrafficSourceType==RELATED_VIDEO", "metrics": "views,estimatedMinutesWatched", "sort": "-views", "maxResults": 25})
+    if rep is None:
+        return                                       # refused: what we hold stays, and the run says so
+    run.conn.execute("delete from metric_value where channel_id = %s and yt_video_id = %s and grain = 'window' and dimension = %s", (channel_id, vid, SENDERS))
+    for dims, mets in _rows(rep):
+        for m, v in mets.items():
+            store(run, channel_id=channel_id, yt_video_id=vid, grain="window", start=d0, end=end, metric=m, value=v, dimension=SENDERS,
+                  dim_value=str(dims["insightTrafficSourceDetail"]))
 
 
 def ingest_channel(conn, app: OAuthApp, api: GoogleAPI, channel_id, *, start: dt.date | None = None,
@@ -225,12 +243,14 @@ def ingest_channel(conn, app: OAuthApp, api: GoogleAPI, channel_id, *, start: dt
                     for m, v in mets.items():
                         store(run, channel_id=channel_id, yt_video_id=p["yt_video_id"], grain="window", start=d0,
                               end=end, metric=m, value=v, dimension=dim, dim_value=str(dims[dim]))
-        from . import reach   # impressions and CTR, if the reach report is switched on
+            senders(run, api, token, channel_id, p["yt_video_id"], d0, end)
+        from . import ledger, reach   # impressions and CTR, if the reach report is switched on
         try:
             reach.import_new(run, api, token, channel_id, grant["youtube_channel_id"])
         except Unavailable as e:
             run.unavailable.update(REACH_NOT_HERE)
             run.error("reach report", e)
+        ledger.review_due(conn, channel_id)       # the day-7 and day-28 looks that these figures make possible
     except NeedsReauth as e:
         run.error("token", e)
         return run.finish(f"connection needs to be made again: {e}")
@@ -282,4 +302,4 @@ def freshness(conn, channel_id) -> dict:
                     "stale": got["last"] is None or (dt.datetime.now(dt.timezone.utc) - got["last"]).days >= 2})
     return {"videos": out, "source": SOURCE, "not_available": REACH_NOT_HERE,
             "note": "Days are Pacific time. The last 3 days are provisional: YouTube may still revise them."
-                    " Impressions and impressions CTR are not available from the Analytics API."}
+                    " Impressions and impressions CTR come from the impressions report, not from the Analytics API."}

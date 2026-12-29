@@ -165,7 +165,7 @@ PERSON_ONLY = {
     "opportunity.create": "editor", "opportunity.evidence": "editor", "opportunity.status": "editor",
     "opportunity.compare": "editor", "revenue.record": "editor", "proposal.create": "editor", "proposal.review": "owner",
     "rules.set": "owner", "rules.decide": "owner", "trial.create": "editor", "trial.approve": "owner", "trial.update": "editor",
-    "lesson.propose": "editor", "lesson.review": "reviewer", "lesson.approve": "owner", "lesson.adopt": "owner",
+    "publication.match": "editor", "lesson.propose": "editor", "lesson.review": "reviewer", "lesson.approve": "owner", "lesson.adopt": "owner",
     "comparer.rule_change": "owner", "comparer.outcome": "reviewer",
     # Phase 9: derivatives, localisation and supervised autonomy. The system may plan, check and run authorised
     # steps; choosing, reviewing, approving and consenting stay with people.

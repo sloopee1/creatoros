@@ -103,20 +103,32 @@ def import_new(run: Run, api: GoogleAPI, token: str, channel_id, youtube_channel
         page = res.get("nextPageToken")
         if not page:
             break
-    # a file imported before its contents were recorded (file_bytes null) is checked again
+    # A file imported before its contents were recorded (file_bytes null) is checked again. So is one of zero bytes: YouTube
+    # writes a heading line even for a day without data, so an empty file means it was not really read.
     seen = {r["google_report_id"]: r for r in conn.execute(
-        "select id, google_report_id, file_bytes from reach_report where reach_job_id = %s", (j["id"],))}
+        "select id, google_report_id, file_bytes, start_time, google_created from reach_report where reach_job_id = %s", (j["id"],))}
+    newest = {}                                      # the newest file really read, for each period
+    for r in seen.values():
+        if r["file_bytes"]:
+            newest[r["start_time"]] = max(r["google_created"], newest.get(r["start_time"], r["google_created"]))
     files = rechecked = 0
+    unread = []
     for rep in sorted(reports, key=lambda r: r["createTime"]):
         old = seen.get(rep["id"])
-        if old is not None and old["file_bytes"] is not None:
+        if old is not None and old["file_bytes"]:
             continue
-        text = api.get(rep["downloadUrl"], {}, token=token, raw=True)["text"]
+        got_file = api.get(rep["downloadUrl"], {}, token=token, raw=True)
+        text = got_file["text"]
+        if not text:
+            unread.append(f'{got_file["status"]}, {got_file["type"]}')
+        late = _t(rep["createTime"]) < newest.get(_t(rep["startTime"]), _t(rep["createTime"]))   # YouTube replaced it: its figures are out of date
         lines = [ln for ln in text.splitlines() if ln.strip()]
         stored = skipped = unmatched = 0
         for row in csv.DictReader(io.StringIO(text)):
             if row.get("channel_id") != youtube_channel_id or not row.get("video_id"):
                 skipped += 1
+                continue
+            if late:
                 continue
             day = dt.datetime.strptime(row["date"], "%Y%m%d").date()
             got = 0
@@ -140,7 +152,9 @@ def import_new(run: Run, api: GoogleAPI, token: str, channel_id, youtube_channel
                      " 'step', 'reach')",
                      (j["id"], rep["id"], _t(rep["startTime"]), _t(rep["endTime"]), _t(rep["createTime"]), stored, skipped, *info))
         files += 1
-    return {"files": files, "rechecked": rechecked}
+    if unread:                                       # said with what YouTube answered, never guessed at
+        run.error("impressions files", YouTubeError(f"{len(unread)} file(s) came back with 0 bytes (answer: {'; '.join(sorted(set(unread))[:3])})"))
+    return {"files": files, "rechecked": rechecked, "unread": len(unread)}
 
 
 def status(conn, channel_id) -> dict:
@@ -148,9 +162,10 @@ def status(conn, channel_id) -> dict:
     if j is None:
         return {"on": False}
     last = conn.execute("select max(end_time) as upto, count(*) as files, count(*) filter (where rows_stored > 0) as with_rows,"
-                        " count(*) filter (where file_bytes is not null and data_lines = 0) as empty,"
+                        " count(*) filter (where file_bytes > 0 and data_lines = 0) as empty,"
+                        " count(*) filter (where file_bytes = 0) as unread,"
                         " count(*) filter (where file_bytes is null) as unchecked, coalesce(sum(rows_unmatched), 0) as unmatched"
                         " from reach_report where reach_job_id = %s", (j["id"],)).fetchone()
     return {"on": True, "since": j["created_at"], "files": last["files"], "data_up_to": last["upto"],
-            "files_with_figures": last["with_rows"], "empty_files": last["empty"], "unchecked_files": last["unchecked"],
+            "files_with_figures": last["with_rows"], "empty_files": last["empty"], "unread_files": last["unread"], "unchecked_files": last["unchecked"],
             "unrecognised_rows": last["unmatched"]}

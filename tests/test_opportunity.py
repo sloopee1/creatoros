@@ -5,7 +5,7 @@ import uuid
 import psycopg
 import pytest
 
-from creatoros import auth, db, finance, policy, retention
+from creatoros import auth, clock, db, finance, policy, retention
 from creatoros.opportunity import comparer, intel, lessons, proposals, rules, trials
 from creatoros.opportunity.common import OpportunityError
 from creatoros.planning import compare as P4
@@ -46,6 +46,12 @@ def metric(O, value, *, metric="views", day=10, channel=None, video=None, provis
         " 'youtube_analytics', 'step', 'ingest') returning id",
         (channel or O["ch"], video, TODAY - dt.timedelta(days=day), TODAY - dt.timedelta(days=day), metric, value,
          provisional)).fetchone()["id"]
+
+
+def told(**kw):
+    """What every new lesson must also say (phase 17)."""
+    return {"format": "coded explainer", "sample": "2 videos, 9,000 views", "alternatives": ["the season helped both", "both were on the same famous lighthouse"],
+            "use": "pick the next lighthouse topic first", "recheck_by": (clock.today() + dt.timedelta(days=60)).isoformat(), "recheck_how": "two lighthouse videos that miss the bar", **kw}
 
 
 def opp(O, actor=None, channel=True, **kw):
@@ -496,7 +502,7 @@ def test_09_a_lesson_from_experiments_is_reviewed_approved_adopted_and_used(O):
                             kind="tentative", scope="workspace", trial_ids=[t1])
         t2 = _run_trial(O, oid, outcome_views=4000, actor=O["editor"])
         lid = lessons.propose(c, actor=O["editor"], statement="Lighthouse topics find an audience on this channel",
-                              factor="topic", kind="confirmed", scope="this_channel", trial_ids=[t1, t2])
+                              factor="topic", kind="confirmed", scope="this_channel", trial_ids=[t1, t2], detail=told())
         x = lessons.get(c, lid)
         assert x["confidence"] == "medium" and x["channel_id"] == O["ch"] and len(x["evidence"]) == 2
         assert x["evidence"][0]["observed"]["metric_value_ids"]                      # its evidence keeps its provenance

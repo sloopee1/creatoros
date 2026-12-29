@@ -27,6 +27,8 @@ class FakeGoogle:
         self.competitors = {}  # channel id -> {"title", "subs", "videos": [(id, title, views, published)]}
         self.api_key = "fake-api-key"
         self.owner_of = {}    # video id -> owning channel, for videos the stand-in should vouch for
+        self.senders = {}     # video id -> {sending video id: {"views", "estimatedMinutesWatched"}}
+        self.reach_empty = False
         self.reach_jobs = {}  # Reporting API job id -> {"reportTypeId", "name"}
         self.reach_files = []  # {"id", "start", "end", "created", "rows": [(yyyymmdd, channel, video, impr, ctr)]}
 
@@ -142,9 +144,11 @@ class FakeGoogle:
                 return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
             return httpx.Response(200, json={"reports": [
                 {"id": f["id"], "jobId": jid, "startTime": iso(f["start"]), "endTime": iso(f["end"]),
-                 "createTime": iso(f["created"]), "downloadUrl": f"https://youtubereporting.googleapis.com/v1/media/{f['id']}"}
+                 "createTime": iso(f["created"]), "downloadUrl": f"https://youtubereporting.googleapis.com/v1/media/{f['id']}?alt=media"}
                 for f in self.reach_files]})
         if path.startswith("/v1/media/") and req.method == "GET":
+            if req.url.params.get("alt") != "media" or self.reach_empty:
+                return httpx.Response(200, text="")         # what the real service gave 46 times when the address lost its "?alt=media"
             f = next(x for x in self.reach_files if x["id"] == path.rsplit("/", 1)[1])
             lines = [f.get("header") or "date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr"]
             lines += [",".join(str(c) for c in r) for r in f["rows"]]
@@ -154,13 +158,14 @@ class FakeGoogle:
     def analytics(self, p):
         metrics = p["metrics"].split(",")
         dims = p.get("dimensions", "").split(",")
-        named = set(metrics) | ({"views_total"} if dims == ["video"] else set())
+        filt = p.get("filters", "").split(";")
+        named = set(metrics) | set(dims) | ({"views_total"} if dims == ["video"] else set())
         if any(m.startswith("videoThumbnail") for m in metrics) or self.refuse & named:
             return httpx.Response(400, json={"error": {"errors": [{"reason": "badRequest"}],
                                                        "message": "Unknown identifier (videoThumbnailImpressions)"}})
         dims = p.get("dimensions", "").split(",")
         start, end = dt.date.fromisoformat(p["startDate"]), dt.date.fromisoformat(p["endDate"])
-        vids = p["filters"].removeprefix("video==").split(",") if "filters" in p else None
+        vids = filt[0].removeprefix("video==").split(",") if "filters" in p else None
         heads = [{"name": d, "columnType": "DIMENSION"} for d in dims] + [{"name": m, "columnType": "METRIC"} for m in metrics]
         rows = []
         if dims == ["day"]:
@@ -180,6 +185,10 @@ class FakeGoogle:
             rows = [[vids[0], tot]] if tot else []      # like YouTube: no activity, no row
         elif dims == ["insightTrafficSourceType"]:
             rows = [[k, *[val.get(m) for m in metrics]] for k, val in self.traffic.get(vids[0], {}).items()]
+        elif dims == ["insightTrafficSourceDetail"]:
+            assert filt[1:] == ["insightTrafficSourceType==RELATED_VIDEO"] and int(p["maxResults"]) <= 25
+            got = sorted(self.senders.get(vids[0], {}).items(), key=lambda kv: -kv[1]["views"])[:int(p["maxResults"])]
+            rows = [[k, *[val.get(m) for m in metrics]] for k, val in got]
         elif dims == ["elapsedVideoTimeRatio"]:
             rows = [[r, a, b] for r, a, b in self.retention.get(vids[0], [])]
         elif dims == ["country"]:

@@ -542,12 +542,15 @@ def test_baseline_predictions_compare_and_autopsy_with_evidence(conn, ws, g, app
         topics = {f["topic"]: f for f in rep["findings"]}
         assert {"prediction", "launch", "ctr", "retention", "traffic"} <= set(topics)
         assert "weak" in topics["launch"]["claim"]
-        assert "below" in topics["ctr"]["claim"] and topics["ctr"]["strength"] == "likely (correlation)"
-        assert "opening lost most people" in topics["retention"]["claim"]
-        assert "above usual" in topics["retention"]["claim"]   # 720 s against about 170 s is not "usual"
+        # the verdict is the diagnosis's, which weighs the sample; the fixed cut-offs and "lost most people" are gone (phase 17)
+        dx = topics["diagnosis"]["evidence"][0]["diagnosis"]
+        assert rep["findings"][0]["topic"] == "diagnosis" and dx["code"] == "PACKAGE_OR_TOPIC" and dx["compared"] == 4 and rep["rule_version"] == "autopsy-rules@2"
+        assert "2.0% clicked" in topics["ctr"]["claim"] and "fit a true rate of" in topics["ctr"]["claim"] and topics["ctr"]["strength"] == "measured"
+        assert "720 s" in topics["retention"]["claim"] and "the middle of 4 earlier videos" in topics["retention"]["claim"]
+        assert not any(w in f["claim"] for f in rep["findings"] for w in ("lost most people", "likely limit", "well below"))
         assert all(f["evidence"] for f in rep["findings"])                 # every conclusion names its figures
         assert any("do not prove causes" in u for u in rep["uncertainties"]) and "not YouTube metrics" in rep["disclosure"]
-        stored = conn.execute("select findings from autopsy where publication_id = %s", (pid,)).fetchone()["findings"]
+        stored = conn.execute("select findings from autopsy where publication_id = %s order by created_at desc limit 1", (pid,)).fetchone()["findings"]
         assert len(stored) == len(rep["findings"])
 
 

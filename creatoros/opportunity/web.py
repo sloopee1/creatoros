@@ -16,8 +16,9 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from .. import clock, policy
+from .. import learning
 from . import comparer, intel, lessons, proposals, rules, trials
-from .common import OpportunityError
+from .common import OpportunityError, ask
 
 
 def _j(x):
@@ -30,6 +31,16 @@ def e(x):
 
 def _date(v):
     return dt.datetime.fromisoformat(v) if isinstance(v, str) else v
+
+
+def _match(c, a, b):
+    from .. import ledger
+    try:
+        planned, upload = _uuid(b["planned_id"]), _uuid(b["upload_id"])
+    except HTTPException:
+        raise OpportunityError("no such video") from None
+    ask(c, "publication.match", a, channel_id=ledger._pub(c, planned)["channel_id"])
+    learning.match(c, planned, upload, actor=a)
 
 
 ACTIONS = {   # action -> (function, needs actor) ; arguments come from the JSON body
@@ -54,11 +65,16 @@ ACTIONS = {   # action -> (function, needs actor) ; arguments come from the JSON
     "trial.start": lambda c, a, b: trials.start(c, b["trial_id"], actor=a),
     "trial.cancel": lambda c, a, b: trials.cancel(c, b["trial_id"], actor=a, note=b.get("note", "")),
     "trial.complete": lambda c, a, b: trials.complete(c, b.pop("trial_id"), actor=a, **b),
+    "trial.start_suggested": lambda c, a, b: {"id": learning.start_trial(c, b["line_id"], b["sha"], actor=a)},
+    "trial.settle": lambda c, a, b: trials.settle(c, b["trial_id"], actor=a),
+    "lesson.add_suggested": lambda c, a, b: {"id": learning.add_lesson(c, b["line_id"], b["sha"], actor=a)},
+    "publication.match": _match,
     "lesson.propose": lambda c, a, b: {"id": lessons.propose(c, actor=a, **b)},
     "lesson.submit": lambda c, a, b: lessons.submit(c, b["lesson_id"], actor=a),
     "lesson.review": lambda c, a, b: lessons.review(c, b["lesson_id"], actor=a, note=b.get("note", "")),
     "lesson.decide": lambda c, a, b: lessons.decide(c, b["lesson_id"], b["decision"], actor=a, note=b.get("note", "")),
     "lesson.adopt": lambda c, a, b: lessons.adopt(c, b["lesson_id"], actor=a),
+    "lesson.recheck": lambda c, a, b: lessons.recheck(c, b["lesson_id"], actor=a, note=b.get("note", "")),
     "lesson.retire": lambda c, a, b: lessons.retire(c, b["lesson_id"], actor=a, note=b.get("note", "")),
     "comparer.report": lambda c, a, b: comparer.report(c, actor=a),
     "comparer.change_weight": lambda c, a, b: comparer.change_weight(c, b["factor"], b["weight"], actor=a,
@@ -350,14 +366,28 @@ def render_rules(conn, actor):
             + '<div class="stack">' + "".join(cards) + recent + "</div>")
 
 
+def _names(conn):
+    return {r["id"]: r["name"] for r in conn.execute("select id, name from channel")}
+
+
+def _lesson_list(conn, xs, names) -> str:
+    from ..ui import components as U, results_block as R
+    if not xs:
+        return U.card(U.empty("No lessons yet", "A lesson comes from a finished test and counts only once you have approved it.", ic="lightbulb", compact=True))
+    return "".join(R.lesson(conn, x, channel_names=names) for x in xs)
+
+
 def render_learning(conn, actor, channel) -> str:
-    """One channel's experiments and lessons on one page. Lessons for every channel are named as such."""
-    from ..ui import components as U
+    """One channel: what was predicted, what is being tested, and what it taught. Lessons for every channel are named as such."""
+    from ..ui import components as U, results_block as R
+    names = _names(conn)
     ls = [x for x in lessons.library(conn, actor) if x["channel_id"] in (channel, None)]
-    rows = [[e(x["statement"]), "This channel" if x["channel_id"] else "Every channel", U.status(x["status"]), e(x["confidence"])] for x in ls]
-    return (U.header("Experiments and lessons", lede="What was tested on this channel, and what it taught. An experiment changes one thing and says in advance what would count as success.")
-            + U.section("Experiments", render_trials(conn, actor, channel))
-            + U.section("Lessons", U.card(_table(["Lesson", "Holds for", "Status", "Confidence"], rows, ("No lessons yet", "A lesson is proposed from a finished experiment and reviewed by a person.")), flush=True)))
+    note = R.files_note(conn, names[channel])          # first: it reads new predictions in
+    return (U.header("Experiments and lessons", lede="What each video was expected to do, what happened, and what that taught. One good or bad video never becomes a rule.")
+            + R.suggestions(conn, channel) + R.matching(conn, channel)
+            + U.section("Said before, happened after", R.predictions(conn, channel) + note, sub="Each is locked before the video goes out. Only a locked one is scored.")
+            + U.section("Experiments", render_trials(conn, actor, channel), sub="A test fixes its videos and its pass mark first. A few videos can give a lead, never a proof.")
+            + U.section("Lessons", _lesson_list(conn, ls, names), sub="A lesson past its check date is no longer used."))
 
 
 def render_trials(conn, actor, channel=None):
@@ -369,7 +399,8 @@ def render_trials(conn, actor, channel=None):
                          ("No experiments yet", "An experiment changes one thing and says in advance what would count as success.")), flush=True)
     if channel is not None:
         return body
-    return U.header("Experiments", lede="Results come from YouTube's own figures; too little data is called inconclusive. Running one changes nothing on YouTube.") + body
+    from ..ui import results_block as R
+    return U.header("Experiments", lede="Results come from YouTube's own figures; too little data is called inconclusive. Running one changes nothing on YouTube.") + R.suggestions(conn, None, _names(conn)) + body
 
 
 def render_trial(conn, actor, tid):
@@ -380,19 +411,23 @@ def render_trial(conn, actor, tid):
     tid_s = str(t["id"])
     acts = {"proposed": [("Submit for approval", "trial.submit", "primary")], "awaiting_approval": [("Approve", "trial.approve", "primary")],
             "approved": [("Start", "trial.start", "primary")]}.get(t["status"], [])
+    groups = (t["packaging"] or {}).get("groups")
     actions = "".join(U.button(lbl, kind=k, act=f"/api/v1/opportunity/{a}", body={"trial_id": tid_s}, done="Done",
                                form={"title": lbl, "fields": [{"name": "note", "label": "Note", "required": False}]} if a != "trial.start" else None)
                       for lbl, a, k in acts)
+    if groups and t["status"] == "running":
+        actions += U.button("Work out the result", kind="primary", act="/api/v1/opportunity/trial.settle", body={"trial_id": tid_s}, done="Worked out")
     if t["status"] not in ("completed", "inconclusive", "failed", "cancelled"):
         actions += U.button("Cancel", kind="danger-ghost", act="/api/v1/opportunity/trial.cancel", body={"trial_id": tid_s}, done="Cancelled",
                             form={"title": "Cancel this experiment?", "danger": True, "fields": [{"name": "note", "label": "Why", "min": 3}]})
     pred_actual = U.grid(U.stat("Predicted", t["predicted_outcome"] or "—", sub=t["prediction_basis"], ic="target"),
                          U.stat("Actual", t["outcome"] or "not yet", sub=f'confidence {t["confidence"] or "not stated"}', ic="chart-line",
                                 tone=U.tone_of(t["outcome"]) if t["outcome"] else None), cols=2)
-    plan = U.kv([("Hypothesis", t["hypothesis"]), ("Reason", t["reason"]), ("Changing", t["changing"]), ("Held constant", "; ".join(t["held_constant"])),
-                 ("Success", U.raw(f'<code>{e(json.dumps(t["success"]))}</code>')), ("Failure", U.raw(f'<code>{e(json.dumps(t["failure"]))}</code>')),
+    plan = U.kv([("Hypothesis", t["hypothesis"]), ("Reason", t["reason"]), ("Changing", t["changing"]), ("Stays the same", "; ".join(t["held_constant"])),
+                 *([("Counts as ahead", f'{t["success"]["value"]} or more pairs. {t["success"]["basis"]}'), ("Idea is dropped", f'{t["failure"]["value"]} pairs or fewer')] if groups else
+                   [("Success", U.raw(f'<code>{e(json.dumps(t["success"]))}</code>')), ("Failure", U.raw(f'<code>{e(json.dumps(t["failure"]))}</code>'))]),
                  ("Sample", f'{t["min_observations"]} observations over {t["observation_days"]} days'),
-                 ("Start / end", f'{t["start_condition"]} / {t["end_condition"]}'), ("Actual figures", U.raw(f'<code>{e(json.dumps(t["actual"]))}</code>')),
+                 ("Start / end", f'{t["start_condition"]} / {t["end_condition"]}'), *([] if groups else [("Actual figures", U.raw(f'<code>{e(json.dumps(t["actual"]))}</code>'))]),
                  ("Interpretation", t["interpretation"] or "—"),
                  ("Links", U.raw(", ".join(x for x in (
                      f'<a href="/opportunities/{t["opportunity_id"]}">opportunity</a>' if t["opportunity_id"] else "",
@@ -407,19 +442,22 @@ def render_trial(conn, actor, tid):
     hist = U.card(_table(["When", "From", "To", "Note", "Who"], [[_when(h["created_at"]), e(h["from_status"]), e(h["to_status"]), e(h["note"]),
                                                                   f'<span class="meta num">{e(h["author_ref"])[:12]}</span>'] for h in trials.history(conn, tid)]),
                   title="History", ic="history", flush=True)
+    side = ""
+    if groups:                                       # the two groups as they stand now, or as they stood when the result was worked out
+        g = t["actual"] if t["actual"] else learning.pairs(conn, t["channel_id"], groups)
+        titles = learning.titles_of(conn, t["channel_id"], [*groups["first"], *groups["second"]])
+        side = U.card(_table(["Video", "Group", learning.said_measure(groups).capitalize()],
+                             [[e(titles.get(x["slug"]) or x["video"]), e(groups[f'{x["group"]}_name']), e(x["said"] or f'Waiting: {x["why"]}')] for x in g["values"]]), title="The videos, side by side", ic="split", flush=True,
+                      sub=f'{groups["first_name"]} is ahead in {g["ahead"]} of the {g["pairs"]} pairs that can be compared ({g["of"]} in all)')
     return (U.header(t["name"], eyebrow="Experiment", badges=" " + U.status(t["status"]), actions=actions)
-            + pred_actual + f'<div class="stack section">{U.card(plan, title="Design", ic="flask-conical")}{rule}{hist}</div>')
+            + pred_actual + f'<div class="stack section">{U.card(plan, title="Design", ic="flask-conical")}{side}{rule}{hist}</div>')
 
 
 def render_lessons(conn, actor):
     from ..ui import components as U
-    rows = [[e(x["statement"]), e(x["kind"]), e(x["scope"]), U.status(x["status"]), e(x["confidence"]),
-             e(f'{len(x["trial_ids"])} trial(s), {len(x["legacy_lesson_ids"])} Phase 4 lesson(s)'),
-             e("helped {} / did not help {}".format(*lessons.lesson_record(conn, x["id"])))] for x in lessons.library(conn, actor)]
-    return (U.header("Lessons", lede="Confirmed needs two or more agreeing trials; workspace-wide needs three trials on two channels."
-                                     " One video never becomes a rule.")
-            + U.card(_table(["Lesson", "Kind", "Scope", "Status", "Confidence", "Evidence", "Record when used"], rows,
-                            ("No lessons yet", "Lessons are proposed from completed experiments and reviewed by a person.")), flush=True))
+    names, xs = _names(conn), lessons.library(conn, actor)
+    return (U.header("Lessons", lede="Confirmed needs two or more agreeing tests; one for every channel needs three tests on two channels. One video never becomes a rule.")
+            + _lesson_list(conn, xs, names))
 
 
 def render_comparer(conn, actor):

@@ -49,6 +49,11 @@ YOUR CONTROLS
  The first time, press Allow it under Switches on Morning to let CreatorOS voice videos from credits you already have.
  A folder you drag to "2 Uploaded" counts as uploaded by itself.
 
+WHAT WAS SAID, WHAT HAPPENED
+ Claude writes down what each video should do before it goes out. CreatorOS locks that by its own clock and sets it beside the
+ result: on the video's page, on Analytics, and under Experiments and lessons. After 7 and 28 days it names the first weak step,
+ or says nobody can tell yet. Tests and lessons Claude suggests wait there for your button. Nothing becomes a rule by itself.
+
 EVERY DAY USE
  Open http://localhost:8000. Morning says what needs you and how each channel stands this week. You upload and schedule
  finished videos yourself.

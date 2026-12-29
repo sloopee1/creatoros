@@ -7,8 +7,8 @@ proposed -> awaiting_approval -> approved (by the owner) -> running -> completed
 without one). Running a trial changes nothing on YouTube: it only marks the observation period.
 
 The result is computed, not typed in: success and failure criteria are checked against cited first-party
-figures (metric_value rows of a channel the person can reach) or against a linked Phase 4 A/B record's
-reported result. Too few observations, or a period that has not run its course, makes it inconclusive.
+figures (metric_value rows of a channel the person can reach), against a linked Phase 4 A/B record's
+reported result, or by setting two groups of videos side by side, pair by pair (learning.pairs). Too few observations, or a period that has not run its course, makes it inconclusive.
 A finished trial moves the confidence of the rule it tests (supports / contradicts / no change), with the
 before and after on record, and tells the lessons that informed it whether they helped.
 """
@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 from .. import audit
 from .common import OpportunityError, ask, can_see, confidence_from_counts
 
+PAIRS = "pairs_ahead"      # in how many pairs the first group's video is ahead of the second group's
 FINISHED = ("completed", "inconclusive", "failed", "cancelled")
 FLOW = {"proposed": {"awaiting_approval", "cancelled"}, "awaiting_approval": {"approved", "proposed", "cancelled"},
         "approved": {"running", "cancelled"}, "running": {"completed", "inconclusive", "failed", "cancelled"}}
@@ -84,6 +85,8 @@ def create(conn, *, actor, name, hypothesis, reason, changing, success, failure,
             raise OpportunityError("no such Phase 4 A/B experiment")
     if (success["metric"] == "ab_winner") != (ab_experiment_id is not None):
         raise OpportunityError("'ab_winner' criteria go with a linked Phase 4 A/B experiment, and only with one")
+    if (success["metric"] == PAIRS) != bool((packaging or {}).get("groups")) or (success["metric"] == PAIRS) != (failure["metric"] == PAIRS):
+        raise OpportunityError(f"'{PAIRS}' criteria go with two named groups of videos, and only with them")
     tid = conn.execute(
         "insert into trial (workspace_id, name, hypothesis, reason, changing, held_constant, channel_id, context, opportunity_id,"
         " idea_id, publication_ids, packaging, ab_experiment_id, pipeline, informed_by, prediction_ids, rule_key, success,"
@@ -189,6 +192,18 @@ def complete(conn, tid, *, actor, interpretation, metric_value_ids=(), ab_result
             ok_f = OPS[t["failure"]["op"]](r["outcome"], t["failure"]["value"])
             outcome = "success" if ok_s and not ok_f else "failure" if ok_f and not ok_s else "inconclusive"
         n = 1
+    elif t["success"]["metric"] == PAIRS:
+        from .. import learning
+        observed = learning.pairs(conn, t["channel_id"], t["packaging"]["groups"])
+        n = observed["videos"]
+        if n < t["min_observations"]:
+            gaps = [f"{x['video']}: {x['why']}" for x in observed["values"] if x["value"] is None]
+            raise OpportunityError(f"{n} of {t['min_observations']} videos have their figures. Still missing: " + "; ".join(gaps))
+        ok_s, ok_f = (OPS[t[k]["op"]](observed["ahead"], float(t[k]["value"])) for k in ("success", "failure"))
+        outcome = "success" if ok_s and not ok_f else "failure" if ok_f and not ok_s else "inconclusive"
+        if outcome == "inconclusive":
+            reasons.append(f"ahead in {observed['ahead']} of {observed['pairs']} pairs, between the two marks set beforehand")
+        n = t["min_observations"]                    # a handful of videos stays a weak sign, however the count falls
     else:
         rows = _observe(conn, t, metric_value_ids, actor)
         if any(r["provisional"] for r in rows):
@@ -232,6 +247,17 @@ def complete(conn, tid, *, actor, interpretation, metric_value_ids=(), ab_result
                            statement=f"Trial '{t['name']}': {outcome}. {interpretation}"[:1000], source="CreatorOS experiment registry",
                            observed_at=dt.datetime.now(dt.timezone.utc), provenance={"trial_id": str(tid)})
     return {"outcome": outcome, "status": status, "observed": observed, "confidence": conf, "rule_effect": effect}
+
+
+def settle(conn, tid, *, actor) -> dict:
+    """Work out a test of two groups of videos from the stored figures, and write down what the count means and does not mean."""
+    from .. import learning
+    t = get(conn, tid, actor)
+    if t["success"]["metric"] != PAIRS:
+        raise OpportunityError("only a test of two groups of videos can be worked out from here")
+    g, r = t["packaging"]["groups"], learning.pairs(conn, t["channel_id"], t["packaging"]["groups"])
+    return complete(conn, tid, actor=actor, interpretation=f"{g['first_name']} was ahead in {r['ahead']} of {r['pairs']} pairs on {learning.said_measure(g)}."
+                    f" It needed {t['success']['value']} or more. {r['videos']} videos can give a lead, not a proof: they differ in topic too, and the same crowd may have seen several of them.")
 
 
 def rule_confidence(conn, rule_key) -> dict:

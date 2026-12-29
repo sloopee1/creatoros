@@ -135,7 +135,8 @@ class GoogleAPI:
         last = None
         for attempt in range(self.retries):
             try:
-                r = self.http.get(url, params=params, headers=headers)
+                # An empty dict would wipe the address's own query (httpx 0.28 and later): YouTube's report files need "?alt=media".
+                r = self.http.get(url, params=params or None, headers=headers)
             except httpx.HTTPError as e:
                 last = YouTubeError(f"network: {type(e).__name__}", None, "network")
                 time.sleep(self.pause * (2 ** attempt))
@@ -147,7 +148,7 @@ class GoogleAPI:
                        outcome="ok" if r.status_code == 200 else "quota_error" if r.status_code == 403 and "quota"
                        in r.text.lower() else "error", actor=("step", "youtube.read"))
             if r.status_code == 200:
-                return r.json() if not raw else {"text": r.text}
+                return r.json() if not raw else {"text": r.text, "status": r.status_code, "type": r.headers.get("content-type", "not stated")}
             reason = _reason(r)
             if r.status_code == 401:
                 raise NeedsReauth("Google refused the access token", 401, reason)

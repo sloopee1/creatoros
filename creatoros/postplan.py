@@ -5,6 +5,7 @@ Their results arrive as plain files in the episodes folder on this PC, and this 
 
     episodes/_plan/plan.json       the slots and the weekly template of each channel
     episodes/<slug>/review.json    the stand-in's verdicts on a script or a finished video
+    predictions.jsonl              what each video is expected to do (creatoros/learning.py)
 
 A verdict names the exact script text or video file it looked at (its SHA-256), so a changed script or a new render
 needs a new verdict. A verdict can hold work back. It is never an approval: approving and uploading stay with the
@@ -73,7 +74,9 @@ def sync(conn, root: pathlib.Path | None = None) -> dict:
         except Exception as e:  # noqa: BLE001
             log.warning("%s was not read: %s", r, e)
             out["problems"].append(f"The stand-in's file for {r.parent.name} could not be read: {type(e).__name__}: {e}"[:300])
-    return out
+    from . import learning
+    got = learning.sync(conn)                        # what each video was said to do, written before its time
+    return {**out, "predictions": got["predictions"], "predictions_late": len(got["late"]), "prediction_problems": got["problems"]}
 
 
 def _channel(conn, name, c, out):
@@ -272,7 +275,7 @@ def verdict_card(conn, prod_id) -> str:
 
 def tick(dsn: str, store=None) -> dict:
     """Every few minutes: read new files in, copy out videos that need checking, and fingerprint finished ones."""
-    from . import control, db, morning
+    from . import control, db, learning, morning
     from .jobs import _workspaces
     if store is None:
         from .production.episode import _store
@@ -282,5 +285,10 @@ def tick(dsn: str, store=None) -> dict:
         with db.connect(dsn) as conn, db.tenant(conn, ws):
             out[str(ws)] = {**sync(conn), "copied_out": export(conn, store, ws)}
             out[str(ws)]["controls"] = control.sync(conn)
+            try:                                       # what Claude is told must never cost the plan or his controls
+                with conn.transaction():
+                    learning.export(conn, out[str(ws)]["prediction_problems"])
+            except Exception:  # noqa: BLE001
+                log.exception("learning.json was not written")
     out["files_read"] = morning.tick()                  # outside the transaction: a finished video takes a while to read
     return out

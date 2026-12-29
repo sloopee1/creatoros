@@ -616,3 +616,10 @@ a.cal-e:hover { text-decoration: none; color: var(--text); box-shadow: var(--sha
 @media (prefers-contrast: more) { .cal-e { border-width: 2px; border-left-width: 6px; } }
 .cmd:empty { display: none; }                                    /* an answer box shows once it holds an answer */
 @media (max-width: 640px) { .ph h1 { flex-wrap: wrap; } }
+/* phase 17: a table of sentences becomes one block for each row on a phone, so nothing hides off to the side */
+@media (max-width: 640px) {
+  .tidy.said .tbl-wrap { overflow: visible; } .tidy.said table.tbl, .tidy.said tbody, .tidy.said tr, .tidy.said td { display: block; width: auto; min-width: 0; } .tidy.said thead { display: none; }
+  .tidy.said td { border: 0; padding: 4px 14px; } .tidy.said tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .tidy.said td:nth-child(2)::before { content: "Said before: "; color: var(--text-3); } .tidy.said td:nth-child(3)::before { content: "Happened: "; color: var(--text-3); }
+  .tidy.nums table.tbl { min-width: 0; } .tidy.nums th, .tidy.nums td { padding-left: 8px; padding-right: 8px; white-space: normal; }
+}

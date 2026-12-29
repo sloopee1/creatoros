@@ -1,0 +1,12 @@
+{"about": "Six of our finished packages, read blind at 168 pixels on 29 Dec 2026 by six fresh readers, then judged by a seventh agent that was not told the expected answers. It tests whether the new gate sees faults we already knew of. It says nothing about which package wins.",
+ "mark_set_before": "Finds the faults in at least two of the first three, and flags at most one of the last three",
+ "cases": [
+  {"package": "Thragg E", "expected": "FIX: nobody can say who he is", "got": "FIX: not named in picture or title; the reader guessed Conquest", "hit": true},
+  {"package": "Conquest A", "expected": "FIX: nobody can say who he is", "got": "CLEAR: the title names him and the reader matched the face", "hit": false},
+  {"package": "Quinn A, the older one", "expected": "FIX: the words repeat the title", "got": "FIX: the words repeat the title; suggested the tape, which is what the newer thumbnail does", "hit": true},
+  {"package": "Krabs A", "expected": "CLEAR", "got": "CLEAR", "hit": true},
+  {"package": "Patrick A", "expected": "CLEAR", "got": "CLEAR", "hit": true},
+  {"package": "Debra A", "expected": "CLEAR", "got": "CLEAR", "hit": true, "note": "Stands in for the Doakes thumbnail, which is not on the PC. Chosen before the reading"}],
+ "result": "2 of 3 known faults found, 0 of 3 good packages criticised. The mark was met, narrowly",
+ "pair": {"what": "Conquest A against B, then B against A, two fresh readers", "result": "The same answer both times on all four questions asked: the whole head (B) is named sooner, asks the clearer question and matters more to a fan; the close-up (A) is delivered better by the video. Nothing flipped"},
+ "limits": ["Six packages and one pair are very few", "The readers are AI and know these shows; a real stranger may know less", "The title was given with the picture, which is how Conquest passed", "The fifteen checked observations of doc 12 were not run again: they check facts, not the gate"]}

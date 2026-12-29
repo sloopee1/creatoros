@@ -44,6 +44,7 @@ services:
       - "../0 START HERE/2 Uploaded:/uploaded:ro"       # folders you dragged there count as uploaded, read only
       - ../episodes/_control:/episodes/_control        # what you ask for on the Morning page; the only part of it CreatorOS's pages write
       - ../check-out:/check-out                        # finished videos waiting for the stand-in; removed once it says go
+      - ../research/winning:/winning:ro                 # what each video is expected to do, and tests and lessons Claude suggests, read only
       - ./clip-requests:/clip-requests                 # links the owner asks for; the separate fetcher reads them
     depends_on:
       db: {condition: service_healthy}
