@@ -1,7 +1,7 @@
 @echo off
 rem Updates CreatorOS on this PC to the new code in creatoros-src.tar.gz.
 rem 1. saves a copy of the database first, 2. rebuilds and restarts, 3. adds channel settings and tries the footage
-rem sources once, 4. puts the clip fetcher in charge of itself. Then it opens the page.
+rem sources once, 4. puts the clip fetcher in charge of itself. It also restarts the hidden chat helper. Then it opens the page.
 rem Your data, sign-in and channel connection are kept. Nothing is uploaded to YouTube.
 cd /d "%~dp0"
 if not exist .env (echo Run SETUP.cmd first. & pause & exit /b 1)
@@ -11,6 +11,8 @@ if not exist "%~dp0..\episodes\_jobs" mkdir "%~dp0..\episodes\_jobs"
 if not exist "%~dp0..\episodes\_control\answers" mkdir "%~dp0..\episodes\_control\answers"
 if not exist "%~dp0..\check-out" mkdir "%~dp0..\check-out"
 if not exist "%~dp0..\0 START HERE\2 Uploaded" mkdir "%~dp0..\0 START HERE\2 Uploaded"
+rem The chat helper: makes the folders the chat needs and starts again with the new code. Hidden, one copy only.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0claude-chat\start.ps1" -Restart
 set "CLIPS_FOUND=%USERPROFILE%\Ecom\Claude\HQ\tvclips"
 findstr /b "CLIPS_DIR=" .env >nul 2>&1
 if errorlevel 1 if exist "%CLIPS_FOUND%" (echo.>> .env& echo CLIPS_DIR=%CLIPS_FOUND:\=/%>> .env)

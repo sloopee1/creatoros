@@ -34,6 +34,7 @@ services:
       CREATOROS_GOOGLE_REDIRECT_URI: http://localhost:8000/youtube/callback
       CREATOROS_COOKIE_SECURE: "0"
       CREATOROS_VOICE_SAVED: /data/voice-saved
+      CREATOROS_CHAT: /chat
       CREATOROS_SNAPSHOT: /app/phase1/import/control-room-2026-12-18.jsonl
     volumes:
       - files:/data
@@ -44,6 +45,11 @@ services:
       - "../0 START HERE/2 Uploaded:/uploaded:ro"       # folders you dragged there count as uploaded, read only
       - ../episodes/_control:/episodes/_control        # what you ask for on the Morning page; the only part of it CreatorOS's pages write
       - ../check-out:/check-out                        # finished videos waiting for the stand-in; removed once it says go
+      - ../claude-chat/in:/chat/in                     # your chat messages, for the helper on Windows
+      - ../claude-chat/out:/chat/out:ro                # the answers, written only by that helper
+      - ../claude-chat/desk/now:/chat/now              # the plan and figures of this moment, for the chat to read
+      - ../claude-chat/desk/notes:/chat/notes          # notes kept from the chat
+      - ../claude-chat/desk/docs:/chat/docs:ro         # the copy of the project notes; only its date is read here
       - ./clip-requests:/clip-requests                 # links the owner asks for; the separate fetcher reads them
     depends_on:
       db: {condition: service_healthy}

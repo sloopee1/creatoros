@@ -1,9 +1,14 @@
 """Episodes and Clips: a clip video made entirely from CreatorOS's own pages."""
+import atexit
 import datetime as dt
+import functools
 import json
+import pathlib
+import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 
 import httpx
@@ -18,6 +23,15 @@ H = {"X-Requested-With": "CreatorOS"}
 CID = "abcdefghijk"
 
 
+@functools.cache
+def _film():
+    """The test film, made once in a run and copied after that."""
+    f = pathlib.Path(tempfile.mkdtemp(prefix="creatoros-film-")) / "film.mp4"
+    subprocess.run([sys.executable, str(ROOT / "phase3/fixtures/make_source_film.py"), str(f)], check=True, capture_output=True)
+    atexit.register(shutil.rmtree, f.parent, True)
+    return f
+
+
 @pytest.fixture
 def S(pc, monkeypatch):  # noqa: F811
     from fastapi.testclient import TestClient
@@ -30,7 +44,7 @@ def S(pc, monkeypatch):  # noqa: F811
     monkeypatch.setenv("CREATOROS_DOWNLOADER_HEALTH", str(tmp / "health.json"))
     film = tmp / "clips/library/dexter" / f"{CID}.mp4"
     film.parent.mkdir(parents=True)
-    subprocess.run([sys.executable, str(ROOT / "phase3/fixtures/make_source_film.py"), str(film)], check=True, capture_output=True)
+    shutil.copy(_film(), film)
     q = sqlite3.connect(tmp / "store/clips.sqlite")
     q.executescript("create table clip(id text primary key,title text,channel text,published text,seconds int,file text,rights text,transcribed int);"
                     "create virtual table line using fts5(text,clip unindexed,start unindexed,stop unindexed,tokenize='porter unicode61');")

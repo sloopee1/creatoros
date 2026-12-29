@@ -143,6 +143,7 @@ def _pages(channels) -> str:
     """Every page there is, for the search box."""
     import json
     rows = [{"t": a[0], "u": a[2], "k": "All channels", "w": ALSO.get(k, "")} for k, a in AREAS.items() if a[0]]
+    rows.append({"t": "Talk to Claude", "u": "/chat", "k": "Chat", "w": "chat ask claude message"})
     rows += [{"t": lab, "u": h, "k": s[0], "w": ALSO.get(k, "")} for s in SHARED.values() for k, lab, h in s[3]] + [{"t": lab, "u": h, "k": "Experiments and lessons", "w": ""} for _, lab, h in LEARNING[1:]]
     rows += [{"t": f"{c['name']}: {a[1]}", "u": area_href(k, c["id"]), "k": "Channel", "w": ALSO.get(k, "")} for c in channels for k, a in AREAS.items()]
     return '<script type="application/json" id="pages">' + json.dumps(rows).replace("<", "\\u003c") + "</script>"
@@ -204,6 +205,7 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False, ch
     name = me.get("display_name") or me.get("email") or "You"
     initials = "".join(p[0] for p in name.split()[:2]).upper() or "?"
     from .. import board
+    from . import chat_page
     chans = board.channels(conn, user_id)
     here = next((x for x in chans if channel is not None and str(x["id"]) == str(channel)), None)
     active = OLD_KEYS.get(active, active)
@@ -246,7 +248,8 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False, ch
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}{" · " + e(here["name"]) if here and here["name"] != title else ""} · CreatorOS</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/creatoros.css?v={ASSET_V}"><script defer src="/static/creatoros.js?v={ASSET_V}"></script></head>
+<link rel="stylesheet" href="/static/creatoros.css?v={ASSET_V}"><script defer src="/static/creatoros.js?v={ASSET_V}"></script>
+<link rel="stylesheet" href="/static/chat.css?v={ASSET_V}"><script defer src="/static/chat.js?v={ASSET_V}"></script></head>
 <body data-day="{clock.today().isoformat()}" data-zone="{e(clock.tz().key)}"><a class="skip" href="#main">Skip to content</a>
 <div class="app">
 <aside class="side" aria-label="Main navigation">
@@ -259,13 +262,13 @@ def page(conn, user_id, *, title, body, active=None, crumbs=None, wide=False, ch
 <header class="top"><button type="button" class="btn ghost icon menu-btn" aria-label="Open navigation" aria-expanded="false">{icon('panel-left', 18)}</button>
 <nav class="crumbs" aria-label="Breadcrumb">{"".join(cr)}</nav><div class="spacer"></div>
 <button type="button" class="search-trigger" title="Search (Control K or /)">{icon('search', 15)}<span>Search CreatorOS</span><kbd>⌘K</kbd></button>
-{_status(c)}{_notifs(c)}{user_menu}</header>
+{_status(c)}{chat_page.opener(me.get("role"))}{_notifs(c)}{user_menu}</header>
 {_scope(chans, here, area)}
 <main id="main" class="content{' wide' if wide else ''}" tabindex="-1">{sub}{body}</main></div></div>
 <div class="palette" role="dialog" aria-modal="true" aria-label="Search"><div class="pbox"><div class="pin">{icon('search', 18)}
 <input type="search" placeholder="Search videos, ideas, channels, clips and pages" aria-label="Search"></div><ul role="listbox"></ul>
 <div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div></div></div>
-{_pages(chans)}{icons}<!-- shell {ms:.1f} ms --></body></html>"""
+{_pages(chans)}{chat_page.drawer(me.get("role"))}{icons}<!-- shell {ms:.1f} ms --></body></html>"""
 
 
-ASSET_V = "12"
+ASSET_V = "18a"

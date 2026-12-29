@@ -49,6 +49,13 @@ YOUR CONTROLS
  The first time, press Allow it under Switches on Morning to let CreatorOS voice videos from credits you already have.
  A folder you drag to "2 Uploaded" counts as uploaded by itself.
 
+TALK TO CLAUDE
+ The button at the top right of every page opens a chat with Claude about your plan, videos and figures. Set it up once with
+ "Set up Claude chat" in 0 START HERE: it installs Claude Code, Anthropic's own program, if it is missing, and opens their
+ sign-in. It uses your own Claude plan and its limits, never a key. Claude can only read. A change it suggests is a card, and
+ nothing happens until you press it. A small hidden helper carries the messages; START.cmd and UPDATE.cmd start it, STOP.cmd stops
+ it. After a restart of the PC, run Start CreatorOS once. System, Health shows whether it is running.
+
 EVERY DAY USE
  Open http://localhost:8000. Morning says what needs you and how each channel stands this week. You upload and schedule
  finished videos yourself.
