@@ -1,7 +1,7 @@
 # Phase 18: Talk to Claude inside CreatorOS (29 Dec 2026)
 
 Asked for on Tue 29 Dec at 17:27 ("Is there a way i can bake this chat directly into creatoros so i can just talk to you there"). Plan approved 17:34, including installing Claude Code and signing in once. Built on phase 16 (`d62510b`).
-**Order with phase 17:** phase 18 went first. On 29 Dec at 19:20 phase 17 was not on main and had no register. Phase 17 merges on top of this. Its migration may keep a lower number (0024 to 0029): the migrator applies whatever is missing, in either order. Its package must be built from main after that merge, or the chat disappears again.
+**Order with phase 17:** phase 18 went first. On 29 Dec at 19:17 phase 17 was not on main and had no register. Phase 17 merges on top of this. Its migration may keep a lower number (0024 to 0029): the migrator applies whatever is missing, in either order. Its package must be built from main after that merge, or the chat disappears again.
 
 ## Is it allowed?
 Yes. Read on 29 Dec 2026 at code.claude.com: Legal and compliance, Authentication, Headless, Permissions, Setup, CLI reference, Hooks, Environment variables, and the support page on plans.
@@ -69,6 +69,9 @@ Helper not running, Claude Code missing, too old, signed out, signed in with a k
 | A carry-on card says so when it can use voice credits | He may have allowed voicing earlier |
 | The blueprint's "limited Claude link (read and propose)" is this chat, but on his plan and through files, not through an API | He asked for it to use his own plan. No spend |
 | Its answers use Claude Code's default model | Nothing was asked. `--model` can be added in `helper.ps1` |
+
+## Delivered
+On 29 Dec at 19:17 to phase0/creatoros-local, every file checked by its hash. Package `creatoros-src.tar.gz`: `f35bcc3dc7eb...`, 5 changed files beside it and the new `claude-chat` folder. The files they replaced are in `phase0/_to_delete/creatoros-local-before-phase18-29dec/`. The package on the PC was still the one of 27 Dec (`403778f3...`), so nothing newer was overwritten. The docs copy is read-only for the chat and for CreatorOS; Windows itself does not lock the files.
 
 ## For later Claude runs
 - To check it on the PC: `phase0/claude-chat/_helper/log.txt` should say "lock check: both locks are right". It never holds what was said.
