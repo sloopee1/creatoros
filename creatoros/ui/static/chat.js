@@ -17,11 +17,13 @@
   const nearEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 90;
   const toEnd = (log) => { log.scrollTop = log.scrollHeight; };
 
-  function busy(c, on) { const b = $(".csay button", c), t = $(".csay textarea", c); if (b) b.disabled = on || (t && t.disabled); c.dataset.busy = on ? "1" : ""; }
+  function busy(c, on) { const b = $(".csay button[type=submit]", c), t = $(".csay textarea", c); if (b) b.disabled = on || (t && t.disabled); c.dataset.busy = on ? "1" : ""; }
+  /* Stop takes the place of Send while an answer comes: it never moves, however fast the text grows */
+  function stopper(c, id) { const s = $(".cstop", c), b = $(".csay button[type=submit]", c); if (!s) return; s.hidden = !id; b.hidden = !!id; s.disabled = false; s.textContent = "Stop"; s.dataset.chatStop = id || ""; }
 
   async function watch(c, id) {
     if (watching.has(id)) return;
-    watching.add(id); busy(c, true);
+    watching.add(id); busy(c, true); stopper(c, id);
     let miss = 0;
     try {
       while (document.contains(c)) {
@@ -32,7 +34,7 @@
         const old = document.getElementById("m-" + id); if (!old) return;
         const log = $(".clog", c), stick = nearEnd(log), final = !["waiting", "working"].includes(j.state);
         if (final) old.outerHTML = j.html;
-        else {                                         /* only the words change: the Stop button stays the same button under his finger */
+        else {                                         /* only the words change: a selection he made stays */
           const n = document.createElement("template"); n.innerHTML = j.html;
           const text = $(".cb", n.content), was = $(".cb", old), doing = $(".doing", n.content);
           if (text && !was) old.prepend(text); else if (text && was.innerHTML !== text.innerHTML) was.innerHTML = text.innerHTML;
@@ -41,7 +43,7 @@
         if (stick) toEnd(log);
         if (final) { $(".cstatus", c).innerHTML = j.status; return; }
       }
-    } finally { watching.delete(id); busy(c, false); }
+    } finally { watching.delete(id); busy(c, false); stopper(c, null); }
   }
 
   async function send(c, text) {
@@ -90,7 +92,7 @@
     const t = e.target.closest("button, a"); if (!t) return;
     const d = t.dataset;
     if ("chatSay" in d) return send(box(t), d.chatSay);
-    if ("chatStop" in d) { t.disabled = true; t.textContent = "Stopping"; try { await CreatorOS.api(`/api/v1/chat/messages/${d.chatStop}/stop`); } catch (err) { say(err); } return; }
+    if ("chatStop" in d) { t.disabled = true; t.textContent = "Stopping"; try { await CreatorOS.api(`/api/v1/chat/messages/${d.chatStop}/stop`); } catch (err) { say(err); t.disabled = false; t.textContent = "Stop"; } return; }
     if ("chatCard" in d) {
       const box_ = t.closest(".cards"); $$("button", box_).forEach((b) => { b.disabled = true; });
       try { const j = await CreatorOS.api("/api/v1/chat/cards/" + d.chatCard, { yes: !!d.yes }); box_.innerHTML = j.html; if (j.state !== "no") CreatorOS.toast(j.state === "pressed" ? "ok" : "bad", j.state === "pressed" ? "Sent" : "Not done", j.say, 9000); }

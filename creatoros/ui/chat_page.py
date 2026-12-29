@@ -97,8 +97,7 @@ def bubble(conn, m) -> str:
         secs = max(0, int((clock.now() - m["created_at"]).total_seconds()))
         doing = s["doing"] or ("Writing" if s["live"] else "Thinking" if s["began"] else "Sending it to your PC")
         body = f'<div class="cb">{words(s["text"])}</div>' if s["text"].strip() else ""
-        return (f'{head}{body}<div class="working"><span class="dot live" aria-hidden="true"></span><b>Claude is working</b><span class="meta doing">{e(doing)}, {secs // 60}:{secs % 60:02d}</span>'
-                f'<button type="button" class="btn sm" data-chat-stop="{m["id"]}">Stop</button></div></div>')
+        return (f'{head}{body}<div class="working"><span class="dot live" aria-hidden="true"></span><b>Claude is working</b><span class="meta doing">{e(doing)}, {secs // 60}:{secs % 60:02d}</span></div></div>')
     text = words(m["body"])
     body = f'<div class="cb">{text}</div>' if text else ""
     if m["state"] == "stopped":
@@ -157,7 +156,7 @@ def panel(conn, me, talk, *, drawer: bool) -> str:
             f'<p>{"Its copy of the project notes was made " + e(c) + "." if c else "Its copy of the project notes is not on this PC yet."}</p></details>')
     return (f'<div class="chat" data-talk="{talk["id"] if talk else ""}">{top}<div class="cstatus">{status_line(h)}</div><div class="clog" role="log" aria-live="polite" aria-label="The conversation" tabindex="0">{log_}</div>'
             f'<form class="csay"><label class="sr-only" for="chat-text{"-d" if drawer else ""}">Your message</label><textarea id="chat-text{"-d" if drawer else ""}" class="input" rows="2" maxlength="{chat.MAX_TEXT}" placeholder="Write to Claude" {"" if h["ok"] else "disabled"}></textarea>'
-            f'<button type="submit" class="btn primary icon" aria-label="Send" {"" if h["ok"] else "disabled"}>{icon("send", 16)}</button></form>{foot}</div>')
+            f'<button type="submit" class="btn primary icon" aria-label="Send" {"" if h["ok"] else "disabled"}>{icon("send", 16)}</button><button type="button" class="btn danger cstop" data-chat-stop="" hidden>Stop</button></form>{foot}</div>')
 
 
 def full(conn, me, talk):

@@ -103,8 +103,9 @@ def health() -> dict:
             return _state("not_running", {})
         h = was[3]
     beat = h.get("beat")
-    if was is None or was[0] != beat:
-        _seen[str(d)] = was = (beat, mono, was is not None, h)       # third: it changed while we watched
+    if was is None or was[0] != beat:                                # third: it changed while somebody was watching, not some time since
+        was = (beat, mono, was is not None and mono - was[4] < 30, h, mono)
+    _seen[str(d)] = (*was[:4], mono)
     try:
         fresh = abs(_utc() - dt.datetime.fromisoformat(str(h["at"]).replace("Z", "+00:00"))) < GONE
     except (KeyError, ValueError, TypeError):

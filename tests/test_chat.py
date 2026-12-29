@@ -73,7 +73,7 @@ def test_the_button_is_on_every_page_and_the_page_opens(T):
 
 def test_a_message_goes_over_and_the_answer_grows_and_ends(T):
     r = T.say("Which slot is at risk?", path=f"/channels/{T.ch(BR)}/calendar", channel_id=T.ch(BR)).json()
-    assert "Which slot is at risk?" in r["html"] and "Claude is working" in r["html"] and "data-chat-stop" in r["html"]
+    assert "Which slot is at risk?" in r["html"] and "Claude is working" in r["html"] 
     g = T.given()[-1]
     assert g["resume"] is False and "He is on: Calendar. Channel: Benny Rewinds" in g["text"] and g["text"].endswith("Which slot is at risk?")
     assert set(g) == {"id", "session", "resume", "text"}
@@ -129,6 +129,9 @@ def test_the_page_says_exactly_what_is_wrong(T, state, says):
 def test_a_helper_that_is_gone_is_said_so(T, monkeypatch):
     T.helper(ago=600)
     assert "helper is not running" in T.cl.get("/chat").text and "Start CreatorOS" in T.cl.get("/chat").text
+    T.helper(ago=590)
+    chat._seen[str(T.d)] = (*chat._seen[str(T.d)][:4], -1e9)              # nobody looked for a while: an old report is old
+    assert "helper is not running" in T.cl.get("/chat").text
     T.helper(ago=590)                                                     # the clock inside Docker is ten minutes off, but it keeps reporting
     assert "Connected to your PC" in T.cl.get("/chat").text
     (T.d / "out/helper.json").unlink()                                  # one bad read is not the end of it
