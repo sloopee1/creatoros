@@ -1,6 +1,6 @@
 # Phase 17: the learning loop (29 Dec 2026)
 
-Run 4 of 4 of "why videos win". Built from `claude/research/winning/14-BUILD-SPEC.md`, all six changes, on top of phase 16 (`d62510b`).
+Run 4 of 4 of "why videos win". Built from `claude/research/winning/14-BUILD-SPEC.md`, all six changes. Another run delivered phase 18 (Talk to Claude) while this one was being tested; both are in this package, and the chat is kept whole.
 **CreatorOS does not predict winners.** It now writes down what was expected, compares it with what happened, and says "Not shown to beat guessing" until at least ten comparisons are settled and clearly better than a coin toss.
 
 ## What was built, and how it helps
@@ -47,10 +47,11 @@ Files from Claude and back: `phase17/FILES.md`. CreatorOS writes `episodes/_cont
 
 ## Tests
 - Before: 569 passed, 14 skipped (13 need Windows PowerShell, 1 installs real packages).
-- After: **648 passed, the same 14 skipped, 0 failed** (34 minutes), on the exact code that was delivered
+- After, on this phase alone: **648 passed, the same 14 skipped, 0 failed**.
+- **After merging phase 18 (the chat), on the exact code that was delivered: 702 passed, 34 skipped, 0 failed.** The 20 extra skips are phase 18's Windows helper tests: they need PowerShell, which this machine did not have. Its run passed them, and those files are unchanged
 - New: `tests/test_learning.py`, 79 tests. Three older tests were changed because the spec changes what they check: the autopsy's fixed cut-offs are gone, a new lesson needs its extra fields, and the test server now demands the full address. None was removed.
 - Browser (`phase17/clickthrough.py`): 20 checks, 0 problems, 10 pages at four widths, on a copy with videos titled SAMPLE.
-- The migration was tried on a copy of his database without sign-ins, tokens or keys: 189 tables, 6,240 rows; the only count that changed is the list of migrations.
+- The migration was tried on a copy of his database without sign-ins, tokens or keys: 189 tables, 6,240 rows; the only count that changed is the list of migrations. It also runs after phase 18's, which has a higher number.
 - On that copy, with his real figures: Harry and Quinn read "Not enough to tell" (no click figures yet), Doakes and Debra "Too early to say".
 
 ## The independent tester

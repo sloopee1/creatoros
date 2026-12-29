@@ -177,6 +177,8 @@ PERSON_ONLY = {
     "autonomy.run.cancel": "editor", "autonomy.run.resume": "editor",
     # Phase 14: the owner's controls on the Morning page. Letting videos be voiced by themselves is the owner's alone.
     "making.control": "editor", "making.plan": "owner", "making.voice": "owner",
+    # Phase 18: the chat with Claude. What a card in it asks for is checked again under its own action.
+    "chat.use": "owner",
 }
 SEVERITY_RANK = {"minor": 1, "major": 2, "critical": 3}
 # Rights problems a person may accept with a documented decision. Anything else (unknown basis, rejected or

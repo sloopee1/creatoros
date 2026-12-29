@@ -163,6 +163,7 @@ def system_body(conn, user_id, me):
     from .. import control
     from ..acquisition import health
     from ..publishing import controls
+    from . import chat_page
     vis = _vis(conn, user_id)
     w = conn.execute("select count(*) filter (where revoked_at is null and last_seen_at > now() - interval '2 minutes') as live,"
                      " count(*) filter (where revoked_at is null) as total, max(last_seen_at) as seen from worker").fetchone()
@@ -177,6 +178,7 @@ def system_body(conn, user_id, me):
         ("Work in the last 7 days", (f"{q.get('failed', 0)} failed", "bad") if q.get("failed") else ("No failures", "ok"), ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in sorted(q.items())) or "Nothing was asked of the engine."),
         ("Clip fetcher", ("No report", "idle") if dl is None else ("Paused", "warn") if dl.get("paused") else ("Running", "ok"),
          "It has not reported yet." if dl is None else Raw(f"{e(dl.get('pause_reason') or 'Nothing wrong')}. A separate program. Reported {time_rel(dl['reported_at'])}.")),
+        *([chat_page.system_row()] if me.get("role") == "owner" else []),
         ("YouTube figures", ("Fetched", "ok") if fetched else ("Never fetched", "idle"), Raw(f"Last fetch that worked: {time_rel(fetched)}.") if fetched else "No channel has been read yet."),
         ("Publishing", ("Locked", "locked") if locked else ("Unlocked", "bad"), "Nothing can be uploaded, scheduled or published from here." if locked else "Real uploads are possible."),
         ("Stop switch", ("On", "bad") if stop else ("Off", "ok"), "Everything automatic is stopped." if stop else "Automatic work may run within its limits."),
