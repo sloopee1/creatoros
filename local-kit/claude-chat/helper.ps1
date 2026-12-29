@@ -12,7 +12,7 @@ if (-not $made) { exit 9 }                                                 # one
 $born = [DateTime]::UtcNow
 $IdShape = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 $script:claude = @{ state = 'checking' }; $script:checked = [DateTime]::MinValue; $script:exe = $null; $script:busy = ''; $script:beat = 0; $script:told = [DateTime]::MinValue
-$script:limits = $null; $script:shut = $null
+$script:limits = $null; $script:shut = $null; $script:locks = $false
 
 # -- what Claude may read ------------------------------------------------------------------------------------------------
 # Named folders only. A new folder in phase0 stays closed until it is added here. Never: creatoros-local (keys, the clip downloader,
@@ -39,22 +39,44 @@ function Get-Roots {
 function To-Rule([string]$path) { if ($script:Win) { '//' + $path.Substring(0, 1).ToLowerInvariant() + $path.Substring(2).Replace('\', '/') } else { '/' + $path } }
 
 function Write-Limits {
-  $roots = @(Get-Roots)
+  [string[]]$roots = @(Get-Roots)          # plain arrays: Windows PowerShell writes other lists into JSON in another shape
   $rf = Join-Path $Loc.state 'roots.json'
   Write-Whole $rf (@{ desk = $Loc.desk; roots = $roots; secret = $Secret } | ConvertTo-Json -Depth 4)
   $deny = @('Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Skill', 'Monitor', 'Artifact', 'mcp__*')
   $deny += $SecretGlobs | ForEach-Object { "Read(//**/$_)" }
   $deny += @((Join-Path $Loc.phase0 'creatoros-local'), (Join-Path $Loc.phase0 'macbook-link'), (Join-Path $Loc.phase0 'clip-store/.env'), $Loc.in, $Loc.out, $Loc.state, (Get-ConfigDir)) |
     ForEach-Object { 'Read(' + (To-Rule ([IO.Path]::GetFullPath($_))) + '/**)' }
+  [string[]]$deny = $deny
   $guard = @{ type = 'command'; command = (Get-Shell); timeout = 30; onFailure = 'block'
-              args = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'guard.ps1'), '-Roots', $rf) }
-  if (-not $script:Win) { $guard.args = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'guard.ps1'), '-Roots', $rf) }
+              args = [string[]]@('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'guard.ps1'), '-Roots', $rf) }
+  if (-not $script:Win) { $guard.args = [string[]]@('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'guard.ps1'), '-Roots', $rf) }
   $s = @{
-    permissions = @{ defaultMode = 'dontAsk'; allow = @(); deny = $deny; additionalDirectories = @($roots | Select-Object -Skip 1); disableBypassPermissionsMode = 'disable' }
+    permissions = @{ defaultMode = 'dontAsk'; allow = @(); deny = $deny; additionalDirectories = [string[]]@($roots | Select-Object -Skip 1); disableBypassPermissionsMode = 'disable' }
     hooks = @{ PreToolUse = @(@{ matcher = '*'; hooks = @($guard) }) }
     forceLoginMethod = 'claudeai'; autoMemoryEnabled = $false; enableArtifact = $false; cleanupPeriodDays = 90
   }
   Write-Whole (Join-Path $Loc.state 'settings.json') ($s | ConvertTo-Json -Depth 8)
+}
+
+function Test-Locks {
+  # Before the first message on this PC: were the limits written the way Claude Code reads them, and does the second lock say no and yes
+  # when it should? If not, the chat stays shut.
+  try {
+    Write-Limits
+    $j = Read-Json (Join-Path $Loc.state 'settings.json'); $g = $j.hooks.PreToolUse[0].hooks[0]
+    if ($j.permissions.defaultMode -ne 'dontAsk' -or $j.permissions.deny -notcontains 'Bash' -or $j.permissions.additionalDirectories -isnot [array] -or $g.onFailure -ne 'block' -or $g.args -isnot [array]) { Write-Log $Loc.state 'lock check: the settings look wrong'; return $false }
+    foreach ($x in @(@{ f = (Join-Path $Loc.now 'plan.json'); want = 0 }, @{ f = (Join-Path $Loc.phase0 'creatoros-local/.env'); want = 2 }, @{ f = (Join-Path $Loc.desk '.env'); want = 2 }, @{ f = (Join-Path $Loc.desk '../../macbook-link/x'); want = 2 })) {
+      $i = New-ClaudeStart $g.command (($g.args | ForEach-Object { Quote $_ }) -join ' ') $Loc.desk
+      $p = [Diagnostics.Process]::Start($i)
+      $b = $script:Utf8.GetBytes((@{ tool_name = 'Read'; tool_input = @{ file_path = $x.f } } | ConvertTo-Json))
+      $p.StandardInput.BaseStream.Write($b, 0, $b.Length); $p.StandardInput.BaseStream.Close()
+      $e = $p.StandardError.ReadToEndAsync(); $o = $p.StandardOutput.ReadToEndAsync()
+      if (-not $p.WaitForExit(30000)) { Stop-Tree $p; Write-Log $Loc.state 'lock check: no answer'; return $false }
+      if ($p.ExitCode -ne $x.want) { Write-Log $Loc.state ("lock check: answer $($p.ExitCode) instead of $($x.want): " + $e.Result); return $false }
+    }
+    Write-Log $Loc.state 'lock check: both locks are right'
+    return $true
+  } catch { Write-Log $Loc.state ('lock check failed: ' + $_.Exception.Message); return $false }
 }
 
 # -- telling CreatorOS ---------------------------------------------------------------------------------------------------
@@ -76,6 +98,7 @@ function Check-Claude([switch]$Force) {
   $script:exe = if ($Program) { $Program } else { Find-Claude }
   $was = $script:claude.state
   try { $script:claude = Get-ClaudeState $script:exe ([bool]$Program) $Loc.desk } catch { $script:claude = @{ state = 'broken' }; Write-Log $Loc.state ('check failed: ' + $_.Exception.Message) }
+  if ($script:claude.state -eq 'ok' -and -not $script:locks) { $script:locks = Test-Locks; if (-not $script:locks) { $script:claude.state = 'unsafe' } }
   $script:checked = [DateTime]::UtcNow
   if ($was -ne $script:claude.state) { Write-Log $Loc.state ('Claude Code: ' + $script:claude.state); Say -Now }
 }

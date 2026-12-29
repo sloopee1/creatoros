@@ -76,6 +76,7 @@ STATES = {      # what the helper says: (short word, tone, what is wrong, what t
     "other_login": ("Wrong sign-in", "bad", "Claude Code is signed in with a key or another account type, not your Claude plan. The chat only uses your plan.", "Double-click “Set up Claude chat” in 0 START HERE and sign in with your plan."),
     "not_official": ("Refused", "bad", "The Claude Code file on your PC does not carry Anthropic's signature, so the chat will not use it.", "Tell Claude on claude.ai."),
     "old": ("Too old", "bad", "Claude Code on your PC is too old for this chat.", "Double-click “Set up Claude chat” in 0 START HERE. It updates it."),
+    "unsafe": ("Shut", "bad", "The safety check of the chat's limits failed on your PC, so the chat stays shut.", "Tell Claude on claude.ai. The reason is in claude-chat, _helper, log.txt."),
     "broken": ("Not working", "bad", "Claude Code is on your PC but does not start properly.", "Double-click “Set up Claude chat” in 0 START HERE. If that does not help, tell Claude on claude.ai."),
 }
 FAILED = {      # why one message got no answer

@@ -19,6 +19,9 @@ Read before you answer. Do not answer about the plan or the figures from what wa
 | The daily routine and the hard rules | `docs/daily-sop.md` |
 | Who each channel is and what fits it | `docs/IDENTITIES.md`, details in `../../identities/` |
 | Checklists for topics, titles, thumbnails, scripts | `docs/15-CHECKLISTS.md` |
+| Why our videos do what they do, and open decisions | `docs/13-REPORT.md` |
+| How every video is checked | `docs/stand-in-reviewer.md` |
+| How Claude's runs carry out his requests | `docs/phase14-register.md` |
 | The playbook of what works | `../../research/PLAYBOOK.md` |
 | Finished and planned videos: scripts, upload packs, checks | `../../episodes/<video>/` (POST-PACK.md, review.json) |
 | The raw plan file with formats and templates | `../../episodes/_plan/plan.json` |

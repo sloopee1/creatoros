@@ -220,6 +220,15 @@ def test_a_missing_program_and_one_that_is_not_anthropics(pc):
     assert r.stdout.split() == ["missing", "not_official"]
 
 
+def test_the_chat_stays_shut_when_a_lock_does_not_work(pc):
+    (pc.kit / "guard.ps1").write_text("param([string]$Roots)\nexit 0\n")                                # a lock that lets everything through
+    pc.helper()
+    assert pc.said()["claude"]["state"] == "unsafe"
+    e = pc.end(pc.send())
+    assert (e["state"], e["code"]) == ("failed", "unsafe") and not [x for x in pc.calls() if "-p" in x["args"]]
+    assert "lock check" in (pc.c / "_helper/log.txt").read_text()
+
+
 def test_after_signing_in_it_notices_at_once(pc):
     pc.fake(login="none")
     pc.helper()
