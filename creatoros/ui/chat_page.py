@@ -152,7 +152,7 @@ def panel(conn, me, talk, *, drawer: bool) -> str:
         top = (f'<div class="dh"><b>Talk to Claude</b><span style="flex:1"></span><button type="button" class="btn sm" data-chat-new>New chat</button><a class="btn sm" href="/chat{"/" + str(talk["id"]) if talk else "?new=1"}">Full page</a>'
                f'<button type="button" class="btn ghost icon sm" data-chat-close aria-label="Close the chat">{icon("x", 16)}</button></div>')
     c = chat.copied_at()
-    foot = (f'<details class="cfoot"><summary>What this chat can and cannot do</summary><p>{LIMITS} For those, use <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">claude.ai</a>.</p>'
+    foot = (f'<details class="cfoot"><summary>What this chat can and cannot do{f". Project notes copied {e(c)}" if c else ""}</summary><p>{LIMITS} For those, use <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">claude.ai</a>.</p>'
             '<p>It can read your plan, videos, figures, checklists and playbook. It can ask for changes, and each one waits for your press. It cannot publish or upload, spend money or voice credits, delete or change files, read keys or sign-ins, or control your PC.</p>'
             f'<p>{"Its copy of the project notes was made " + e(c) + "." if c else "Its copy of the project notes is not on this PC yet."}</p></details>')
     return (f'<div class="chat" data-talk="{talk["id"] if talk else ""}">{top}<div class="cstatus">{status_line(h)}</div><div class="clog" role="log" aria-live="polite" aria-label="The conversation" tabindex="0">{log_}</div>'

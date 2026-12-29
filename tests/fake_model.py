@@ -1,7 +1,7 @@
 """A stand-in for the model behind the real Claude Code program: a small local server that answers with scripted steps.
 Lets the tests see what the real program refuses, without a login and without asking any real model.
 
-A script is a list of steps, one per request: {"text": "..."} or {"tool": "Read", "input": {...}} or {"status": 429, "error": {...}}."""
+A script is a list of steps, one per request (or a function that gives the next step): {"text": "..."} or {"tool": "Read", "input": {...}} or {"status": 429, "error": {...}}."""
 from __future__ import annotations
 
 import http.server
@@ -11,7 +11,7 @@ import threading
 
 class Model:
     def __init__(self, steps=()):
-        self.steps, self.seen, self.tools, self.auth = list(steps), [], [], []
+        self.steps, self.seen, self.tools, self.auth = steps if callable(steps) else list(steps), [], [], []
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -44,7 +44,7 @@ class Model:
                 outer.seen.append(body)
                 outer.auth.append({k: v for k, v in self.headers.items() if k.lower() in ("x-api-key", "authorization")})
                 outer.tools = [t.get("name") for t in body["tools"]]
-                step = outer.steps.pop(0) if outer.steps else {"text": "Nothing more."}
+                step = outer.steps(body) if callable(outer.steps) else outer.steps.pop(0) if outer.steps else {"text": "Nothing more."}
                 if step.get("status"):
                     return self._json(step["status"], {"type": "error", "error": step["error"]}, step.get("headers", ()))
                 if "tool" in step:
@@ -63,7 +63,7 @@ class Model:
                     self.wfile.write(f"event: {t}\ndata: {json.dumps({'type': t, **k})}\n\n".encode())
                     self.wfile.flush()
                 try:
-                    ev("message_start", message={"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-test", "content": [], "stop_reason": None, "stop_sequence": None,
+                    ev("message_start", message={"id": f"msg_{time.time_ns()}", "type": "message", "role": "assistant", "model": "claude-test", "content": [], "stop_reason": None, "stop_sequence": None,
                                                  "usage": {"input_tokens": 1, "output_tokens": 1}})
                     for i, b in enumerate(blocks):
                         if b["type"] == "text":
