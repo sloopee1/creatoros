@@ -50,6 +50,7 @@ Files from Claude and back: `phase17/FILES.md`. CreatorOS writes `episodes/_cont
 - After, on this phase alone: **648 passed, the same 14 skipped, 0 failed**.
 - **After merging phase 18 (the chat), on the exact code that was delivered: 702 passed, 34 skipped, 0 failed.** The 20 extra skips are phase 18's Windows helper tests: they need PowerShell, which this machine did not have. Its run passed them, and those files are unchanged
 - New: `tests/test_learning.py`, 79 tests. Three older tests were changed because the spec changes what they check: the autopsy's fixed cut-offs are gone, a new lesson needs its extra fields, and the test server now demands the full address. None was removed.
+- Delivered 29 Dec 20:20 to `creatoros-local`, hashes checked: `creatoros-src.tar.gz` 5c44a1af8a1e, plus docker-compose.yml, UPDATE.cmd and README.txt. The files they replaced are in `phase0/_to_delete/creatoros-local-before-phase17-29dec`.
 - Browser (`phase17/clickthrough.py`): 20 checks, 0 problems, 10 pages at four widths, on a copy with videos titled SAMPLE.
 - The migration was tried on a copy of his database without sign-ins, tokens or keys: 189 tables, 6,240 rows; the only count that changed is the list of migrations. It also runs after phase 18's, which has a higher number.
 - On that copy, with his real figures: Harry and Quinn read "Not enough to tell" (no click figures yet), Doakes and Debra "Too early to say".
@@ -61,7 +62,7 @@ An agent that had not seen the build found 20 faults, 7 serious. All serious one
 - **Not installed.** He has to run "Update CreatorOS", then press "Fetch now" on Character Trial. YouTube deletes its oldest click files from about 17 January.
 - That the empty files are caused by the lost address is shown on the test server, not yet on YouTube. After the first fetch, compare one day's showings with Studio by eye.
 - Benny, Marlo and Kenji are not connected. Their predictions lock but nothing can be compared.
-- A prediction counts only if CreatorOS reads it before the video's time, so CreatorOS has to be running. Two of the eight written on 29 Dec have slots on 30 and 31 Dec.
+- A prediction counts only if CreatorOS reads it before the video's time, so CreatorOS has to be running. The first is Quinn, Wed 30 Dec 04:00: without the update before then, its prediction is listed as too late.
 - Minutes by source exist only for a video's whole life, not for day 28. The page says so. Their range assumes watch times spread as widely as their average.
 - 0.04 or 4 for 4 percent: YouTube does not say which its files use. CreatorOS decides from the figures: a share above 1 is impossible.
 - A wrong "That is the one" match cannot be undone from the page. A comparison it cannot check has no button for his own judgement.
